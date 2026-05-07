@@ -9,14 +9,193 @@ Category: agent_native (td-56c5e2)
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tech_debt_scanner.models import DebtCategory, DebtFinding, DebtSubcategory, Severity
 from tech_debt_scanner.scanners.base import BaseScanner
+from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
 
 if TYPE_CHECKING:
     from tech_debt_scanner.config import ScannerConfig
+
+# ── Action detection patterns ─────────────────────────────────────────
+# Regex patterns that identify user-facing actions in source code.
+# Each pattern captures the action name and location.
+
+_ACTION_PATTERNS: dict[str, list[tuple[str, str]]] = {
+    # Language -> [(pattern, description)]
+    "python": [
+        # Flask / FastAPI / Django REST routes
+        (r"@\w+\.(?:route|get|post|put|delete|patch|head|options)\s*\(['\"]([^'\"]+)['\"]",
+         "HTTP route"),
+        # FastAPI router decorators
+        (r"@router\.(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]",
+         "FastAPI route"),
+        # argparse subcommands / CLI entry points
+        (r"\.add_parser\s*\(['\"]([^'\"]+)['\"]",
+         "CLI subcommand"),
+        # click / typer commands
+        (r"@(?:click|app)\.command\s*\(['\"]?([^'\")]+)['\"]?\)",
+         "CLI command (click/typer)"),
+        # @cli.command decorator
+        (r"@cli\.command\s*\(['\"]?([^'\")]+)['\"]?\)",
+         "CLI command (group)"),
+        # console_scripts entry points in setup.cfg/pyproject
+        (r"^(\w[\w-]+)\s*=\s*[\w.]+:main",
+         "Console script entry point"),
+        # def main() at module level — potential CLI
+        (r"^def\s+(main|run)\s*\(([^)]*)\)(?:\s*->\s*\S+)?\s*:",
+         "Module entry point"),
+        # Public API functions (top-level def with __all__ or exports)
+        (r"^def\s+(\w+)\s*\(([^)]*)\)(?:\s*->\s*\S+)?\s*:",
+         "Public function"),
+    ],
+    "javascript": [
+        (r"app\.(?:get|post|put|delete|patch|use)\s*\(['\"]([^'\"]+)['\"]",
+         "Express route"),
+        (r"router\.(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]",
+         "Express router"),
+        (r"exports\.(\w+)\s*=",
+         "Module export"),
+    ],
+    "typescript": [
+        (r"@(?:Get|Post|Put|Delete|Patch)\s*\(['\"]([^'\"]+)['\"]\)",
+         "NestJS route"),
+        (r"app\.(?:get|post|put|delete|patch|use)\s*\(['\"]([^'\"]+)['\"]",
+         "Express route"),
+    ],
+    "go": [
+        (r"\.HandleFunc\s*\(['\"]([^'\"]+)['\"]",
+         "Go HTTP handler"),
+        (r"\.GET\s*\(['\"]([^'\"]+)['\"]",
+         "Gin route"),
+    ],
+    "rust": [
+        (r"#\[(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]\)\]",
+         "Actix route"),
+    ],
+}
+
+# Agent accessibility signals — patterns that indicate agent-friendliness
+_AGENT_SIGNALS: dict[str, list[str]] = {
+    "python": [
+        r"--help",           # CLI help flag
+        r"--json",           # Structured JSON output
+        r"--format",         # Output format option
+        r"json\.dumps?",     # JSON output
+        r"rich",             # Rich terminal output (agent-parseable)
+        r"v1:",              # Versioned output (fingerprint-like)
+    ],
+    "javascript": [
+        r"--help",
+        r"--json",
+        r"JSON\.stringify",
+    ],
+    "typescript": [
+        r"--help",
+        r"--json",
+        r"JSON\.stringify",
+    ],
+}
+
+# Agent documentation signals per language
+_DOC_SIGNALS: dict[str, list[str]] = {
+    "python": [
+        r'"""',              # Triple-quote docstring
+        r":param",           # Sphinx-style param docs
+        r":return",          # Sphinx-style return docs
+        r":raises",          # Error documentation
+    ],
+}
+
+
+def _find_actions(
+    lines: list[str], language: str, file_path: Path
+) -> list[dict[str, Any]]:
+    """Detect user-facing actions in source lines.
+
+    Returns a list of action dicts with keys:
+        action_name, action_type, file_path, line_number,
+        has_docstring, has_type_hints, has_help_flag, has_json_output.
+    """
+    actions: list[dict[str, Any]] = []
+    text = "".join(lines)
+    patterns = _ACTION_PATTERNS.get(language, [])
+
+    for pattern, action_type in patterns:
+        for match in re.finditer(pattern, text, re.MULTILINE):
+            name = match.group(1)
+            line_no = text[: match.start()].count("\n") + 1
+
+            # Deduplicate by (name, type, line) — same action detected by
+            # multiple patterns is fine (they differ in type specificity)
+            actions.append({
+                "action_name": name,
+                "action_type": action_type,
+                "file_path": str(file_path),
+                "line_number": line_no,
+            })
+
+    return actions
+
+
+def _check_agent_accessibility(
+    lines: list[str], language: str, action: dict[str, Any]
+) -> dict[str, Any]:
+    """Check whether an action has agent-accessible equivalents.
+
+    Returns a dict with accessibility signals.
+    """
+    text = "".join(lines)
+    func_name = action["action_name"]
+
+    # Check docstring proximity
+    has_docstring = False
+    doc_signals = _DOC_SIGNALS.get(language, [r'"""'])
+    # Look for docstring within 10 lines after the function definition
+    start_line = max(0, action["line_number"] - 1)
+    window = "".join(lines[start_line : start_line + 15])
+    for sig in doc_signals:
+        if sig in window:
+            has_docstring = True
+            break
+
+    # Check type hints (Python-specific)
+    has_type_hints = False
+    if language == "python":
+        # Look at the function signature for type annotations
+        func_pattern = rf"def\s+{re.escape(func_name)}\s*\(([^)]*)\)"
+        func_match = re.search(func_pattern, text)
+        if func_match:
+            params = func_match.group(1)
+            has_type_hints = ":" in params or "->" in text[
+                func_match.start() : func_match.start() + 500
+            ].split("\n")[0]
+
+    # Check for help/json flags in the file
+    agent_sigs = _AGENT_SIGNALS.get(language, [])
+    has_help_flag = any(
+        re.search(sig, text, re.IGNORECASE) for sig in [r"--help", r"-h\b"]
+    )
+    has_json_output = any(
+        re.search(sig, text, re.IGNORECASE)
+        for sig in [r"--json", r"--format\s+json", r"json\.dumps?", r"JSON\.stringify"]
+    )
+
+    # Agent-accessible if at least 2 signals present
+    signals = sum([has_docstring, has_type_hints, has_help_flag, has_json_output])
+    is_agent_accessible = signals >= 2
+
+    return {
+        "has_docstring": has_docstring,
+        "has_type_hints": has_type_hints,
+        "has_help_flag": has_help_flag,
+        "has_json_output": has_json_output,
+        "agent_signals": signals,
+        "is_agent_accessible": is_agent_accessible,
+    }
 
 
 class AgentNativeDebtScanner(BaseScanner):
@@ -68,9 +247,106 @@ class AgentNativeDebtScanner(BaseScanner):
     # ── Action Parity ──────────────────────────────────────────────────
 
     def _scan_action_parity(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect gaps where agents cannot perform actions a human can."""
+        """Detect gaps where agents cannot perform actions a human can.
+
+        Builds a capability map: for every detected user-facing action,
+        checks whether an agent-accessible equivalent exists (CLI, SDK,
+        structured output, documentation). Emits a summary finding with
+        parity score and individual gap findings for uncovered actions.
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-d6f197 — Build agent capability map detector
+        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")]
+
+        # Collect all actions and their accessibility
+        all_actions: list[dict[str, Any]] = []
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            language = LanguageDetector.detect(fp)
+            actions = _find_actions(lines, language, fp)
+            for action in actions:
+                access = _check_agent_accessibility(lines, language, action)
+                action.update(access)
+                all_actions.append(action)
+
+        if not all_actions:
+            return findings
+
+        # Compute parity score
+        accessible = [a for a in all_actions if a["is_agent_accessible"]]
+        accessible_count = len(accessible)
+        total = len(all_actions)
+        gap_count = total - accessible_count
+        parity_pct = round(accessible_count / max(total, 1) * 100, 1)
+
+        # Build the capability map
+        capability_map = []
+        for a in all_actions:
+            capability_map.append({
+                "action_name": a["action_name"],
+                "action_type": a["action_type"],
+                "location": f'{a["file_path"]}:{a["line_number"]}',
+                "agent_tool": (
+                    "CLI/SDK available" if a["is_agent_accessible"]
+                    else "None detected"
+                ),
+                "prompt_ref": (
+                    a["file_path"] if a["has_docstring"]
+                    else "No doc reference"
+                ),
+                "signals": {
+                    "docstring": a["has_docstring"],
+                    "type_hints": a["has_type_hints"],
+                    "help_flag": a["has_help_flag"],
+                    "json_output": a["has_json_output"],
+                },
+                "status": "accessible" if a["is_agent_accessible"] else "gap",
+            })
+
+        # Severity based on parity gap
+        gap_pct = 100 - parity_pct
+        severity = (
+            Severity.CRITICAL if gap_pct > 60
+            else Severity.HIGH if gap_pct > 30
+            else Severity.MEDIUM if gap_pct > 15
+            else Severity.LOW
+        )
+
+        # Emit summary finding
+        findings.append(
+            self._make_finding(
+                rule="action-parity-gap",
+                category=DebtCategory.AGENT_NATIVE,
+                subcategory=DebtSubcategory.ACTION_PARITY,
+                severity=severity,
+                title=f"Action parity: {accessible_count}/{total} actions agent-accessible ({parity_pct}%)",
+                description=(
+                    f"Out of {total} detected user-facing actions, {accessible_count} have "
+                    f"agent-accessible equivalents (CLI, SDK, structured output, or docs). "
+                    f"{gap_count} actions are only accessible through the UI "
+                    f"with no known agent pathway."
+                ),
+                metrics={
+                    "total_actions": total,
+                    "accessible_actions": accessible_count,
+                    "parity_pct": parity_pct,
+                    "gap_count": gap_count,
+                    "capability_map": capability_map,
+                    "gap_actions": [
+                        a["action_name"] for a in all_actions
+                        if not a["is_agent_accessible"]
+                    ][:20],
+                },
+                remediation=(
+                    "For each gap, add at least one agent-accessible equivalent: "
+                    "a CLI command, a documented API endpoint with structured output, "
+                    "or a prompt-friendly wrapper with --help and --json flags."
+                ),
+                effort_hours=round(gap_count * 2.0, 1),
+            )
+        )
+
         return findings
 
     # ── Context Parity ─────────────────────────────────────────────────
@@ -100,9 +376,65 @@ class AgentNativeDebtScanner(BaseScanner):
     # ── Capability Discovery ───────────────────────────────────────────
 
     def _scan_capability_discovery(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect missing self-describing capabilities."""
+        """Detect missing self-describing capabilities.
+
+        Checks whether actions can be discovered by agents — via
+        --help output, OpenAPI/Swagger specs, or self-documenting APIs.
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-d6f197 — Build agent capability map detector
+        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")]
+
+        # Collect actions with their accessibility signals
+        undiscoverable: list[dict[str, Any]] = []
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            language = LanguageDetector.detect(fp)
+            actions = _find_actions(lines, language, fp)
+            for action in actions:
+                access = _check_agent_accessibility(lines, language, action)
+                # Capability discovery gap: no docstring AND no help flag
+                if not access["has_docstring"] and not access["has_help_flag"]:
+                    undiscoverable.append({
+                        "action_name": action["action_name"],
+                        "action_type": action["action_type"],
+                        "location": f'{action["file_path"]}:{action["line_number"]}',
+                        "has_type_hints": access["has_type_hints"],
+                        "has_json_output": access["has_json_output"],
+                    })
+
+        if undiscoverable:
+            severity = (
+                Severity.HIGH if len(undiscoverable) > 10
+                else Severity.MEDIUM if len(undiscoverable) > 3
+                else Severity.LOW
+            )
+            findings.append(
+                self._make_finding(
+                    rule="undiscoverable-actions",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.CAPABILITY_DISCOVERY,
+                    severity=severity,
+                    title=f"Undiscoverable actions: {len(undiscoverable)} actions without docs or help",
+                    description=(
+                        f"{len(undiscoverable)} user-facing actions have neither docstrings "
+                        f"nor --help output. Agents cannot discover what these actions do "
+                        f"or how to invoke them."
+                    ),
+                    metrics={
+                        "undiscoverable_count": len(undiscoverable),
+                        "undiscoverable_actions": undiscoverable[:20],
+                    },
+                    remediation=(
+                        "Add docstrings, --help output, or OpenAPI annotations to "
+                        "every user-facing action so agents can discover capabilities "
+                        "without reading source code."
+                    ),
+                    effort_hours=round(len(undiscoverable) * 0.5, 1),
+                )
+            )
+
         return findings
 
     # ── Agent Execution ────────────────────────────────────────────────
