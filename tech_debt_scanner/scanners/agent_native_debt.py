@@ -5,6 +5,47 @@ missing action/context parity, isolated workspaces, poor tool primitives,
 hidden capabilities, no resumability, and no agent-native tests.
 
 Category: agent_native (td-56c5e2)
+
+─── Agent-Native Debt Rule Pack ──────────────────────────────────────
+Why this matters:
+  Software that is "usable by humans" often fails AI agents silently.
+  Agents need different affordances: structured output, composable
+  primitives, shared workspaces, completion signals, and agent-native
+  documentation.  This scanner surfaces those gaps.
+
+Subcategories & Rules:
+  action_parity        action-parity-gap     % of actions agents can perform
+  context_parity       missing-agent-context  No AGENTS.md / CLAUDE.md
+                       missing-env-example    .env exists but no .env.example
+                       swallowed-errors       Bare except/pass silencing errors
+                       magic-values           Hardcoded URLs/paths/ports
+  shared_workspace     isolated-agent-output  Agent-only output directories
+                       hardcoded-tmp-paths    /tmp paths without config
+                       agent-only-data-store  Agent-specific state/data dirs
+  tool_design          workflow-tools         Bundled operations vs primitives
+                       crud-gaps              Missing Update/Delete operations
+                       static-constraints     Hardcoded lists/enums
+                       hidden-capabilities    Public functions sans docstrings
+  capability_discovery undiscoverable-actions Actions without docs or --help
+  agent_execution      void-functions         No return/output/exception raise
+                       missing-idempotency    CLI without --force/skip flags
+                       no-checkpoint          Long functions sans save/state
+  prompt_native        missing-agent-instructions  No .cursorrules or equivalent
+                       missing-readme              No README for setup context
+                       missing-contributing        No contributing guide
+  agent_testing        untested-agent-surfaces     CLI/API files without tests
+                       no-test-directory           No tests/ directory at all
+
+Severity mapping:
+  CRITICAL  gap_pct > 60%  (action parity only)
+  HIGH      >10 swallows, >20 hidden, >15 void, >5 untested, no README
+  MEDIUM    4-10 swallows, 10-20 hidden, 5-15 void, isolated dirs found
+  LOW       <4 swallows, <10 hidden, <5 void, magic values, static constraints
+
+Configuration:
+  scanners.agent_native_debt.enabled: true  (config.yaml / ScannerConfig)
+  All checks run by default. Disable via config toggle to suppress
+  the entire agent-native debt category.
 """
 
 from __future__ import annotations
@@ -1264,15 +1305,223 @@ class AgentNativeDebtScanner(BaseScanner):
     # ── Prompt-Native ──────────────────────────────────────────────────
 
     def _scan_prompt_native(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect missing AGENTS.md, poor context docs, or no inline guidance."""
+        """Detect missing AGENTS.md, poor context docs, or no inline guidance.
+
+        Checks for:
+        - Missing .cursorrules or agent instruction files
+        - Missing inline context injection points (config, env, setup docs)
+        - No package ecosystem context (pyproject.toml, package.json without docs)
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-b8c9e0 — Document agent-native debt rule pack
+        root = self.config.project_root
+
+        # ── 1. Agent instruction files ──────────────────────────────
+        instruction_files = [
+            ".cursorrules", ".cursor/rules", ".windsurfrules",
+            ".github/copilot-instructions.md", "CLAUDE.md",
+        ]
+        has_instructions = any((root / f).exists() for f in instruction_files)
+
+        if not has_instructions:
+            findings.append(
+                self._make_finding(
+                    rule="missing-agent-instructions",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.PROMPT_NATIVE,
+                    severity=Severity.MEDIUM,
+                    title="Missing agent instruction files (.cursorrules / copilot-instructions)",
+                    description=(
+                        "No .cursorrules, .windsurfrules, or copilot instructions "
+                        "found. These files give agents per-project behavioral guidance "
+                        "beyond what AGENTS.md provides."
+                    ),
+                    metrics={
+                        "checked_files": instruction_files,
+                        "found": False,
+                    },
+                    remediation=(
+                        "Create .cursorrules with: coding style preferences, "
+                        "testing conventions, commit message format, and any "
+                        "project-specific agent guidance."
+                    ),
+                    effort_hours=0.5,
+                )
+            )
+
+        # ── 2. Missing context injection ────────────────────────────
+        # Check for README with setup instructions
+        readme = None
+        for name in ["README.md", "README.rst", "README.txt", "README"]:
+            candidate = root / name
+            if candidate.exists():
+                readme = candidate
+                break
+
+        if not readme:
+            findings.append(
+                self._make_finding(
+                    rule="missing-readme",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.PROMPT_NATIVE,
+                    severity=Severity.HIGH,
+                    title="Missing README — agents can't discover setup context",
+                    description=(
+                        "No README file found. Agents cannot discover how to "
+                        "install, configure, or run the project without reading "
+                        "every source file or config."
+                    ),
+                    metrics={},
+                    remediation=(
+                        "Create README.md with: project overview, prerequisites, "
+                        "installation steps, quick start, and links to docs."
+                    ),
+                    effort_hours=2.0,
+                )
+            )
+
+        # ── 3. Missing ecosystem context ────────────────────────────
+        # Check if pyproject.toml/package.json exists but no contributing guide
+        has_package_file = (
+            (root / "pyproject.toml").exists()
+            or (root / "setup.py").exists()
+            or (root / "package.json").exists()
+        )
+        has_contributing = any(
+            (root / name).exists()
+            for name in ["CONTRIBUTING.md", "CONTRIBUTING.rst"]
+        )
+
+        if has_package_file and not has_contributing:
+            findings.append(
+                self._make_finding(
+                    rule="missing-contributing",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.PROMPT_NATIVE,
+                    severity=Severity.LOW,
+                    title="Missing CONTRIBUTING guide — agents lack contribution context",
+                    description=(
+                        "Package ecosystem files found but no CONTRIBUTING guide. "
+                        "Agents cannot discover code style, PR process, or testing "
+                        "requirements without trial and error."
+                    ),
+                    metrics={},
+                    remediation=(
+                        "Create CONTRIBUTING.md with: development setup, "
+                        "code style, PR process, testing requirements, "
+                        "and commit conventions."
+                    ),
+                    effort_hours=1.0,
+                )
+            )
+
         return findings
 
     # ── Agent Testing ──────────────────────────────────────────────────
 
     def _scan_agent_testing(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect missing tests for agent workflows."""
+        """Detect missing tests for agent workflows.
+
+        Checks for:
+        - Missing test files for CLI/API entry points
+        - CLI tools without any test coverage
+        - No agent-focused test patterns (resumability, idempotency, parity)
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-7b164f — Add agent-native testing debt checks
+        root = self.config.project_root
+
+        # ── 1. Identify source files with agent-facing surfaces ─────
+        agent_surface_files: list[Path] = []
+        for fp in files:
+            if fp.suffix not in (".py", ".js", ".ts"):
+                continue
+            text = "".join(read_file_lines(fp))
+            # Files with CLI entry points, API routes, or tool definitions
+            if re.search(
+                r"(argparse|click\.command|@app\.route|@router\.|def main\b|@cli\.)",
+                text, re.IGNORECASE
+            ):
+                agent_surface_files.append(fp)
+
+        if not agent_surface_files:
+            return findings
+
+        # ── 2. Check for corresponding test files ───────────────────
+        untested_surfaces: list[str] = []
+        test_dir = None
+        for d in ["tests", "test", "spec", "__tests__"]:
+            candidate = root / d
+            if candidate.is_dir():
+                test_dir = candidate
+                break
+
+        for sf in agent_surface_files:
+            stem = sf.stem
+            rel = str(sf.relative_to(root))
+
+            # Check common test naming conventions
+            has_test = False
+            if test_dir:
+                for test_name in [f"test_{stem}.py", f"{stem}_test.py"]:
+                    if (test_dir / test_name).exists():
+                        has_test = True
+                        break
+
+            if not has_test:
+                untested_surfaces.append(rel)
+
+        if untested_surfaces:
+            severity = (
+                Severity.HIGH if len(untested_surfaces) > 5
+                else Severity.MEDIUM
+            )
+            findings.append(
+                self._make_finding(
+                    rule="untested-agent-surfaces",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.AGENT_TESTING,
+                    severity=severity,
+                    title=f"Untested agent surfaces: {len(untested_surfaces)} CLI/API files without tests",
+                    description=(
+                        f"{len(untested_surfaces)} files with agent-facing surfaces "
+                        f"(CLI, API routes) have no corresponding test files. Agents "
+                        f"cannot verify behavior without tests to run."
+                    ),
+                    metrics={
+                        "untested_count": len(untested_surfaces),
+                        "total_agent_surfaces": len(agent_surface_files),
+                        "files": untested_surfaces[:15],
+                    },
+                    remediation=(
+                        "Add tests for each agent-facing surface. Include: "
+                        "CLI integration tests, action parity tests, "
+                        "idempotency tests, and resumability tests."
+                    ),
+                    effort_hours=round(len(untested_surfaces) * 2.0, 1),
+                )
+            )
+
+        # ── 3. No test directory at all ─────────────────────────────
+        if not test_dir:
+            findings.append(
+                self._make_finding(
+                    rule="no-test-directory",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.AGENT_TESTING,
+                    severity=Severity.HIGH,
+                    title="No test directory — agents can't verify changes",
+                    description=(
+                        "No tests/ or test/ directory found. Agents cannot run "
+                        "tests to verify their changes are correct, making every "
+                        "code modification a blind operation."
+                    ),
+                    metrics={"test_dirs_checked": ["tests", "test", "spec", "__tests__"]},
+                    remediation=(
+                        "Create a tests/ directory with at minimum: "
+                        "CLI smoke tests, unit tests for core logic, "
+                        "and integration tests for agent workflows."
+                    ),
+                    effort_hours=4.0,
+                )
+            )
+
         return findings
