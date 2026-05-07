@@ -119,6 +119,7 @@ class ImpactAnalyzer:
         for f in findings:
             item = {
                 "id": f.id,
+                "fingerprint": f.fingerprint,
                 "title": f.title,
                 "severity": f.severity.value,
                 "impact_score": f.impact_score,

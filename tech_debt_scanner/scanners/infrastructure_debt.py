@@ -67,8 +67,7 @@ class InfrastructureDebtScanner(BaseScanner):
 
         if not found_ci:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
                     category=DebtCategory.INFRASTRUCTURE,
                     subcategory=DebtSubcategory.CI_CD,
                     severity=Severity.HIGH,
@@ -84,7 +83,7 @@ class InfrastructureDebtScanner(BaseScanner):
                         "checks code style, runs security scans, and automates deployments."
                     ),
                     effort_hours=8.0,
-                    scanner=self.name,
+                    rule="no-ci",
                 )
             )
         else:
@@ -114,8 +113,7 @@ class InfrastructureDebtScanner(BaseScanner):
 
             if not has_test:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.INFRASTRUCTURE,
                         subcategory=DebtSubcategory.CI_CD,
                         severity=Severity.MEDIUM,
@@ -128,7 +126,7 @@ class InfrastructureDebtScanner(BaseScanner):
                         metrics={},
                         remediation="Add a test step to the CI workflow.",
                         effort_hours=1.0,
-                        scanner=self.name,
+                        rule="ci-no-tests",
                     )
                 )
 
@@ -139,8 +137,7 @@ class InfrastructureDebtScanner(BaseScanner):
             ))
             if not has_lint:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.INFRASTRUCTURE,
                         subcategory=DebtSubcategory.CI_CD,
                         severity=Severity.LOW,
@@ -153,7 +150,7 @@ class InfrastructureDebtScanner(BaseScanner):
                         metrics={},
                         remediation="Add a linting step to the CI workflow.",
                         effort_hours=0.5,
-                        scanner=self.name,
+                        rule="ci-no-lint",
                     )
                 )
 
@@ -194,8 +191,7 @@ class InfrastructureDebtScanner(BaseScanner):
             d in found_deploy for d in ["docker_compose", "kubernetes"]
         ):
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
                     category=DebtCategory.INFRASTRUCTURE,
                     subcategory=DebtSubcategory.DEPLOYMENT,
                     severity=Severity.LOW,
@@ -211,14 +207,13 @@ class InfrastructureDebtScanner(BaseScanner):
                         "orchestration. Consider Kubernetes manifests for production."
                     ),
                     effort_hours=3.0,
-                    scanner=self.name,
+                    rule="docker-no-orch",
                 )
             )
 
         if not found_deploy:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
                     category=DebtCategory.INFRASTRUCTURE,
                     subcategory=DebtSubcategory.DEPLOYMENT,
                     severity=Severity.HIGH,
@@ -233,7 +228,7 @@ class InfrastructureDebtScanner(BaseScanner):
                         "a deployment script or CI workflow for automated deploys."
                     ),
                     effort_hours=6.0,
-                    scanner=self.name,
+                    rule="no-deploy",
                 )
             )
 
@@ -265,8 +260,7 @@ class InfrastructureDebtScanner(BaseScanner):
 
         if not found_monitoring:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
                     category=DebtCategory.INFRASTRUCTURE,
                     subcategory=DebtSubcategory.MONITORING,
                     severity=Severity.MEDIUM,
@@ -282,7 +276,7 @@ class InfrastructureDebtScanner(BaseScanner):
                         "a /health endpoint, and structured logging."
                     ),
                     effort_hours=4.0,
-                    scanner=self.name,
+                    rule="no-monitoring",
                 )
             )
 
@@ -295,8 +289,7 @@ class InfrastructureDebtScanner(BaseScanner):
                 gitignore_content = gitignore.read_text()
                 if ".env" not in gitignore_content:
                     findings.append(
-                        DebtFinding(
-                            id=self._next_id(),
+                        self._make_finding(
                             category=DebtCategory.INFRASTRUCTURE,
                             subcategory=DebtSubcategory.DEPLOYMENT,
                             severity=Severity.CRITICAL,
@@ -313,7 +306,7 @@ class InfrastructureDebtScanner(BaseScanner):
                                 "secrets that may have been exposed."
                             ),
                             effort_hours=0.5,
-                            scanner=self.name,
+                            rule="env-committed",
                         )
                     )
 
@@ -332,8 +325,7 @@ class InfrastructureDebtScanner(BaseScanner):
 
         if not has_dependabot and not has_renovate:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
                     category=DebtCategory.INFRASTRUCTURE,
                     subcategory=DebtSubcategory.CI_CD,
                     severity=Severity.LOW,
@@ -349,7 +341,7 @@ class InfrastructureDebtScanner(BaseScanner):
                         "security alerts."
                     ),
                     effort_hours=0.5,
-                    scanner=self.name,
+                    rule="no-dep-updates",
                 )
             )
 
@@ -357,8 +349,7 @@ class InfrastructureDebtScanner(BaseScanner):
         gitignore = root / ".gitignore"
         if not gitignore.exists():
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
                     category=DebtCategory.INFRASTRUCTURE,
                     subcategory=DebtSubcategory.CI_CD,
                     severity=Severity.HIGH,
@@ -374,7 +365,7 @@ class InfrastructureDebtScanner(BaseScanner):
                         "environment files, and OS files."
                     ),
                     effort_hours=0.5,
-                    scanner=self.name,
+                    rule="missing-gitignore",
                 )
             )
 

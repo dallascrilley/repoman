@@ -163,6 +163,33 @@ Run with `--ci --fail-on-critical` for gated CI:
 - Exits 0 on pass, 1 on failure
 - Configure gates in `config.yaml` under `gates:`
 
+## Finding Fingerprint Schema
+
+Every `DebtFinding` carries a stable `fingerprint` for cross-scan identity. This enables
+baselines, diffs, and trend tracking that survive line-number churn and re-scan ordering.
+
+**Format:** `v1:{scanner}:{rule}:{subcategory}:{path_hash}:{symbol_hash}`
+
+| Component | Description |
+|-----------|-------------|
+| `v1` | Schema version prefix |
+| `scanner` | Scanner name (e.g. `code_debt`) |
+| `rule` | Detection rule id (e.g. `high-complexity`, `missing-readme`) |
+| `subcategory` | `DebtSubcategory` value (e.g. `complexity`, `missing_docs`) |
+| `path_hash` | Truncated SHA-256 of normalized relative path (8 hex chars; empty for project-wide) |
+| `symbol_hash` | Truncated SHA-256 of function/class/module name (empty for file-level) |
+
+**Design decisions:**
+- Findings track by path; a renamed file produces a new fingerprint. Diff tools may apply
+  git rename detection as an optional fuzzy-match pass.
+- Collision probability ≈ 10⁻¹¹ for 10⁵ findings (64-bit hash space).
+- The `rule` field is populated by the canonical `BaseScanner._make_finding()` factory.
+- JSON and Markdown reporters MUST include `fingerprint` and `rule` in output.
+
+**Adding a rule to a new scanner:** Use `self._make_finding(rule="...", ...)` instead of
+constructing `DebtFinding` directly. The factory assigns `id`, `scanner`, and `fingerprint`
+automatically.
+
 ## Important Notes
 
 - Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline

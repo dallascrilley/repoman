@@ -69,8 +69,8 @@ class TestingDebtScanner(BaseScanner):
         coverage_db = root / ".coverage"
         if coverage_db.exists() and not (root / "coverage.xml").exists():
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
+                    rule="coverage-no-export",
                     category=DebtCategory.TESTING,
                     subcategory=DebtSubcategory.COVERAGE_GAPS,
                     severity=Severity.LOW,
@@ -83,7 +83,6 @@ class TestingDebtScanner(BaseScanner):
                     metrics={},
                     remediation="Run `coverage xml` to generate a parseable coverage report.",
                     effort_hours=0.2,
-                    scanner=self.name,
                 )
             )
 
@@ -104,8 +103,8 @@ class TestingDebtScanner(BaseScanner):
 
             if coverage_pct < th.min_coverage_pct:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="low-coverage",
                         category=DebtCategory.TESTING,
                         subcategory=DebtSubcategory.COVERAGE_GAPS,
                         severity=(
@@ -130,7 +129,6 @@ class TestingDebtScanner(BaseScanner):
                             f"modules. Aim to increase coverage by 10% per sprint."
                         ),
                         effort_hours=round((th.min_coverage_pct - coverage_pct) * 0.5, 1),
-                        scanner=self.name,
                     )
                 )
 
@@ -148,8 +146,8 @@ class TestingDebtScanner(BaseScanner):
 
             if low_coverage_files:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="critical-coverage-gaps",
                         category=DebtCategory.TESTING,
                         subcategory=DebtSubcategory.COVERAGE_GAPS,
                         severity=Severity.HIGH,
@@ -168,7 +166,6 @@ class TestingDebtScanner(BaseScanner):
                             "business logic paths."
                         ),
                         effort_hours=round(len(low_coverage_files) * 2.0, 1),
-                        scanner=self.name,
                     )
                 )
 
@@ -204,8 +201,8 @@ class TestingDebtScanner(BaseScanner):
 
             if coverage_pct < th.min_coverage_pct:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="low-coverage",
                         category=DebtCategory.TESTING,
                         subcategory=DebtSubcategory.COVERAGE_GAPS,
                         severity=Severity.MEDIUM,
@@ -215,7 +212,6 @@ class TestingDebtScanner(BaseScanner):
                         metrics={"coverage_pct": coverage_pct, "target": th.min_coverage_pct},
                         remediation="Increase test coverage to meet the target threshold.",
                         effort_hours=round((th.min_coverage_pct - coverage_pct) * 0.5, 1),
-                        scanner=self.name,
                     )
                 )
 
@@ -267,8 +263,8 @@ class TestingDebtScanner(BaseScanner):
                 else Severity.MEDIUM
             )
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
+                    rule="missing-tests",
                     category=DebtCategory.TESTING,
                     subcategory=DebtSubcategory.MISSING_TESTS,
                     severity=severity,
@@ -290,7 +286,6 @@ class TestingDebtScanner(BaseScanner):
                         f"business logic over simple data definitions."
                     ),
                     effort_hours=round(len(untested) * 1.5, 1),
-                    scanner=self.name,
                 )
             )
 
@@ -348,8 +343,8 @@ class TestingDebtScanner(BaseScanner):
 
         if no_assert_tests:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
+                    rule="no-assertions",
                     category=DebtCategory.TESTING,
                     subcategory=DebtSubcategory.TEST_QUALITY,
                     severity=Severity.HIGH,
@@ -367,7 +362,6 @@ class TestingDebtScanner(BaseScanner):
                         "should verify at least one expected behavior."
                     ),
                     effort_hours=round(len(no_assert_tests) * 0.5, 1),
-                    scanner=self.name,
                 )
             )
 
@@ -395,8 +389,8 @@ class TestingDebtScanner(BaseScanner):
             ratio = test_count / source_count
             if ratio < th.min_test_ratio:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="low-test-ratio",
                         category=DebtCategory.TESTING,
                         subcategory=DebtSubcategory.MISSING_TESTS,
                         severity=Severity.MEDIUM,
@@ -416,7 +410,6 @@ class TestingDebtScanner(BaseScanner):
                             "Aim for at least 1 test file per source module."
                         ),
                         effort_hours=round((source_count - test_count) * 1.0, 1),
-                        scanner=self.name,
                     )
                 )
 

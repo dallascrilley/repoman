@@ -90,8 +90,7 @@ class CodeDebtScanner(BaseScanner):
             # Find representative file
             sample = blocks[0]
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
                     category=DebtCategory.CODE,
                     subcategory=DebtSubcategory.DUPLICATION,
                     severity=severity,
@@ -117,7 +116,7 @@ class CodeDebtScanner(BaseScanner):
                         f"{Path(blocks[0]['file_a']).name}:{blocks[0]['line_a']})."
                     ),
                     effort_hours=round(lines_dup * 0.1, 1),
-                    scanner=self.name,
+                    rule="duplication",
                 )
             )
 
@@ -140,8 +139,7 @@ class CodeDebtScanner(BaseScanner):
             # Skip generated/minified files
             if line_count["total"] > 5000:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.COMPLEXITY,
                         severity=Severity.HIGH,
@@ -158,7 +156,7 @@ class CodeDebtScanner(BaseScanner):
                             f"Start by identifying distinct concerns within the file."
                         ),
                         effort_hours=round(line_count["total"] * 0.02, 1),
-                        scanner=self.name,
+                        rule="oversized-file",
                     )
                 )
                 continue
@@ -182,8 +180,7 @@ class CodeDebtScanner(BaseScanner):
                         else Severity.MEDIUM
                     )
                     findings.append(
-                        DebtFinding(
-                            id=self._next_id(),
+                        self._make_finding(
                             category=DebtCategory.CODE,
                             subcategory=DebtSubcategory.COMPLEXITY,
                             severity=severity,
@@ -205,15 +202,15 @@ class CodeDebtScanner(BaseScanner):
                                 f"Consider the Strategy or State pattern for complex branching."
                             ),
                             effort_hours=round(func_cc * 0.5, 1),
-                            scanner=self.name,
+                            rule="high-complexity",
+                            symbol=func_name,
                         )
                     )
 
             # Flag overall file complexity
             if complexity.get("total_complexity", 0) > th.max_per_file:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.COMPLEXITY,
                         severity=Severity.MEDIUM,
@@ -236,7 +233,7 @@ class CodeDebtScanner(BaseScanner):
                             f"by domain concern."
                         ),
                         effort_hours=round(complexity["total_complexity"] * 0.1, 1),
-                        scanner=self.name,
+                        rule="complex-file",
                     )
                 )
 
@@ -244,8 +241,7 @@ class CodeDebtScanner(BaseScanner):
             nesting = calculate_nesting_depth(lines)
             if nesting > th.nesting_depth_max:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.COMPLEXITY,
                         severity=Severity.MEDIUM,
@@ -266,7 +262,7 @@ class CodeDebtScanner(BaseScanner):
                             "using pattern matching where available."
                         ),
                         effort_hours=round(nesting * 0.5, 1),
-                        scanner=self.name,
+                        rule="deep-nesting",
                     )
                 )
 
@@ -297,8 +293,7 @@ class CodeDebtScanner(BaseScanner):
             # Long files
             if line_count["total"] > th.max_file_lines:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.STRUCTURE,
                         severity=Severity.MEDIUM,
@@ -317,7 +312,7 @@ class CodeDebtScanner(BaseScanner):
                             f"Look for logical groupings of functions/classes."
                         ),
                         effort_hours=round(line_count["total"] * 0.01, 1),
-                        scanner=self.name,
+                        rule="long-file",
                     )
                 )
 
@@ -372,8 +367,7 @@ class CodeDebtScanner(BaseScanner):
                     else Severity.MEDIUM
                 )
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.STRUCTURE,
                         severity=severity,
@@ -396,7 +390,8 @@ class CodeDebtScanner(BaseScanner):
                             f"well-named helper functions. Each function should do one thing well."
                         ),
                         effort_hours=round(func_lines * 0.05, 1),
-                        scanner=self.name,
+                        rule="long-method",
+                        symbol=func['name'],
                     )
                 )
 
@@ -453,8 +448,7 @@ class CodeDebtScanner(BaseScanner):
                 )
                 start_line = text[:start_pos].count("\n") + 1
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.STRUCTURE,
                         severity=severity,
@@ -481,7 +475,8 @@ class CodeDebtScanner(BaseScanner):
                             f"new classes with clear interfaces."
                         ),
                         effort_hours=round(class_lines * 0.03, 1),
-                        scanner=self.name,
+                        rule="god-class",
+                        symbol=class_name,
                     )
                 )
 
@@ -511,8 +506,7 @@ class CodeDebtScanner(BaseScanner):
             total_markers = todo_count + fixme_count + hack_count
             if total_markers >= 5:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.CODE_SMELLS,
                         severity=Severity.LOW,
@@ -535,7 +529,7 @@ class CodeDebtScanner(BaseScanner):
                             "create a ticket, or remove stale markers."
                         ),
                         effort_hours=round(total_markers * 0.5, 1),
-                        scanner=self.name,
+                        rule="many-markers",
                     )
                 )
 
@@ -546,8 +540,7 @@ class CodeDebtScanner(BaseScanner):
             ))
             if commented_blocks >= 3:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
                         category=DebtCategory.CODE,
                         subcategory=DebtSubcategory.CODE_SMELLS,
                         severity=Severity.LOW,
@@ -564,7 +557,7 @@ class CodeDebtScanner(BaseScanner):
                             "to retrieve old implementations if needed."
                         ),
                         effort_hours=0.5,
-                        scanner=self.name,
+                        rule="commented-code",
                     )
                 )
 
@@ -579,8 +572,7 @@ class CodeDebtScanner(BaseScanner):
                     actual_params = [p for p in params if p != "self" and p != "cls"]
                     if len(actual_params) > th.max_parameters_per_function:
                         findings.append(
-                            DebtFinding(
-                                id=self._next_id(),
+                            self._make_finding(
                                 category=DebtCategory.CODE,
                                 subcategory=DebtSubcategory.CODE_SMELLS,
                                 severity=Severity.MEDIUM,
@@ -603,7 +595,8 @@ class CodeDebtScanner(BaseScanner):
                                     f"for {func_name}()."
                                 ),
                                 effort_hours=1.0,
-                                scanner=self.name,
+                                rule="many-params",
+                                symbol=func_name,
                             )
                         )
 

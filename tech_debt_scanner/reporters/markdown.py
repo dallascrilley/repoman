@@ -204,7 +204,8 @@ class MarkdownReporter:
                     loc += f"-{f.line_end}"
             lines.append(f"- **Location:** `{f.file_path}{loc}`")
 
-        lines.append(f"- **Category:** {f.category.value} / {f.subcategory.value}")
+        lines.append(f"- **Fingerprint:** `{f.fingerprint}`")
+        lines.append(f"- **Category:** {f.category.value} / {f.subcategory.value} (rule: `{f.rule}`)")
         lines.append(f"- **Severity:** {f.severity.value}")
         lines.append(f"- **Impact Score:** {f.impact_score}")
         lines.append(f"- **Remediation Effort:** {f.effort_hours:.1f} hours")

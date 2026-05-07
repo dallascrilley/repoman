@@ -2,10 +2,37 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any
+
+# ── Fingerprint Schema ──────────────────────────────────────────────────
+# Design record: td-66902d — Stable Finding Fingerprint Schema
+#
+# Fingerprints give every finding a deterministic, cross-scan identity so
+# baselines, diffs, and trend tracking survive line-number churn.
+#
+# Format:  v1:{scanner}:{rule}:{subcategory}:{path_hash}:{symbol_hash}
+#
+# Components:
+#   v1            Schema version (prefix enables future evolution)
+#   scanner       Scanner name (e.g. "code_debt")
+#   rule          Detection rule id (e.g. "high-complexity", "missing-readme")
+#   subcategory   DebtSubcategory value (e.g. "complexity", "missing_docs")
+#   path_hash     Truncated SHA-256 of normalized relative path (8 hex chars)
+#                 Empty ("") for project-wide findings with no file location.
+#   symbol_hash   Truncated SHA-256 of the symbol name (function/class/module)
+#                 Empty ("") when the finding is file-scoped or project-wide.
+#
+# Collision budget: ~64 bits of hash per component (birthday bound ~10⁻¹¹
+# for 10⁵ findings).  Path-rename behaviour: by default findings track by
+# path; a renamed file produces a new fingerprint.  Diff/rebase tools MAY
+# apply git rename detection as an optional fuzzy-match pass (separate task).
+#
+# Reporters MUST emit the fingerprint in JSON and Markdown output.
+# Console output SHOULD show the fingerprint on request (--verbose mode).
 
 
 class Severity(str, Enum):
@@ -97,10 +124,52 @@ class DebtFinding:
 
     # Metadata
     scanner: str = ""
+
+    # Stable identity (td-66902d)
+    rule: str = ""               # Detection rule id (e.g. "high-complexity")
+    fingerprint: str = ""        # Cross-scan stable fingerprint (v1:...)
     detected_at: str = field(default_factory=lambda: datetime.now().isoformat())
 
     def __hash__(self) -> int:
         return hash(self.id)
+
+
+def compute_fingerprint(
+    scanner: str,
+    rule: str,
+    subcategory: str,
+    file_path: str | None = None,
+    symbol: str | None = None,
+    version: int = 1,
+) -> str:
+    """Compute a stable, deterministic fingerprint for a debt finding.
+
+    The fingerprint survives line-number churn and re-scan ordering because
+    it is derived from semantic identity fields rather than sequential counters.
+
+    Args:
+        scanner: Scanner name (e.g. "code_debt").
+        rule: Detection rule identifier (e.g. "high-complexity").
+        subcategory: DebtSubcategory value (e.g. "complexity").
+        file_path: Relative file path, normalized; None or "" for project-wide.
+        symbol: Function/class/module name; None or "" for file-level findings.
+        version: Schema version (default 1).
+
+    Returns:
+        A fingerprint string like "v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8".
+    """
+    def _hash8(value: str) -> str:
+        if not value:
+            return ""
+        return hashlib.sha256(value.encode()).hexdigest()[:8]
+
+    # Normalize path: forward slashes, no leading ./
+    norm_path = (file_path or "").replace("\\", "/").lstrip("./")
+
+    return (
+        f"v{version}:{scanner}:{rule}:{subcategory}"
+        f":{_hash8(norm_path)}:{_hash8(symbol or '')}"
+    )
 
 
 @dataclass
@@ -246,8 +315,10 @@ class ScanResult:
     def _finding_dict(finding: DebtFinding) -> dict[str, Any]:
         return {
             "id": finding.id,
+            "fingerprint": finding.fingerprint,
             "category": finding.category.value,
             "subcategory": finding.subcategory.value,
+            "rule": finding.rule,
             "severity": finding.severity.value,
             "title": finding.title,
             "description": finding.description,

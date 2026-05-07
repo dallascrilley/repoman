@@ -61,8 +61,8 @@ class DocumentationDebtScanner(BaseScanner):
 
         if not readme:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
+                    rule="missing-readme",
                     category=DebtCategory.DOCUMENTATION,
                     subcategory=DebtSubcategory.MISSING_DOCS,
                     severity=Severity.HIGH,
@@ -78,15 +78,14 @@ class DocumentationDebtScanner(BaseScanner):
                         "usage examples, and links to additional documentation."
                     ),
                     effort_hours=2.0,
-                    scanner=self.name,
                 )
             )
         else:
             content = readme.read_text()
             if len(content.strip()) < th.min_readme_length:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="minimal-readme",
                         category=DebtCategory.DOCUMENTATION,
                         subcategory=DebtSubcategory.POOR_DOCS,
                         severity=Severity.MEDIUM,
@@ -106,7 +105,6 @@ class DocumentationDebtScanner(BaseScanner):
                             "installation, quick start, API reference, and contributing guide."
                         ),
                         effort_hours=1.0,
-                        scanner=self.name,
                     )
                 )
 
@@ -118,8 +116,8 @@ class DocumentationDebtScanner(BaseScanner):
             )
             if not has_contributing:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="missing-contributing",
                         category=DebtCategory.DOCUMENTATION,
                         subcategory=DebtSubcategory.MISSING_DOCS,
                         severity=Severity.LOW,
@@ -134,7 +132,6 @@ class DocumentationDebtScanner(BaseScanner):
                             "testing requirements, and commit conventions."
                         ),
                         effort_hours=1.0,
-                        scanner=self.name,
                     )
                 )
 
@@ -149,8 +146,8 @@ class DocumentationDebtScanner(BaseScanner):
             )
             if not has_arch:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="missing-arch-docs",
                         category=DebtCategory.DOCUMENTATION,
                         subcategory=DebtSubcategory.MISSING_DOCS,
                         severity=Severity.MEDIUM,
@@ -165,7 +162,6 @@ class DocumentationDebtScanner(BaseScanner):
                             "diagrams, data flow, key design decisions, and ADRs."
                         ),
                         effort_hours=4.0,
-                        scanner=self.name,
                     )
                 )
 
@@ -220,8 +216,8 @@ class DocumentationDebtScanner(BaseScanner):
             doc_pct = round((functions_with_docs / total_functions) * 100, 1)
             if doc_pct < th.min_docstring_pct:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="low-docstrings",
                         category=DebtCategory.DOCUMENTATION,
                         subcategory=DebtSubcategory.POOR_DOCS,
                         severity=(
@@ -246,7 +242,6 @@ class DocumentationDebtScanner(BaseScanner):
                             "style with: description, Args, Returns, Raises."
                         ),
                         effort_hours=round((total_functions - functions_with_docs) * 0.15, 1),
-                        scanner=self.name,
                     )
                 )
 
@@ -298,8 +293,8 @@ class DocumentationDebtScanner(BaseScanner):
 
         if has_api_routes and not has_api_docs:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
+                    rule="missing-api-docs",
                     category=DebtCategory.DOCUMENTATION,
                     subcategory=DebtSubcategory.MISSING_DOCS,
                     severity=Severity.HIGH,
@@ -315,7 +310,6 @@ class DocumentationDebtScanner(BaseScanner):
                         "OpenAPI/Swagger spec, GraphQL introspection, or manual API docs."
                     ),
                     effort_hours=8.0,
-                    scanner=self.name,
                 )
             )
 
