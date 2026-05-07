@@ -1,0 +1,172 @@
+# Project Instructions
+
+This file provides context for AI assistants working on this project.
+
+## MANDATORY: Use td for Task Management
+
+Run `td usage --new-session` at conversation start (or after `/clear`). This tells you what to work on next.
+
+Sessions are automatic (based on terminal/agent context). Optional:
+- `td session "name"` to label the current session
+- `td session --new` to force a new session in the same context
+
+Use `td usage -q` after first read.
+
+## Overview
+
+**Tech Debt Scanner** is a CLI tool that scans codebases for technical debt across five categories:
+code, architecture, testing, documentation, and infrastructure. It produces a 1000-point debt
+score with letter grades, remediation roadmaps with ROI estimates, and historical trend tracking.
+
+## Project Type: Python
+
+### Commands
+- Install: `pip install -e .`
+- Test: `pytest`
+- Format: `black .`
+- Lint: `ruff check .`
+
+### Version Control
+This project uses Git. See .gitignore for excluded files.
+
+## Architecture
+
+### Directory Structure
+
+```
+tech_debt_scanner/
+  __init__.py          # Public API exports
+  cli.py               # argparse CLI entry point (tech-debt-scan, tds)
+  config.py            # ScannerConfig dataclass + YAML loading
+  core.py              # TechDebtScanner orchestrator — the pipeline
+  models.py            # DebtFinding, DebtScore, ScanResult dataclasses
+  scanners/
+    base.py            # Abstract BaseScanner (name, category, _next_id)
+    code_debt.py       # Duplication, complexity, structure, code smells
+    architecture_debt.py # Dependencies, design flaws, tech debt, imports
+    testing_debt.py    # Coverage, missing tests, test quality, test ratio
+    documentation_debt.py # Project docs, inline docs, API docs
+    infrastructure_debt.py # CI/CD, deployment, monitoring, security
+  analyzers/
+    impact.py          # ImpactAnalyzer — scores, costs, ROI, roadmap, debt score
+  reporters/
+    console.py         # Rich terminal output (tables, panels)
+    json_reporter.py   # Structured JSON output
+    markdown.py        # Full Markdown report
+  utils/
+    file_utils.py      # FileCollector, LanguageDetector, read_file_lines
+    git_utils.py       # GitAnalyzer (churn, blame, historical trends)
+    metrics.py         # Complexity, duplication, nesting, scoring
+```
+
+### Pipeline (in `core.py`)
+
+1. **File collection** — `FileCollector` walks `include_dirs`, filters by extension, skips `exclude_dirs`
+2. **Line counting** — reads every file to count total lines
+3. **Parallel scanning** — all enabled scanners run on the file list, findings aggregated
+4. **History loading** — previous scan results from `debt_history.json`
+5. **Impact analysis** — enriches findings with impact scores, annual cost, ROI
+6. **Score calculation** — 1000-point scale normalized by project size (log2)
+7. **Trend projection** — projects debt score forward 4 quarters
+8. **History saving** — appends current scan to history file
+9. **Reporting** — console (Rich), JSON, and/or Markdown output
+
+### Key Models (`models.py`)
+
+- **`DebtFinding`** — one issue with category, subcategory, severity, location, metrics, remediation, cost/ROI
+- **`Severity`** — enum: critical (100), high (50), medium (20), low (5) — with weights and emoji
+- **`DebtCategory`** — enum: code, architecture, testing, documentation, infrastructure
+- **`DebtSubcategory`** — enum mapping to each category's sub-types
+- **`DebtScore`** — total 0-1000, per-category scores, delta from previous, letter grade (A-F)
+- **`ScanResult`** — project name, findings list, score, quick wins, roadmap, history, trend
+
+### Scanner Pattern
+
+All scanners inherit from `BaseScanner` and implement:
+```python
+def scan(self, files: list[Path]) -> list[DebtFinding]
+```
+Scanners use `self._next_id()` for unique finding IDs and `self.config` for thresholds.
+They're registered in `TechDebtScanner.__init__` via `config.scanners_enabled` toggles.
+
+### Configuration System
+
+- `ScannerConfig` is a dataclass hierarchy with nested `ThresholdConfig`, `ImpactConfig`, `GatesConfig`
+- Loaded from YAML via `ScannerConfig.from_yaml(path)` which does deep dataclass merging
+- CLI flags override config values in `cli.py`
+- Default config at project root: `config.yaml`
+
+### Scoring Model
+
+- Starts at 1000 (clean), deducts severity-weighted points per finding
+- Normalized by `max(log2(total_lines), 1.0)` — larger projects get more deduction budget
+- Category scores max at 200 each (5 categories × 200 = 1000)
+- Letter grades: A ≥ 900, B ≥ 800, C ≥ 700, D ≥ 600, F < 600
+
+## Guidelines
+
+- Follow existing code style and patterns
+- Write tests for new functionality
+- Keep changes focused and atomic
+- Document public APIs
+- Use `from __future__ import annotations` in all modules
+- Use Python 3.10+ features (match/case, `X | None` unions, etc.)
+
+## Adding a New Scanner
+
+1. Create `tech_debt_scanner/scanners/new_debt.py`
+2. Subclass `BaseScanner`, set `name` and `category`
+3. Implement `scan(self, files) -> list[DebtFinding]`
+4. Add category/subcategory enums to `models.py` if needed
+5. Register in `core.py` `TechDebtScanner.__init__`
+6. Add to `ScannerConfig.scanners_enabled` defaults in `config.py`
+7. Add toggle to `config.yaml`
+
+## Adding a New Reporter
+
+1. Create `tech_debt_scanner/reporters/new_format.py`
+2. Implement a class with `report(result: ScanResult, output_path: Path | None) -> str`
+3. Register in `core.py` `TechDebtScanner.__init__` and `report()` method
+4. Add format name to `cli.py` argparse `--format` choices
+5. Add to `ScannerConfig.output_formats` default
+
+## Testing
+
+- Framework: pytest
+- Run: `pytest` (from project root)
+- Coverage: `pytest --cov=tech_debt_scanner`
+- Pattern: test files follow `test_*.py` naming in a `tests/` directory
+- Mock external tools (radon, lizard, gitpython) rather than invoking them
+
+## Key Dependencies
+
+| Package | Purpose |
+|---------|---------|
+| pyyaml | Configuration file parsing |
+| rich | Terminal output formatting |
+| gitpython | Git history analysis (churn, blame) |
+| radon | Python complexity analysis |
+| lizard | Multi-language complexity analysis |
+| packaging | Version parsing for dependency checks |
+
+## Output
+
+Reports land in `tech_debt_reports/` by default, with timestamped filenames:
+- `debt_report_YYYY-MM-DD_HH-MM-SS.json`
+- `debt_report_YYYY-MM-DD_HH-MM-SS.md`
+- `debt_history.json` — cumulative scan history for trend tracking
+
+## CI Mode
+
+Run with `--ci --fail-on-critical` for gated CI:
+- Checks debt score, critical count, and high count against thresholds
+- Exits 0 on pass, 1 on failure
+- Configure gates in `config.yaml` under `gates:`
+
+## Important Notes
+
+- Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline
+- Language detection is extension-based (see `file_utils.py` `EXTENSION_LANG_MAP`)
+- Duplicate detection uses normalized-line hashing with similarity thresholds
+- Git analysis requires `gitpython` and a valid git repository
+- The Rich library is optional for console output — there's a plain-text fallback
