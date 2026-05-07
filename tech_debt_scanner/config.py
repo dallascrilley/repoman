@@ -63,6 +63,30 @@ class ThresholdConfig:
 
 
 @dataclass
+class QuickWinConfig:
+    """Thresholds for quick-win identification.
+
+    A finding qualifies as a quick win when: effort is below max AND
+    at least one of the impact signals (impact_score, annual_cost, ROI)
+    crosses its threshold.
+    """
+
+    max_effort_hours: float = 8.0
+    min_impact_score: float = 5.0
+    max_roi_months: float = 1.0
+    min_annual_cost: float = 10000.0
+
+
+@dataclass
+class RoadmapConfig:
+    """Effort thresholds that segment findings into roadmap phases."""
+
+    quick_win_max_effort: float = 8.0     # ≤ this → Quick Win bucket
+    short_term_max_effort: float = 80.0   # ≤ this → Short-Term bucket
+    # Everything above → Long-Term bucket
+
+
+@dataclass
 class ImpactConfig:
     """Impact calculation parameters."""
 
@@ -71,6 +95,8 @@ class ImpactConfig:
     )
     developer_hourly_rate: float = 150.0
     frequency_multiplier: float = 1.5
+    quick_win: QuickWinConfig = field(default_factory=QuickWinConfig)
+    roadmap: RoadmapConfig = field(default_factory=RoadmapConfig)
 
 
 @dataclass
@@ -179,6 +205,10 @@ class ScannerConfig:
                 config.impact.developer_hourly_rate = imp["developer_hourly_rate"]
             if "frequency_multiplier" in imp:
                 config.impact.frequency_multiplier = imp["frequency_multiplier"]
+            if "quick_win" in imp:
+                _deep_update_dataclass(config.impact.quick_win, imp["quick_win"])
+            if "roadmap" in imp:
+                _deep_update_dataclass(config.impact.roadmap, imp["roadmap"])
 
         # Parse reporting
         if "reporting" in data:
