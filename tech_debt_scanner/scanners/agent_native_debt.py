@@ -544,9 +544,173 @@ class AgentNativeDebtScanner(BaseScanner):
     # ── Shared Workspace ───────────────────────────────────────────────
 
     def _scan_shared_workspace(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect isolation that prevents agents from working in the same workspace."""
+        """Detect isolation that prevents agents from sharing a workspace with humans.
+
+        Flags:
+        - Agent-only output directories (e.g., agent_output/, .agent-results/)
+        - Hardcoded /tmp paths that agents can't share with users
+        - Isolated data stores (agent-specific files/dirs not visible to users)
+        - Excludes legitimate temp/cache directories (__pycache__, .git, etc.)
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-400c30 — Detect shared workspace isolation debt
+        root = self.config.project_root
+
+        # Known legitimate temp/cache directories — never flag these
+        _LEGITIMATE_DIRS = {
+            "__pycache__", ".git", ".github", "node_modules", "vendor",
+            "venv", ".venv", ".tox", "dist", "build", "target",
+            ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage",
+            ".next", ".nuxt", "migrations", ".todos",
+        }
+
+        # ── 1. Agent-only output directories ────────────────────────
+        # Patterns that suggest agent-isolated output spaces
+        agent_dir_patterns = [
+            r"agent.output", r"agent.out", r"agent.result",
+            r"\.agent", r"\.ai-output", r"ai.output",
+        ]
+
+        isolated_dirs: list[str] = []
+        for inc_dir in self.config.include_dirs:
+            dir_path = root / inc_dir
+            if not dir_path.exists():
+                continue
+            for subdir in dir_path.rglob("*"):
+                if not subdir.is_dir():
+                    continue
+                dirname = subdir.name.lower()
+                # Skip legitimate dirs
+                if dirname in _LEGITIMATE_DIRS or any(
+                    p in _LEGITIMATE_DIRS for p in subdir.parts
+                ):
+                    continue
+                # Check for agent-isolation patterns
+                for pattern in agent_dir_patterns:
+                    if re.search(pattern, dirname, re.IGNORECASE):
+                        isolated_dirs.append(str(subdir.relative_to(root)))
+                        break
+
+        if isolated_dirs:
+            findings.append(
+                self._make_finding(
+                    rule="isolated-agent-output",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.SHARED_WORKSPACE,
+                    severity=Severity.MEDIUM,
+                    title=f"Isolated agent output directories: {len(isolated_dirs)} found",
+                    description=(
+                        f"Found {len(isolated_dirs)} directories that appear to be "
+                        f"agent-only output spaces. Agents and humans should share "
+                        f"the same output artifacts: {', '.join(isolated_dirs[:5])}"
+                    ),
+                    metrics={
+                        "isolated_directory_count": len(isolated_dirs),
+                        "directories": isolated_dirs[:10],
+                    },
+                    remediation=(
+                        "Merge agent output into the project's standard output "
+                        "directories. Use a shared reports/ or output/ directory "
+                        "that both humans and agents can access."
+                    ),
+                    effort_hours=round(len(isolated_dirs) * 1.0, 1),
+                )
+            )
+
+        # ── 2. Hardcoded /tmp paths ─────────────────────────────────
+        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")]
+        tmp_files: list[str] = []
+
+        for fp in source_files:
+            text = "".join(read_file_lines(fp))
+            # Find hardcoded /tmp/ or /var/tmp/ paths in string literals
+            tmp_matches = re.findall(
+                r"['\"](/tmp/|/var/tmp/|tempfile\.gettempdir\(\))",
+                text, re.IGNORECASE
+            )
+            if tmp_matches and str(fp) not in tmp_files:
+                # Only flag if there's no os.path.join or config-based path nearby
+                has_config = bool(re.search(
+                    r"(config|settings|env|os\.environ|getenv)",
+                    text, re.IGNORECASE
+                ))
+                if not has_config:
+                    tmp_files.append(str(fp))
+
+        if tmp_files:
+            findings.append(
+                self._make_finding(
+                    rule="hardcoded-tmp-paths",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.SHARED_WORKSPACE,
+                    severity=Severity.LOW,
+                    title=f"Hardcoded /tmp paths: {len(tmp_files)} files",
+                    description=(
+                        f"{len(tmp_files)} files use hardcoded /tmp paths without "
+                        f"configurable alternatives. Agents may write to temp "
+                        f"directories that users cannot access."
+                    ),
+                    metrics={
+                        "files_with_tmp_paths": len(tmp_files),
+                        "files": tmp_files[:10],
+                    },
+                    remediation=(
+                        "Replace hardcoded /tmp paths with configurable output "
+                        "directories. Use project-relative paths so agents and "
+                        "users share the same filesystem artifacts."
+                    ),
+                    effort_hours=round(len(tmp_files) * 0.5, 1),
+                )
+            )
+
+        # ── 3. Agent-specific data stores ──────────────────────────
+        # Check for directories that suggest agent-only data
+        agent_data_patterns = [
+            r"\.agent-data", r"agent.db", r"agent-state",
+            r"\.ai-cache", r"llm-cache",
+        ]
+
+        agent_data_dirs: list[str] = []
+        for inc_dir in self.config.include_dirs:
+            dir_path = root / inc_dir
+            if not dir_path.exists():
+                continue
+            for subdir in dir_path.rglob("*"):
+                if not subdir.is_dir():
+                    continue
+                dirname = subdir.name.lower()
+                if dirname in _LEGITIMATE_DIRS:
+                    continue
+                for pattern in agent_data_patterns:
+                    if re.search(pattern, dirname, re.IGNORECASE):
+                        agent_data_dirs.append(str(subdir.relative_to(root)))
+                        break
+
+        if agent_data_dirs:
+            findings.append(
+                self._make_finding(
+                    rule="agent-only-data-store",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.SHARED_WORKSPACE,
+                    severity=Severity.MEDIUM,
+                    title=f"Agent-only data stores: {len(agent_data_dirs)} found",
+                    description=(
+                        f"Found {len(agent_data_dirs)} directories that store "
+                        f"agent-specific state or data. These create a split "
+                        f"between agent and human workspaces."
+                    ),
+                    metrics={
+                        "agent_data_store_count": len(agent_data_dirs),
+                        "directories": agent_data_dirs[:10],
+                    },
+                    remediation=(
+                        "Store agent state in the project's standard data "
+                        "location (e.g., a .state/ directory tracked in gitignore). "
+                        "Ensure both agents and humans can read/write the same data."
+                    ),
+                    effort_hours=round(len(agent_data_dirs) * 1.5, 1),
+                )
+            )
+
         return findings
 
     # ── Tool Design ────────────────────────────────────────────────────
