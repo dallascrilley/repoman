@@ -57,6 +57,8 @@ scanners:
     enabled: true
   infrastructure_debt:
     enabled: true
+  agent_native_debt:
+    enabled: true
 
 # Thresholds for debt detection
 thresholds:

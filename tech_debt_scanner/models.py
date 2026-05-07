@@ -62,6 +62,7 @@ class DebtCategory(str, Enum):
     TESTING = "testing"
     DOCUMENTATION = "documentation"
     INFRASTRUCTURE = "infrastructure"
+    AGENT_NATIVE = "agent_native"
 
 
 class DebtSubcategory(str, Enum):
@@ -92,6 +93,16 @@ class DebtSubcategory(str, Enum):
     DEPLOYMENT = "deployment"
     MONITORING = "monitoring"
     CI_CD = "ci_cd"
+
+    # Agent-native debt — software hostile to AI agents
+    ACTION_PARITY = "action_parity"           # Agents can't perform all human actions
+    CONTEXT_PARITY = "context_parity"         # Agents lack context humans get
+    SHARED_WORKSPACE = "shared_workspace"     # Agents can't work in the same environment
+    TOOL_DESIGN = "tool_design"               # Poor tool primitives for agent use
+    CAPABILITY_DISCOVERY = "capability_discovery"  # Agents can't discover available actions
+    AGENT_EXECUTION = "agent_execution"       # No resumability, idempotency, or error recovery
+    PROMPT_NATIVE = "prompt_native"           # Missing AGENTS.md, poor context docs
+    AGENT_TESTING = "agent_testing"           # No tests for agent workflows
 
 
 @dataclass

@@ -148,6 +148,7 @@ class ScannerConfig:
             "testing_debt": True,
             "documentation_debt": True,
             "infrastructure_debt": True,
+            "agent_native_debt": True,
         }
     )
 

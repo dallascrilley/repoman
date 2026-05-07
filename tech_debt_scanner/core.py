@@ -13,6 +13,7 @@ from tech_debt_scanner.models import DebtScore, ScanResult
 from tech_debt_scanner.reporters.console import ConsoleReporter
 from tech_debt_scanner.reporters.json_reporter import JSONReporter
 from tech_debt_scanner.reporters.markdown import MarkdownReporter
+from tech_debt_scanner.scanners.agent_native_debt import AgentNativeDebtScanner
 from tech_debt_scanner.scanners.architecture_debt import ArchitectureDebtScanner
 from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
 from tech_debt_scanner.scanners.documentation_debt import DocumentationDebtScanner
@@ -47,6 +48,8 @@ class TechDebtScanner:
             self._scanners.append(DocumentationDebtScanner(self.config))
         if self.config.scanners_enabled.get("infrastructure_debt", True):
             self._scanners.append(InfrastructureDebtScanner(self.config))
+        if self.config.scanners_enabled.get("agent_native_debt", True):
+            self._scanners.append(AgentNativeDebtScanner(self.config))
 
         # Analyzer
         self.analyzer = ImpactAnalyzer(self.config)
