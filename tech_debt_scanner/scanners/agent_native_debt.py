@@ -1050,9 +1050,215 @@ class AgentNativeDebtScanner(BaseScanner):
     # ── Agent Execution ────────────────────────────────────────────────
 
     def _scan_agent_execution(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect missing resumability, idempotency, or error recovery."""
+        """Detect missing resumability, idempotency, or error recovery.
+
+        Checks for:
+        - Void functions: no return value means agents can't see completion
+        - Missing checkpoint/state: long functions without intermediate saves
+        - Missing idempotency signals: no --force or --skip-existing flags
+        - No structured completion: functions that don't return parseable results
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-6e1aae — Detect agent execution and resumability debt
+        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts")]
+
+        # ── 1. Void functions (no completion signal) ─────────────────
+        # Functions returning None with no side-effect documentation
+        void_functions: list[dict[str, Any]] = []
+
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+
+            for match in re.finditer(
+                r"^def\s+(\w+)\s*\(([^)]*)\)(?:\s*->\s*None)?\s*:", text, re.MULTILINE
+            ):
+                func_name = match.group(1)
+                if func_name.startswith("_"):
+                    continue
+                line_no = text[: match.start()].count("\n") + 1
+
+                # Check for explicit return None or no return at all
+                func_body_start = match.end()
+                # Find the function body (up to next top-level def or EOF)
+                next_def = re.search(r"^def\s+", text[func_body_start:], re.MULTILINE)
+                body_end = func_body_start + next_def.start() if next_def else len(text)
+                body = text[func_body_start:body_end]
+
+                # Check for return statements
+                has_return = bool(re.search(r"^\s+return\s", body, re.MULTILINE))
+                # Check for yield or print (implies output side effect)
+                has_output = bool(re.search(r"^\s+(?:print|yield|write|save|dump)\b", body, re.MULTILINE))
+                # Check for exception raise (error signaling)
+                has_raise = bool(re.search(r"^\s+raise\s", body, re.MULTILINE))
+
+                if not has_return and not has_output and not has_raise:
+                    void_functions.append({
+                        "function": func_name,
+                        "file": str(fp),
+                        "line": line_no,
+                    })
+
+        if void_functions:
+            severity = (
+                Severity.HIGH if len(void_functions) > 15
+                else Severity.MEDIUM if len(void_functions) > 5
+                else Severity.LOW
+            )
+            findings.append(
+                self._make_finding(
+                    rule="void-functions",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.AGENT_EXECUTION,
+                    severity=severity,
+                    title=f"No completion signal: {len(void_functions)} functions return nothing",
+                    description=(
+                        f"{len(void_functions)} public functions have no return value, "
+                        f"output, or exception. Agents cannot determine whether these "
+                        f"functions succeeded, failed, or produced any result."
+                    ),
+                    metrics={
+                        "void_function_count": len(void_functions),
+                        "functions": void_functions[:20],
+                    },
+                    remediation=(
+                        "Add structured return values (dict with status/result/error) "
+                        "to all public functions. Even simple success/failure signals "
+                        "let agents know whether to continue or retry."
+                    ),
+                    effort_hours=round(len(void_functions) * 0.5, 1),
+                )
+            )
+
+        # ── 2. Missing idempotency signals ──────────────────────────
+        # CLI tools without --force or --skip-existing flags
+        idempotency_gaps: list[dict[str, Any]] = []
+
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+
+            # Check for CLI tools (argparse/click) without idempotency flags
+            has_cli = bool(re.search(
+                r"(argparse|ArgumentParser|add_argument|click\.command|@cli\.)",
+                text, re.IGNORECASE
+            ))
+            if not has_cli:
+                continue
+
+            has_force = bool(re.search(
+                r"--force|--skip-existing|--overwrite|--if-not-exists",
+                text, re.IGNORECASE
+            ))
+            has_idempotent = bool(re.search(
+                r"idempotent|idempotency",
+                text, re.IGNORECASE
+            ))
+
+            if not has_force and not has_idempotent:
+                idempotency_gaps.append({
+                    "file": str(fp),
+                    "tool_type": "CLI" if "argparse" in text.lower() else "command",
+                })
+
+        if idempotency_gaps:
+            findings.append(
+                self._make_finding(
+                    rule="missing-idempotency",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.AGENT_EXECUTION,
+                    severity=Severity.LOW,
+                    title=f"Missing idempotency: {len(idempotency_gaps)} CLI tools without safe retry",
+                    description=(
+                        f"{len(idempotency_gaps)} CLI tools have no --force, "
+                        f"--skip-existing, or idempotency markers. Agents cannot "
+                        f"safely retry operations without side effects."
+                    ),
+                    metrics={
+                        "idempotency_gap_count": len(idempotency_gaps),
+                        "tools": idempotency_gaps[:10],
+                    },
+                    remediation=(
+                        "Add --force/--skip-existing flags to CLI commands. "
+                        "Design operations to be idempotent — running them "
+                        "twice should produce the same result as running once."
+                    ),
+                    effort_hours=round(len(idempotency_gaps) * 2.0, 1),
+                )
+            )
+
+        # ── 3. No checkpoint/state for long operations ──────────────
+        # Functions >100 lines without save/checkpoint patterns
+        long_no_checkpoint: list[dict[str, Any]] = []
+
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+
+            for match in re.finditer(
+                r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE
+            ):
+                func_name = match.group(1)
+                if func_name.startswith("_"):
+                    continue
+                line_no = text[: match.start()].count("\n") + 1
+
+                # Find the function body
+                func_body_start = match.end()
+                next_def = re.search(r"^def\s+", text[func_body_start:], re.MULTILINE)
+                body_end = func_body_start + next_def.start() if next_def else len(text)
+                body = text[func_body_start:body_end]
+                body_lines = body.count("\n")
+
+                # Only check functions over 50 lines
+                if body_lines < 50:
+                    continue
+
+                # Check for checkpoint/save/state patterns
+                has_checkpoint = bool(re.search(
+                    r"(checkpoint|save_state|dump|serialize|write.*file|persist)",
+                    body, re.IGNORECASE
+                ))
+
+                if not has_checkpoint:
+                    long_no_checkpoint.append({
+                        "function": func_name,
+                        "file": str(fp),
+                        "line": line_no,
+                        "body_lines": body_lines,
+                    })
+
+        if long_no_checkpoint:
+            findings.append(
+                self._make_finding(
+                    rule="no-checkpoint",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.AGENT_EXECUTION,
+                    severity=Severity.MEDIUM,
+                    title=f"No checkpoint: {len(long_no_checkpoint)} long functions without state save",
+                    description=(
+                        f"{len(long_no_checkpoint)} functions are over 50 lines "
+                        f"but have no checkpoint, save, or persistence patterns. "
+                        f"Agents cannot resume these operations mid-execution."
+                    ),
+                    metrics={
+                        "long_no_checkpoint_count": len(long_no_checkpoint),
+                        "functions": long_no_checkpoint[:15],
+                    },
+                    remediation=(
+                        "Add checkpoint/save patterns to long-running operations. "
+                        "Write intermediate state to disk so agents can resume "
+                        "from the last checkpoint instead of restarting."
+                    ),
+                    effort_hours=round(len(long_no_checkpoint) * 3.0, 1),
+                )
+            )
+
         return findings
 
     # ── Prompt-Native ──────────────────────────────────────────────────
