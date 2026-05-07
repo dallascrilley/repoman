@@ -113,6 +113,21 @@ impact:
   # Multipliers for frequency
   frequency_multiplier: 1.5
 
+  # Quick-win identification — a finding qualifies when:
+  #   effort <= max_effort_hours AND (impact >= min_impact_score
+  #   OR annual_cost >= min_annual_cost OR roi <= max_roi_months)
+  quick_win:
+    max_effort_hours: 8.0        # Under a day of work
+    min_impact_score: 5.0        # Moderate impact or higher
+    max_roi_months: 1.0          # Pays for itself within a month
+    min_annual_cost: 10000.0     # Or is costing significant money
+
+  # Roadmap phase segmentation (by effort)
+  roadmap:
+    quick_win_max_effort: 8.0    # ≤ 8h  → Quick Wins
+    short_term_max_effort: 80.0  # ≤ 80h → Short-Term (1-3 months)
+    # Above 80h → Long-Term (quarter 2-4)
+
 # Reporting
 reporting:
   output_dir: "tech_debt_reports"

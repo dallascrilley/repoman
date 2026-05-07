@@ -45,18 +45,50 @@ class ImpactAnalyzer:
         # Sort by impact score descending
         result.findings.sort(key=lambda f: f.impact_score, reverse=True)
 
-        # Identify quick wins: high impact, low effort
-        result.quick_wins = [
-            f for f in result.findings
-            if f.impact_score >= 20 and f.effort_hours <= 8
-        ]
-        result.quick_wins.sort(key=lambda f: f.impact_score / max(f.effort_hours, 0.1), reverse=True)
+        # Identify quick wins using configurable multi-criteria logic
+        qw = self.config.impact.quick_win
+        result.quick_wins = self._find_quick_wins(result.findings, qw)
 
         # Build remediation roadmap
-        result.roadmap = self._build_roadmap(result.findings)
+        result.roadmap = self._build_roadmap(
+            result.findings,
+            self.config.impact.quick_win,
+            self.config.impact.roadmap,
+        )
 
         # Calculate debt score
         result.score = self._calculate_score(result)
+
+    def _find_quick_wins(
+        self, findings: list[DebtFinding], qw
+    ) -> list[DebtFinding]:
+        """Identify quick wins: low effort AND (high impact OR high cost OR fast ROI).
+
+        A finding qualifies when all of:
+          - effort_hours <= max_effort_hours
+          AND at least one of:
+          - impact_score >= min_impact_score
+          - annual_cost >= min_annual_cost
+          - roi_months <= max_roi_months (and roi_months > 0)
+
+        Returns findings sorted by impact/effort ratio descending.
+        """
+        quick_wins = []
+        for f in findings:
+            if f.effort_hours > qw.max_effort_hours:
+                continue
+            if f.impact_score >= qw.min_impact_score:
+                quick_wins.append(f)
+            elif f.annual_cost >= qw.min_annual_cost:
+                quick_wins.append(f)
+            elif f.roi_months > 0 and f.roi_months <= qw.max_roi_months:
+                quick_wins.append(f)
+
+        quick_wins.sort(
+            key=lambda f: f.impact_score / max(f.effort_hours, 0.1),
+            reverse=True,
+        )
+        return quick_wins
 
     def _calculate_impact(self, finding: DebtFinding) -> None:
         """Calculate impact metrics for a single finding."""
@@ -83,7 +115,7 @@ class ImpactAnalyzer:
                 "critical": 20,
                 "high": 10,
                 "medium": 4,
-                "low": 1,
+                "low": 0.2,
             }
             monthly_hours_wasted = severity_hours_map.get(finding.severity.value, 2)
 
@@ -101,20 +133,31 @@ class ImpactAnalyzer:
             finding.roi_months = 0
 
     def _build_roadmap(
-        self, findings: list[DebtFinding]
+        self, findings: list[DebtFinding], qw, road
     ) -> dict[str, list[dict]]:
         """Build a prioritized remediation roadmap.
 
-        Categorizes findings into:
-        - quick_wins: high impact, low effort (<8 hours)
-        - short_term: medium effort (1-3 months)
-        - long_term: high effort (3+ months)
+        Uses configurable thresholds:
+        - quick_wins:  multi-criteria quick-win filter (effort, impact, cost, ROI)
+        - short_term:  effort ≤ short_term_max_effort, but NOT a quick win
+        - long_term:   everything above
         """
         roadmap: dict[str, list[dict]] = {
             "quick_wins": [],
             "short_term": [],
             "long_term": [],
         }
+
+        def _is_quick_win(f: DebtFinding) -> bool:
+            if f.effort_hours > qw.max_effort_hours:
+                return False
+            if f.impact_score >= qw.min_impact_score:
+                return True
+            if f.annual_cost >= qw.min_annual_cost:
+                return True
+            if f.roi_months > 0 and f.roi_months <= qw.max_roi_months:
+                return True
+            return False
 
         for f in findings:
             item = {
@@ -130,9 +173,9 @@ class ImpactAnalyzer:
                 "file_path": f.file_path,
             }
 
-            if f.effort_hours <= 8 and f.impact_score >= 20:
+            if _is_quick_win(f):
                 roadmap["quick_wins"].append(item)
-            elif f.effort_hours <= 80:
+            elif f.effort_hours <= road.short_term_max_effort:
                 roadmap["short_term"].append(item)
             else:
                 roadmap["long_term"].append(item)
