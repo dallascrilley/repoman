@@ -1,0 +1,219 @@
+"""Configuration management for the Tech Debt Scanner."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+@dataclass
+class ThresholdConfig:
+    """Thresholds for debt detection."""
+
+    @dataclass
+    class Complexity:
+        max_per_function: int = 10
+        warn_per_function: int = 7
+        max_per_file: int = 50
+        nesting_depth_max: int = 3
+
+    @dataclass
+    class Size:
+        max_function_lines: int = 50
+        max_class_lines: int = 500
+        max_file_lines: int = 1000
+        max_methods_per_class: int = 20
+        max_parameters_per_function: int = 5
+
+    @dataclass
+    class Duplication:
+        min_block_lines: int = 6
+        similarity_threshold: float = 0.85
+        max_duplicate_instances: int = 3
+
+    @dataclass
+    class Dependencies:
+        max_outdated_major: int = 0
+        max_outdated_minor: int = 3
+        critical_severity_days: int = 30
+
+    @dataclass
+    class Testing:
+        min_coverage_pct: int = 80
+        min_test_ratio: float = 1.0
+        max_slow_test_ms: int = 1000
+
+    @dataclass
+    class Documentation:
+        min_docstring_pct: int = 60
+        min_readme_length: int = 500
+        require_api_docs: bool = True
+        require_contributing: bool = True
+        require_architecture_docs: bool = True
+
+    complexity: Complexity = field(default_factory=Complexity)
+    size: Size = field(default_factory=Size)
+    duplication: Duplication = field(default_factory=Duplication)
+    dependencies: Dependencies = field(default_factory=Dependencies)
+    testing: Testing = field(default_factory=Testing)
+    documentation: Documentation = field(default_factory=Documentation)
+
+
+@dataclass
+class ImpactConfig:
+    """Impact calculation parameters."""
+
+    severity_weights: dict[str, int] = field(
+        default_factory=lambda: {"critical": 100, "high": 50, "medium": 20, "low": 5}
+    )
+    developer_hourly_rate: float = 150.0
+    frequency_multiplier: float = 1.5
+
+
+@dataclass
+class GatesConfig:
+    """CI/CD quality gates."""
+
+    max_debt_score: int = 700
+    max_critical_items: int = 3
+    max_high_items: int = 10
+    block_new_duplication: bool = True
+
+
+@dataclass
+class ScannerConfig:
+    """Master configuration for the tech debt scanner."""
+
+    # Target configuration
+    project_root: Path = field(default_factory=Path.cwd)
+    include_dirs: list[str] = field(default_factory=lambda: ["src", "lib", "app"])
+    exclude_dirs: list[str] = field(
+        default_factory=lambda: [
+            "node_modules",
+            "vendor",
+            "__pycache__",
+            ".git",
+            "dist",
+            "build",
+            ".venv",
+            "venv",
+            "target",
+            ".next",
+            "coverage",
+            "migrations",
+        ]
+    )
+    include_extensions: list[str] = field(
+        default_factory=lambda: [
+            ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".rb",
+            ".go", ".rs", ".swift", ".kt", ".cs", ".php",
+            ".cpp", ".c", ".h", ".vue", ".svelte",
+        ]
+    )
+
+    # Scanner toggles
+    scanners_enabled: dict[str, bool] = field(
+        default_factory=lambda: {
+            "code_debt": True,
+            "architecture_debt": True,
+            "testing_debt": True,
+            "documentation_debt": True,
+            "infrastructure_debt": True,
+        }
+    )
+
+    # Thresholds
+    thresholds: ThresholdConfig = field(default_factory=ThresholdConfig)
+
+    # Impact calculation
+    impact: ImpactConfig = field(default_factory=ImpactConfig)
+
+    # Reporting
+    output_dir: str = "tech_debt_reports"
+    output_formats: list[str] = field(default_factory=lambda: ["console", "json", "markdown"])
+    history_enabled: bool = True
+    history_file: str = "debt_history.json"
+    trend_window_months: int = 6
+
+    # Gates
+    gates: GatesConfig = field(default_factory=GatesConfig)
+
+    @classmethod
+    def from_yaml(cls, path: str | Path) -> "ScannerConfig":
+        """Load configuration from a YAML file."""
+        with open(path) as f:
+            data = yaml.safe_load(f) or {}
+
+        config = cls()
+
+        # Parse target section
+        if "target" in data:
+            t = data["target"]
+            if "include_dirs" in t:
+                config.include_dirs = t["include_dirs"]
+            if "exclude_dirs" in t:
+                config.exclude_dirs = t["exclude_dirs"]
+            if "include_extensions" in t:
+                config.include_extensions = t["include_extensions"]
+
+        # Parse scanner toggles
+        if "scanners" in data:
+            for key, val in data["scanners"].items():
+                if key in config.scanners_enabled:
+                    config.scanners_enabled[key] = val.get("enabled", True)
+
+        # Parse thresholds
+        if "thresholds" in data:
+            th = data["thresholds"]
+            _deep_update_dataclass(config.thresholds, th)
+
+        # Parse impact
+        if "impact" in data:
+            imp = data["impact"]
+            if "severity_weights" in imp:
+                config.impact.severity_weights = imp["severity_weights"]
+            if "developer_hourly_rate" in imp:
+                config.impact.developer_hourly_rate = imp["developer_hourly_rate"]
+            if "frequency_multiplier" in imp:
+                config.impact.frequency_multiplier = imp["frequency_multiplier"]
+
+        # Parse reporting
+        if "reporting" in data:
+            rep = data["reporting"]
+            if "output_dir" in rep:
+                config.output_dir = rep["output_dir"]
+            if "formats" in rep:
+                config.output_formats = rep["formats"]
+            if "history" in rep:
+                config.history_enabled = rep["history"].get("enabled", True)
+                config.history_file = rep["history"].get("file", config.history_file)
+            if "trend" in rep:
+                config.trend_window_months = rep["trend"].get(
+                    "window_months", config.trend_window_months
+                )
+
+        # Parse gates
+        if "gates" in data:
+            g = data["gates"]
+            _deep_update_dataclass(config.gates, g)
+
+        return config
+
+    @classmethod
+    def default(cls) -> "ScannerConfig":
+        """Return the default configuration."""
+        return cls()
+
+
+def _deep_update_dataclass(dc: Any, data: dict) -> None:
+    """Recursively update a dataclass from a nested dictionary."""
+    for key, value in data.items():
+        if hasattr(dc, key):
+            existing = getattr(dc, key)
+            if isinstance(value, dict) and hasattr(existing, "__dataclass_fields__"):
+                _deep_update_dataclass(existing, value)
+            else:
+                setattr(dc, key, value)

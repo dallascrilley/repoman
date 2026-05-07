@@ -1,0 +1,256 @@
+"""Core orchestrator — coordinates all scanners, analyzers, and reporters."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
+from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.models import DebtScore, ScanResult
+from tech_debt_scanner.reporters.console import ConsoleReporter
+from tech_debt_scanner.reporters.json_reporter import JSONReporter
+from tech_debt_scanner.reporters.markdown import MarkdownReporter
+from tech_debt_scanner.scanners.architecture_debt import ArchitectureDebtScanner
+from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
+from tech_debt_scanner.scanners.documentation_debt import DocumentationDebtScanner
+from tech_debt_scanner.scanners.infrastructure_debt import InfrastructureDebtScanner
+from tech_debt_scanner.scanners.testing_debt import TestingDebtScanner
+from tech_debt_scanner.utils.file_utils import FileCollector, read_file_lines
+
+
+class TechDebtScanner:
+    """Main orchestrator for the technical debt scanning pipeline.
+
+    Coordinates:
+    1. File collection
+    2. Scanners (code, architecture, testing, documentation, infrastructure)
+    3. Impact analysis and prioritization
+    4. Reporting (console, JSON, Markdown)
+    5. Historical trend tracking
+    """
+
+    def __init__(self, config: ScannerConfig | None = None):
+        self.config = config or ScannerConfig.default()
+
+        # Initialize scanners
+        self._scanners = []
+        if self.config.scanners_enabled.get("code_debt", True):
+            self._scanners.append(CodeDebtScanner(self.config))
+        if self.config.scanners_enabled.get("architecture_debt", True):
+            self._scanners.append(ArchitectureDebtScanner(self.config))
+        if self.config.scanners_enabled.get("testing_debt", True):
+            self._scanners.append(TestingDebtScanner(self.config))
+        if self.config.scanners_enabled.get("documentation_debt", True):
+            self._scanners.append(DocumentationDebtScanner(self.config))
+        if self.config.scanners_enabled.get("infrastructure_debt", True):
+            self._scanners.append(InfrastructureDebtScanner(self.config))
+
+        # Analyzer
+        self.analyzer = ImpactAnalyzer(self.config)
+
+        # Reporters
+        self.console_reporter = ConsoleReporter()
+        self.json_reporter = JSONReporter()
+        self.markdown_reporter = MarkdownReporter()
+
+    def run(self) -> ScanResult:
+        """Execute the full tech debt scanning pipeline.
+
+        Returns:
+            A populated ScanResult with all findings, scores, and recommendations.
+        """
+        start_time = time.time()
+
+        # Determine project name
+        project_name = self.config.project_root.name
+
+        result = ScanResult(project_name=project_name)
+
+        # Step 1: Collect files
+        collector = FileCollector(self.config)
+        files = collector.collect()
+        result.total_files_scanned = len(files)
+
+        # Step 2: Count total lines
+        total_lines = 0
+        for fp in files:
+            lines = read_file_lines(fp)
+            total_lines += len(lines)
+        result.total_lines_scanned = total_lines
+
+        # Step 3: Run all scanners
+        for scanner in self._scanners:
+            try:
+                findings = scanner.scan(files)
+                result.findings.extend(findings)
+            except Exception as e:
+                # Log but continue — one failing scanner shouldn't block the pipeline
+                import sys
+                print(f"Warning: scanner '{scanner.name}' failed: {e}", file=sys.stderr)
+
+        # Step 4: Load historical data
+        if self.config.history_enabled:
+            result.history = self._load_history()
+            if result.history:
+                latest = result.history[-1]
+                result.score.previous_score = latest.get("score", {}).get("total")
+                pass  # Delta will be set after score calculation
+
+        # Step 5: Impact analysis
+        self.analyzer.analyze(result)
+
+        # Step 6: Calculate delta if history exists
+        if result.score.previous_score is not None:
+            result.score.delta = result.score.total - result.score.previous_score
+
+        # Step 7: Trend projection
+        if result.history:
+            result.trend_projection = self._project_trend(result)
+
+        # Step 8: Save history
+        if self.config.history_enabled:
+            self._save_history(result)
+
+        # Step 9: Record duration
+        result.scan_duration_seconds = round(time.time() - start_time, 2)
+
+        return result
+
+    def report(self, result: ScanResult, formats: list[str] | None = None) -> None:
+        """Generate reports in the requested formats.
+
+        Args:
+            result: The scan result to report.
+            formats: List of output formats (console, json, markdown).
+                     Defaults to the config's output_formats.
+        """
+        formats = formats or self.config.output_formats
+        output_dir = Path(self.config.output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        timestamp = result.scan_timestamp.replace(":", "-").replace("T", "_")[:19]
+
+        for fmt in formats:
+            if fmt == "console":
+                self.console_reporter.report(result)
+
+            elif fmt == "json":
+                json_path = output_dir / f"debt_report_{timestamp}.json"
+                self.json_reporter.report(result, json_path)
+                print(f"  📄 JSON report saved to: {json_path}")
+
+            elif fmt == "markdown":
+                md_path = output_dir / f"debt_report_{timestamp}.md"
+                self.markdown_reporter.report(result, md_path)
+                print(f"  📝 Markdown report saved to: {md_path}")
+
+    def check_gates(self, result: ScanResult) -> tuple[bool, list[str]]:
+        """Check if the result passes configured quality gates.
+
+        Returns:
+            (passed, failures) — True if all gates pass, plus list of failure messages.
+        """
+        gates = self.config.gates
+        failures = []
+
+        if result.score.total < gates.max_debt_score:
+            failures.append(
+                f"Debt score {result.score.total} below threshold {gates.max_debt_score}"
+            )
+
+        if result.critical_count > gates.max_critical_items:
+            failures.append(
+                f"Critical items {result.critical_count} exceed max {gates.max_critical_items}"
+            )
+
+        if result.high_count > gates.max_high_items:
+            failures.append(
+                f"High items {result.high_count} exceed max {gates.max_high_items}"
+            )
+
+        return len(failures) == 0, failures
+
+    def _load_history(self) -> list[dict[str, Any]]:
+        """Load historical scan data for trend analysis."""
+        history_path = Path(self.config.output_dir) / self.config.history_file
+        if not history_path.exists():
+            return []
+
+        try:
+            data = json.loads(history_path.read_text())
+            return data if isinstance(data, list) else [data]
+        except Exception:
+            return []
+
+    def _save_history(self, result: ScanResult) -> None:
+        """Save the current scan result to the history file."""
+        history_path = Path(self.config.output_dir) / self.config.history_file
+        history_path.parent.mkdir(parents=True, exist_ok=True)
+
+        history = self._load_history()
+
+        entry = {
+            "timestamp": result.scan_timestamp,
+            "project": result.project_name,
+            "score": {
+                "total": result.score.total,
+                "grade": result.score.grade,
+                "categories": result.score.categories,
+            },
+            "counts": {
+                "total": result.total_findings,
+                "critical": result.critical_count,
+                "high": result.high_count,
+                "medium": result.medium_count,
+                "low": result.low_count,
+            },
+            "files_scanned": result.total_files_scanned,
+            "lines_scanned": result.total_lines_scanned,
+            "duration_seconds": result.scan_duration_seconds,
+        }
+
+        history.append(entry)
+
+        # Keep only entries from the configured window
+        from datetime import datetime, timedelta
+        cutoff = datetime.now() - timedelta(days=self.config.trend_window_months * 30)
+        filtered = [
+            h for h in history
+            if datetime.fromisoformat(h["timestamp"]) > cutoff
+        ]
+        history[:] = filtered
+
+        history_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
+
+    def _project_trend(self, result: ScanResult) -> dict[str, Any]:
+        """Project future debt trends based on historical data."""
+        if len(result.history) < 2:
+            return {"projection": "insufficient_data", "message": "Need at least 2 historical data points"}
+
+        # Calculate average score change per scan
+        scores = [h["score"]["total"] for h in result.history[-6:]]
+        if len(scores) < 2:
+            return {"projection": "insufficient_data"}
+
+        deltas = [scores[i] - scores[i - 1] for i in range(1, len(scores))]
+        avg_delta = sum(deltas) / len(deltas)
+
+        # Project forward 4 quarters
+        projections = {}
+        current = result.score.total
+        for q in range(1, 5):
+            current += avg_delta
+            projections[f"Q{q}"] = max(0, min(1000, int(current)))
+
+        return {
+            "average_delta": round(avg_delta, 1),
+            "trend": "improving" if avg_delta > 0 else "worsening" if avg_delta < 0 else "stable",
+            "projected_scores": projections,
+            "data_points": len(scores),
+            "message": (
+                f"At current rate, debt score will reach {projections['Q4']} in 4 quarters"
+            ),
+        }

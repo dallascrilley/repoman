@@ -1,0 +1,318 @@
+"""Code metrics calculation utilities — complexity, duplication, scoring."""
+
+from __future__ import annotations
+
+import difflib
+import hashlib
+import re
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+from tech_debt_scanner.utils.file_utils import (
+    LanguageDetector,
+    read_file_lines,
+    strip_comments,
+)
+
+
+def calculate_cyclomatic_complexity(
+    lines: list[str], language: str
+) -> dict[str, Any]:
+    """Calculate cyclomatic complexity metrics for a file.
+
+    Counts branching keywords relevant to the detected language.
+    Returns total complexity and per-function/per-file metrics.
+    """
+    text = "".join(lines)
+    text_lower = text.lower()
+
+    # Branching keywords across languages (simplified but effective)
+    branch_patterns = [
+        r"\bif\b",
+        r"\belse\s+if\b",
+        r"\bfor\b",
+        r"\bwhile\b",
+        r"\bcase\b",
+        r"\bcatch\b",
+        r"\bexcept\b",
+        r"\band\b(?!\s*\n)",  # logical and
+        r"\bor\b(?!\s*\n)",   # logical or
+        r"\?\s*[^:]+\s*:",    # ternary
+        r"\bwhen\b",          # Kotlin when
+        r"\bmatch\b",         # Rust match
+        r"\bswitch\b",
+    ]
+
+    total_branches = 0
+    for pattern in branch_patterns:
+        matches = re.findall(pattern, text, re.IGNORECASE)
+        total_branches += len(matches)
+
+    # Cyclomatic complexity = 1 + number of branches
+    complexity = 1 + total_branches
+
+    # Estimate per-function complexity
+    functions = _extract_functions(lines, language)
+    func_complexities = {}
+    for func_name, func_lines in functions.items():
+        func_text = "".join(func_lines)
+        func_branches = sum(
+            len(re.findall(p, func_text, re.IGNORECASE)) for p in branch_patterns
+        )
+        func_complexities[func_name] = 1 + func_branches
+
+    return {
+        "total_complexity": complexity,
+        "per_function": func_complexities,
+        "max_function_complexity": max(func_complexities.values()) if func_complexities else 0,
+        "avg_function_complexity": (
+            sum(func_complexities.values()) / len(func_complexities)
+            if func_complexities
+            else 0
+        ),
+    }
+
+
+def count_lines(file_path: Path | list[str]) -> dict[str, int]:
+    """Count various line metrics for a file.
+
+    Returns total, code, comment, and blank line counts.
+    """
+    if isinstance(file_path, Path):
+        lines = read_file_lines(file_path)
+    else:
+        lines = file_path
+
+    total = len(lines)
+    blank = sum(1 for l in lines if l.strip() == "")
+    code = total - blank
+
+    # Estimate comments (naive but useful)
+    comment_lines = 0
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("#") or stripped.startswith("//") or stripped.startswith("--"):
+            comment_lines += 1
+        elif stripped.startswith("/*") or stripped.startswith('"""') or stripped.startswith("'''"):
+            comment_lines += 1
+
+    return {
+        "total": total,
+        "code": code,
+        "comment": comment_lines,
+        "blank": blank,
+        "comment_ratio": round(comment_lines / max(total, 1), 2),
+    }
+
+
+def detect_duplicates(
+    files: list[Path],
+    min_block_lines: int = 6,
+    similarity_threshold: float = 0.85,
+) -> list[dict[str, Any]]:
+    """Detect duplicate code blocks across files.
+
+    Uses a normalized-line hashing approach:
+    1. Strip comments and normalize whitespace
+    2. Hash consecutive lines
+    3. Find matching hash sequences across files
+
+    Returns a list of duplicate blocks with file locations.
+    """
+    if len(files) < 2:
+        return []
+
+    # Collect normalized lines per file
+    file_lines: dict[Path, list[str]] = {}
+    for fp in files:
+        lang = LanguageDetector.detect(fp)
+        raw = read_file_lines(fp)
+        no_comments = strip_comments(raw, lang)
+        # Normalize: strip whitespace, convert to lowercase
+        normalized = [
+            re.sub(r"\s+", " ", line).strip().lower() for line in no_comments
+        ]
+        file_lines[fp] = normalized
+
+    # Build a hash index: hash -> [(file, line_number)]
+    hash_index: dict[str, list[tuple[Path, int]]] = defaultdict(list)
+    for fp, lines in file_lines.items():
+        for i, line in enumerate(lines):
+            if len(line) > 10:  # Ignore very short lines
+                h = hashlib.md5(line.encode()).hexdigest()[:16]
+                hash_index[h].append((fp, i + 1))  # 1-indexed
+
+    # Find sequences of matching lines
+    duplicates: list[dict[str, Any]] = []
+    seen_blocks: set[tuple] = set()
+
+    for fp, lines in file_lines.items():
+        i = 0
+        while i < len(lines) - min_block_lines:
+            seq_hashes = []
+            for j in range(i, min(i + min_block_lines, len(lines))):
+                line = lines[j]
+                if len(line) > 10:
+                    seq_hashes.append(hashlib.md5(line.encode()).hexdigest()[:16])
+                else:
+                    seq_hashes.append("")
+
+            # Find other files with the same starting hash
+            if seq_hashes[0] and seq_hashes[0] in hash_index:
+                candidates = [
+                    (f, ln)
+                    for f, ln in hash_index[seq_hashes[0]]
+                    if f != fp
+                ]
+                for other_file, other_line in candidates:
+                    if other_line >= len(file_lines[other_file]):
+                        continue
+                    # Extend the match
+                    match_len = 1
+                    for k in range(1, min_block_lines):
+                        oi = other_line + k - 1
+                        if (
+                            oi < len(file_lines[other_file])
+                            and k < len(seq_hashes)
+                            and lines[i + k]
+                            == file_lines[other_file][oi]
+                        ):
+                            match_len += 1
+                        else:
+                            break
+
+                    if match_len >= min_block_lines:
+                        # Check similarity
+                        similarity = match_len / max(min_block_lines, match_len)
+                        if similarity >= similarity_threshold:
+                            block_id = tuple(
+                                sorted([(str(fp), i + 1), (str(other_file), other_line)])
+                            )
+                            if block_id not in seen_blocks:
+                                seen_blocks.add(block_id)
+                                duplicates.append(
+                                    {
+                                        "file_a": str(fp),
+                                        "line_a": i + 1,
+                                        "file_b": str(other_file),
+                                        "line_b": other_line,
+                                        "lines": match_len,
+                                        "similarity": round(similarity, 2),
+                                    }
+                                )
+            i += 1
+
+    # Deduplicate and limit results
+    return duplicates[:200]
+
+
+def _extract_functions(lines: list[str], language: str) -> dict[str, list[str]]:
+    """Extract function/method bodies from source lines.
+
+    Uses regex patterns specific to each language.
+    """
+    text = "".join(lines)
+
+    # Function definition patterns by language
+    patterns = {
+        "python": r"def\s+(\w+)\s*\(",
+        "javascript": r"function\s+(\w+)\s*\(|(\w+)\s*=\s*(?:async\s+)?function\s*\(|(\w+)\s*=\s*\([^)]*\)\s*=>",
+        "typescript": r"function\s+(\w+)\s*\(|(\w+)\s*=\s*(?:async\s+)?function\s*\(|(\w+)\s*=\s*\([^)]*\)\s*=>",
+        "java": r"(?:public|private|protected|static|\s)+\s+(\w+)\s+(\w+)\s*\(",
+        "ruby": r"def\s+(\w+)",
+        "go": r"func\s+(?:\(\w+\s+\*?\w+\)\s+)?(\w+)\s*\(",
+        "rust": r"fn\s+(\w+)\s*\(",
+        "php": r"function\s+(\w+)\s*\(",
+        "swift": r"func\s+(\w+)\s*\(",
+        "kotlin": r"fun\s+(\w+)\s*\(",
+    }
+
+    func_pattern = patterns.get(language, r"(?:def|function|func|fn)\s+(\w+)\s*\(")
+    functions: dict[str, list[str]] = {}
+
+    for match in re.finditer(func_pattern, text, re.MULTILINE):
+        name = match.group(1) or match.group(2) or match.group(3)
+        if not name:
+            continue
+        # Extract the function body (from match start to next function or end)
+        start = match.start()
+        # Find the next function definition
+        next_match = None
+        for nm in re.finditer(func_pattern, text[start + 1 :], re.MULTILINE):
+            next_match = nm
+            break
+        end = start + 1 + next_match.start() if next_match else len(text)
+        func_text = text[start:end]
+        functions[name] = func_text.splitlines(keepends=True)
+
+    return functions
+
+
+def calculate_nesting_depth(lines: list[str]) -> int:
+    """Estimate maximum nesting depth from indentation.
+
+    Assumes consistent indentation using spaces or tabs.
+    Returns the maximum nesting level found.
+    """
+    max_depth = 0
+    for line in lines:
+        stripped = line.rstrip("\n")
+        if stripped.strip() == "":
+            continue
+        # Count leading spaces (assume 4-space indentation)
+        spaces = len(stripped) - len(stripped.lstrip(" "))
+        tabs = len(stripped) - len(stripped.lstrip("\t"))
+        # Use whichever is dominant
+        depth = max(spaces // 4, tabs)
+        max_depth = max(max_depth, depth)
+    return max_depth
+
+
+def calculate_debt_score(
+    findings: list[Any],
+    total_files: int,
+    total_lines: int,
+) -> dict[str, Any]:
+    """Calculate an overall debt score (1000 = clean, 0 = maximum debt).
+
+    Scoring model:
+    - Start at 1000
+    - Deduct per finding: severity_weight × category_multiplier
+    - Normalize by project size
+    - Cap at 0 minimum
+    """
+    import math
+
+    from tech_debt_scanner.models import Severity
+
+    if isinstance(findings, list) and findings and hasattr(findings[0], "severity"):
+        # findings are DebtFinding objects
+        deductions = sum(f.severity.weight for f in findings)
+    else:
+        deductions = sum(f.get("severity_weight", 20) for f in findings)
+
+    # Normalize by project size
+    size_factor = math.log(max(total_lines, 1000)) / math.log(1000)
+    normalized_deduction = deductions / size_factor
+
+    # Cap deduction at 1000
+    score = max(0, 1000 - int(normalized_deduction))
+
+    # Category breakdown
+    categories: dict[str, int] = {}
+    for finding in findings:
+        cat = finding.category.value if hasattr(finding, "category") else finding.get("category", "unknown")
+        if cat not in categories:
+            categories[cat] = 0
+        sev = finding.severity.value if hasattr(finding, "severity") else finding.get("severity", "low")
+        weights = {"critical": 100, "high": 50, "medium": 20, "low": 5}
+        categories[cat] += weights.get(sev, 5)
+
+    return {
+        "score": score,
+        "categories": categories,
+        "deduction": int(normalized_deduction),
+        "files_scanned": total_files,
+        "lines_scanned": total_lines,
+    }
