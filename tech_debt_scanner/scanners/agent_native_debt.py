@@ -716,9 +716,271 @@ class AgentNativeDebtScanner(BaseScanner):
     # ── Tool Design ────────────────────────────────────────────────────
 
     def _scan_tool_design(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect poor tool primitives for agent consumption."""
+        """Detect poor tool primitives for agent consumption.
+
+        Checks for:
+        - Workflow tools: functions bundling multiple operations vs. primitives
+        - CRUD gaps: Create/Read without Update/Delete in the same module
+        - Static constraints: hardcoded enums/lists where dynamic query needed
+        - Hidden capabilities: public functions without documentation
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-252021 — Detect agent tool design debt
+        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts")]
+
+        # ── 1. Workflow tools (too many params or multi-action names) ─
+        workflow_tools: list[dict[str, Any]] = []
+        workflow_name_patterns = [
+            r"do_.+_and_.+", r"process_all", r"run_everything",
+            r"build_and_.+", r"fetch_and_.+", r"create_and_.+",
+        ]
+
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+
+            for match in re.finditer(
+                r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE
+            ):
+                func_name = match.group(1)
+                params_str = match.group(2)
+                params = [p.strip() for p in params_str.split(",") if p.strip()]
+                actual_params = [p for p in params if p not in ("self", "cls")]
+                line_no = text[: match.start()].count("\n") + 1
+
+                is_workflow = False
+                reason = ""
+
+                # Check for multi-action name
+                for pattern in workflow_name_patterns:
+                    if re.search(pattern, func_name, re.IGNORECASE):
+                        is_workflow = True
+                        reason = f"multi-action name '{func_name}'"
+                        break
+
+                # Check for too many parameters (>8 suggests bundling)
+                if not is_workflow and len(actual_params) > 8:
+                    is_workflow = True
+                    reason = f"{len(actual_params)} parameters"
+
+                if is_workflow:
+                    workflow_tools.append({
+                        "function": func_name,
+                        "file": str(fp),
+                        "line": line_no,
+                        "param_count": len(actual_params),
+                        "reason": reason,
+                    })
+
+        if workflow_tools:
+            severity = (
+                Severity.HIGH if len(workflow_tools) > 5
+                else Severity.MEDIUM
+            )
+            findings.append(
+                self._make_finding(
+                    rule="workflow-tools",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.TOOL_DESIGN,
+                    severity=severity,
+                    title=f"Workflow tools: {len(workflow_tools)} functions bundle operations",
+                    description=(
+                        f"Found {len(workflow_tools)} functions that appear to encode "
+                        f"multi-step workflows instead of atomic primitives. Agents "
+                        f"need composable primitives, not monolithic operations."
+                    ),
+                    metrics={
+                        "workflow_tool_count": len(workflow_tools),
+                        "tools": workflow_tools[:15],
+                    },
+                    remediation=(
+                        "Decompose workflow functions into atomic primitives "
+                        "(one operation per function). Let agents compose "
+                        "primitives into workflows via prompts, not code."
+                    ),
+                    effort_hours=round(len(workflow_tools) * 3.0, 1),
+                )
+            )
+
+        # ── 2. CRUD gaps (Create/Read without Update/Delete) ─────────
+        crud_gaps: list[dict[str, Any]] = []
+        crud_verbs = {
+            "create": r"\b(create|add|new|insert|post)\b",
+            "read":   r"\b(read|get|fetch|find|list|query|search)\b",
+            "update": r"\b(update|edit|modify|patch|put)\b",
+            "delete": r"\b(delete|remove|destroy|drop)\b",
+        }
+
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+            func_names = re.findall(r"^def\s+(\w+)\s*\(", text, re.MULTILINE)
+
+            if len(func_names) < 3:
+                continue
+
+            # Check which CRUD operations are present
+            present = {}
+            for op, pattern in crud_verbs.items():
+                present[op] = any(
+                    re.search(pattern, name, re.IGNORECASE) for name in func_names
+                )
+
+            # Flag if Create+Read exist but no Update or Delete
+            if present.get("create") and present.get("read"):
+                missing = [op for op, found in present.items() if not found]
+                if missing:
+                    crud_gaps.append({
+                        "file": str(fp),
+                        "function_count": len(func_names),
+                        "present": [k for k, v in present.items() if v],
+                        "missing": missing,
+                    })
+
+        if crud_gaps:
+            findings.append(
+                self._make_finding(
+                    rule="crud-gaps",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.TOOL_DESIGN,
+                    severity=Severity.LOW,
+                    title=f"CRUD gaps: {len(crud_gaps)} modules with incomplete operations",
+                    description=(
+                        f"{len(crud_gaps)} modules have Create/Read operations "
+                        f"but are missing Update and/or Delete operations. Agents "
+                        f"need full CRUD primitives to manage entities."
+                    ),
+                    metrics={
+                        "crud_gap_count": len(crud_gaps),
+                        "modules": crud_gaps[:10],
+                    },
+                    remediation=(
+                        "Add missing CRUD operations (Update, Delete) to modules "
+                        "that have Create/Read. Ensure each entity has complete "
+                        "lifecycle management through composable primitives."
+                    ),
+                    effort_hours=round(len(crud_gaps) * 4.0, 1),
+                )
+            )
+
+        # ── 3. Static constraints (hardcoded lists/enums) ───────────
+        static_constraints: list[dict[str, Any]] = []
+        static_patterns = [
+            r"(\w+)\s*=\s*\[[^]]*\]",        # hardcoded list
+            r"(\w+)\s*=\s*\{[^}]*\}",         # hardcoded dict
+        ]
+
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+
+            for pattern in static_patterns:
+                for match in re.finditer(pattern, text, re.MULTILINE):
+                    var_name = match.group(1)
+                    value = match.group(0)
+                    line_no = text[: match.start()].count("\n") + 1
+
+                    # Only flag if it looks like something that should be dynamic
+                    # (has multiple items, looks like a list of options/ids)
+                    items = re.findall(r"['\"]([^'\"]+)['\"]", value)
+                    if len(items) >= 3 and not var_name.startswith("_"):
+                        static_constraints.append({
+                            "variable": var_name,
+                            "file": str(fp),
+                            "line": line_no,
+                            "item_count": len(items),
+                            "sample_items": items[:5],
+                        })
+
+        if static_constraints:
+            findings.append(
+                self._make_finding(
+                    rule="static-constraints",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.TOOL_DESIGN,
+                    severity=Severity.LOW,
+                    title=f"Static constraints: {len(static_constraints)} hardcoded lists",
+                    description=(
+                        f"{len(static_constraints)} hardcoded lists or enums found. "
+                        f"Agents expect dynamic discovery — hardcoded values force "
+                        f"agents to read source code to discover valid options."
+                    ),
+                    metrics={
+                        "static_constraint_count": len(static_constraints),
+                        "constraints": static_constraints[:10],
+                    },
+                    remediation=(
+                        "Replace hardcoded lists with dynamic discovery: "
+                        "API endpoints that list valid options, --list-* CLI flags, "
+                        "or self-documenting enums that agents can query."
+                    ),
+                    effort_hours=round(len(static_constraints) * 1.0, 1),
+                )
+            )
+
+        # ── 4. Hidden capabilities (no docstrings on public functions) ─
+        hidden: list[dict[str, Any]] = []
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+
+            for match in re.finditer(
+                r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE
+            ):
+                func_name = match.group(1)
+                if func_name.startswith("_"):
+                    continue  # Private functions are expected to be undocumented
+
+                line_no = text[: match.start()].count("\n") + 1
+                # Check for docstring in next 5 lines
+                post = text[match.end() : match.end() + 500]
+                has_docstring = bool(re.search(r'"""', post[:200]))
+
+                if not has_docstring:
+                    hidden.append({
+                        "function": func_name,
+                        "file": str(fp),
+                        "line": line_no,
+                    })
+
+        if hidden:
+            severity = (
+                Severity.HIGH if len(hidden) > 20
+                else Severity.MEDIUM if len(hidden) > 10
+                else Severity.LOW
+            )
+            findings.append(
+                self._make_finding(
+                    rule="hidden-capabilities",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.TOOL_DESIGN,
+                    severity=severity,
+                    title=f"Hidden capabilities: {len(hidden)} public functions lack docstrings",
+                    description=(
+                        f"{len(hidden)} public functions have no docstrings. Agents "
+                        f"cannot discover what these functions do, what parameters "
+                        f"they accept, or what they return without reading the source."
+                    ),
+                    metrics={
+                        "hidden_count": len(hidden),
+                        "functions": hidden[:20],
+                    },
+                    remediation=(
+                        "Add docstrings to all public functions. Include: "
+                        "description, Args, Returns, and Raises sections. "
+                        "This enables agents to discover capabilities via prompts."
+                    ),
+                    effort_hours=round(len(hidden) * 0.25, 1),
+                )
+            )
+
         return findings
 
     # ── Capability Discovery ───────────────────────────────────────────
