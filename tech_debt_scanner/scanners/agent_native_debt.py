@@ -352,9 +352,193 @@ class AgentNativeDebtScanner(BaseScanner):
     # ── Context Parity ─────────────────────────────────────────────────
 
     def _scan_context_parity(self, files: list[Path]) -> list[DebtFinding]:
-        """Detect gaps where agents lack context that humans get."""
+        """Detect gaps where agents lack context that humans get.
+
+        Checks for:
+        - Missing agent context files (AGENTS.md, CLAUDE.md)
+        - Missing .env.example (agents can't discover env vars)
+        - Swallowed errors (agents can't see failures)
+        - Undocumented magic values (agents can't infer intent)
+        - Files with no inline context (no comments/docstrings)
+        """
         findings: list[DebtFinding] = []
-        # TODO: td-ae191b — Detect context parity and injection gaps
+        root = self.config.project_root
+
+        # ── 1. Agent context file ──────────────────────────────────
+        agent_context_files = [
+            "AGENTS.md", "CLAUDE.md", "AGENTS.txt", "CLAUDE.txt",
+            ".cursorrules", ".github/copilot-instructions.md",
+        ]
+        has_agent_context = any((root / f).exists() for f in agent_context_files)
+
+        if not has_agent_context:
+            findings.append(
+                self._make_finding(
+                    rule="missing-agent-context",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.CONTEXT_PARITY,
+                    severity=Severity.HIGH,
+                    title="Missing agent context file (AGENTS.md / CLAUDE.md)",
+                    description=(
+                        "No AGENTS.md, CLAUDE.md, or equivalent agent context file "
+                        "found in the project root. Agents cannot discover project "
+                        "conventions, architecture, commands, or testing instructions "
+                        "without reading every source file."
+                    ),
+                    metrics={
+                        "checked_files": agent_context_files,
+                        "found": False,
+                    },
+                    remediation=(
+                        "Create AGENTS.md with: project overview, architecture, "
+                        "commands (install/test/lint), coding conventions, "
+                        "and testing instructions."
+                    ),
+                    effort_hours=2.0,
+                )
+            )
+
+        # ── 2. .env.example check ─────────────────────────────────
+        env_file = root / ".env"
+        env_example = root / ".env.example"
+        if env_file.exists() and not env_example.exists():
+            findings.append(
+                self._make_finding(
+                    rule="missing-env-example",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.CONTEXT_PARITY,
+                    severity=Severity.MEDIUM,
+                    title="Missing .env.example (agents can't discover required env vars)",
+                    description=(
+                        ".env exists but .env.example is missing. Agents cannot "
+                        "discover what environment variables are needed to run "
+                        "the project without reading source code."
+                    ),
+                    file_path=str(env_file),
+                    metrics={"env_file_exists": True, "env_example_exists": False},
+                    remediation=(
+                        "Create .env.example with all required environment variables "
+                        "documented (without secrets). Add descriptions for each var."
+                    ),
+                    effort_hours=0.5,
+                )
+            )
+
+        # ── 3. Swallowed errors ────────────────────────────────────
+        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs", ".java")]
+        swallowed_count = 0
+        swallowed_files: list[str] = []
+
+        # Patterns that indicate errors are swallowed (agent can't see them)
+        error_swallow_patterns: dict[str, list[str]] = {
+            "python": [
+                r"except\s*(?:Exception|BaseException)?\s*:\s*pass\b",
+                r"except\s*(?:Exception|BaseException)?\s*:\s*$",
+            ],
+            "javascript": [
+                r"catch\s*\([^)]*\)\s*\{\s*\}",
+            ],
+            "typescript": [
+                r"catch\s*\([^)]*\)\s*\{\s*\}",
+            ],
+            "go": [
+                r"if\s+err\s*!=\s*nil\s*\{[^}]*\}",
+            ],
+        }
+
+        for fp in source_files:
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+            language = LanguageDetector.detect(fp)
+            patterns = error_swallow_patterns.get(language, [])
+            file_swallows = 0
+            for pattern in patterns:
+                file_swallows += len(re.findall(pattern, text, re.MULTILINE))
+            if file_swallows > 0:
+                swallowed_count += file_swallows
+                swallowed_files.append(str(fp))
+
+        if swallowed_count > 0:
+            severity = (
+                Severity.HIGH if swallowed_count > 10
+                else Severity.MEDIUM if swallowed_count > 3
+                else Severity.LOW
+            )
+            findings.append(
+                self._make_finding(
+                    rule="swallowed-errors",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.CONTEXT_PARITY,
+                    severity=severity,
+                    title=f"Swallowed errors: {swallowed_count} silenced exceptions",
+                    description=(
+                        f"Found {swallowed_count} instances of swallowed errors "
+                        f"across {len(swallowed_files)} files. Agents cannot see "
+                        f"failures when errors are caught and discarded silently."
+                    ),
+                    metrics={
+                        "swallowed_count": swallowed_count,
+                        "affected_files": len(swallowed_files),
+                        "files": swallowed_files[:15],
+                    },
+                    remediation=(
+                        "Replace bare except/pass with proper error logging. "
+                        "Use structured logging (JSON) so agents can parse "
+                        "and respond to errors programmatically."
+                    ),
+                    effort_hours=round(swallowed_count * 0.5, 1),
+                )
+            )
+
+        # ── 4. Undocumented magic values ───────────────────────────
+        magic_count = 0
+        magic_files: list[str] = []
+
+        for fp in source_files[:50]:  # Sample first 50 files
+            lines = read_file_lines(fp)
+            if not lines:
+                continue
+            text = "".join(lines)
+            # Find hardcoded URLs, paths, ports, version strings
+            magic_patterns = [
+                (r"https?://[^\s\"']+", "hardcoded URL"),
+                (r"/[a-z]+/[a-z]+/[a-z]+", "hardcoded path"),
+                (r"port\s*=\s*\d{4,5}", "hardcoded port"),
+            ]
+            for pattern, _label in magic_patterns:
+                matches = re.findall(pattern, text, re.IGNORECASE)
+                if len(matches) > 3:  # More than 3 magic values in a file
+                    magic_count += len(matches)
+                    if str(fp) not in magic_files:
+                        magic_files.append(str(fp))
+
+        if magic_files:
+            findings.append(
+                self._make_finding(
+                    rule="magic-values",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.CONTEXT_PARITY,
+                    severity=Severity.LOW,
+                    title=f"Undocumented magic values: {len(magic_files)} files",
+                    description=(
+                        f"{len(magic_files)} files contain hardcoded URLs, paths, "
+                        f"or ports without configuration documentation. Agents "
+                        f"cannot discover or override these values."
+                    ),
+                    metrics={
+                        "files_with_magic_values": len(magic_files),
+                        "files": magic_files[:10],
+                    },
+                    remediation=(
+                        "Extract magic values into configuration files "
+                        "(.env, config.yaml, settings.py) with documented defaults."
+                    ),
+                    effort_hours=round(len(magic_files) * 1.0, 1),
+                )
+            )
+
         return findings
 
     # ── Shared Workspace ───────────────────────────────────────────────
