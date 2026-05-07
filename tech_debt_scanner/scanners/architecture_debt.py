@@ -95,8 +95,8 @@ class ArchitectureDebtScanner(BaseScanner):
 
         if unpinned:
             findings.append(
-                DebtFinding(
-                    id=self._next_id(),
+                self._make_finding(
+                    rule="unpinned-deps",
                     category=DebtCategory.ARCHITECTURE,
                     subcategory=DebtSubcategory.DEPENDENCY_ISSUES,
                     severity=Severity.HIGH,
@@ -116,7 +116,6 @@ class ArchitectureDebtScanner(BaseScanner):
                         "Consider using a lock file (poetry.lock, Pipfile.lock) for deterministic builds."
                     ),
                     effort_hours=round(len(unpinned) * 0.2, 1),
-                    scanner=self.name,
                 )
             )
 
@@ -131,8 +130,8 @@ class ArchitectureDebtScanner(BaseScanner):
             dep_count = len(re.findall(r'"[\w-]+(?:\[[\w,\s]+\])?\s*[><=~!]', text))
             if dep_count > 50:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="large-dep-footprint",
                         category=DebtCategory.ARCHITECTURE,
                         subcategory=DebtSubcategory.DEPENDENCY_ISSUES,
                         severity=Severity.LOW,
@@ -149,7 +148,6 @@ class ArchitectureDebtScanner(BaseScanner):
                             "Consider replacing heavy dependencies with lighter alternatives."
                         ),
                         effort_hours=2.0,
-                        scanner=self.name,
                     )
                 )
         except Exception:
@@ -172,8 +170,8 @@ class ArchitectureDebtScanner(BaseScanner):
 
             if deprecated:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="non-registry-deps",
                         category=DebtCategory.ARCHITECTURE,
                         subcategory=DebtSubcategory.DEPENDENCY_ISSUES,
                         severity=Severity.MEDIUM,
@@ -192,7 +190,6 @@ class ArchitectureDebtScanner(BaseScanner):
                             "npm's `overrides`/`resolutions` for patched packages."
                         ),
                         effort_hours=2.0,
-                        scanner=self.name,
                     )
                 )
 
@@ -200,8 +197,8 @@ class ArchitectureDebtScanner(BaseScanner):
             loose_versions = [f"{n}@{v}" for n, v in deps.items() if str(v).startswith("^")]
             if len(loose_versions) > 10:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="loose-versions",
                         category=DebtCategory.ARCHITECTURE,
                         subcategory=DebtSubcategory.DEPENDENCY_ISSUES,
                         severity=Severity.LOW,
@@ -218,7 +215,6 @@ class ArchitectureDebtScanner(BaseScanner):
                             "instead of `npm install` for deterministic builds."
                         ),
                         effort_hours=0.5,
-                        scanner=self.name,
                     )
                 )
 
@@ -233,8 +229,8 @@ class ArchitectureDebtScanner(BaseScanner):
             if 'git = "' in text or "git = '" in text:
                 git_deps = len(re.findall(r'git\s*=\s*"', text))
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="git-deps",
                         category=DebtCategory.ARCHITECTURE,
                         subcategory=DebtSubcategory.DEPENDENCY_ISSUES,
                         severity=Severity.LOW,
@@ -247,7 +243,6 @@ class ArchitectureDebtScanner(BaseScanner):
                         metrics={"git_dependency_count": git_deps},
                         remediation="Pin git dependencies to specific revisions or tags.",
                         effort_hours=1.0,
-                        scanner=self.name,
                     )
                 )
         except Exception:
@@ -261,8 +256,8 @@ class ArchitectureDebtScanner(BaseScanner):
             replace_count = len(re.findall(r"^replace\s+", text, re.MULTILINE))
             if replace_count > 5:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="many-replaces",
                         category=DebtCategory.ARCHITECTURE,
                         subcategory=DebtSubcategory.DEPENDENCY_ISSUES,
                         severity=Severity.LOW,
@@ -278,7 +273,6 @@ class ArchitectureDebtScanner(BaseScanner):
                             "to reduce maintenance burden."
                         ),
                         effort_hours=1.0,
-                        scanner=self.name,
                     )
                 )
         except Exception:
@@ -292,8 +286,8 @@ class ArchitectureDebtScanner(BaseScanner):
             git_gems = len(re.findall(r"gem\s+['\"][\w-]+['\"].*git:", text))
             if git_gems > 0:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="git-gems",
                         category=DebtCategory.ARCHITECTURE,
                         subcategory=DebtSubcategory.DEPENDENCY_ISSUES,
                         severity=Severity.LOW,
@@ -303,7 +297,6 @@ class ArchitectureDebtScanner(BaseScanner):
                         metrics={"git_gem_count": git_gems},
                         remediation="Pin git-based gems to specific refs for reproducibility.",
                         effort_hours=0.5,
-                        scanner=self.name,
                     )
                 )
         except Exception:
@@ -330,8 +323,8 @@ class ArchitectureDebtScanner(BaseScanner):
 
             if immediate_files > 20 and immediate_dirs < 3:
                 findings.append(
-                    DebtFinding(
-                        id=self._next_id(),
+                    self._make_finding(
+                        rule="monolith-structure",
                         category=DebtCategory.ARCHITECTURE,
                         subcategory=DebtSubcategory.DESIGN_FLAWS,
                         severity=Severity.MEDIUM,
@@ -351,7 +344,6 @@ class ArchitectureDebtScanner(BaseScanner):
                             f"Define clear module boundaries with well-defined interfaces."
                         ),
                         effort_hours=round(immediate_files * 0.2, 1),
-                        scanner=self.name,
                     )
                 )
 
@@ -403,8 +395,8 @@ class ArchitectureDebtScanner(BaseScanner):
                     matches = re.findall(pattern, text, re.MULTILINE)
                     if len(matches) > 3:
                         findings.append(
-                            DebtFinding(
-                                id=self._next_id(),
+                            self._make_finding(
+                                rule="legacy-pattern",
                                 category=DebtCategory.ARCHITECTURE,
                                 subcategory=DebtSubcategory.TECHNOLOGY_DEBT,
                                 severity=Severity.MEDIUM,
@@ -417,7 +409,6 @@ class ArchitectureDebtScanner(BaseScanner):
                                 metrics={"occurrences": len(matches), "pattern": desc},
                                 remediation=f"Update code to use modern Python 3 patterns.",
                                 effort_hours=round(len(matches) * 0.2, 1),
-                                scanner=self.name,
                             )
                         )
 
@@ -426,8 +417,8 @@ class ArchitectureDebtScanner(BaseScanner):
                     matches = re.findall(pattern, text, re.MULTILINE)
                     if len(matches) > 5:
                         findings.append(
-                            DebtFinding(
-                                id=self._next_id(),
+                            self._make_finding(
+                                rule="legacy-js",
                                 category=DebtCategory.ARCHITECTURE,
                                 subcategory=DebtSubcategory.TECHNOLOGY_DEBT,
                                 severity=Severity.LOW,
@@ -440,7 +431,6 @@ class ArchitectureDebtScanner(BaseScanner):
                                 metrics={"occurrences": len(matches), "pattern": desc},
                                 remediation=f"Modernize code to use current best practices.",
                                 effort_hours=round(len(matches) * 0.1, 1),
-                                scanner=self.name,
                             )
                         )
 
@@ -478,8 +468,8 @@ class ArchitectureDebtScanner(BaseScanner):
                 for file_b, imports_b in imports.items():
                     if Path(file_b).stem == imp and base_a in imports_b:
                         findings.append(
-                            DebtFinding(
-                                id=self._next_id(),
+                            self._make_finding(
+                                rule="circular-deps",
                                 category=DebtCategory.ARCHITECTURE,
                                 subcategory=DebtSubcategory.DESIGN_FLAWS,
                                 severity=Severity.HIGH,
@@ -500,7 +490,6 @@ class ArchitectureDebtScanner(BaseScanner):
                                     "inversion, or merging the interdependent modules."
                                 ),
                                 effort_hours=4.0,
-                                scanner=self.name,
                             )
                         )
 

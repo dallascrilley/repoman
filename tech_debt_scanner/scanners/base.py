@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from tech_debt_scanner.models import DebtFinding, compute_fingerprint
 
 if TYPE_CHECKING:
     from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.models import DebtFinding
 
 
 class BaseScanner(ABC):
@@ -26,6 +27,59 @@ class BaseScanner(ABC):
         """Generate a unique finding ID scoped to this scanner."""
         self._counter += 1
         return f"{self.name}-{self._counter:04d}"
+
+    def _make_finding(
+        self,
+        *,
+        rule: str,
+        subcategory: Any,  # DebtSubcategory
+        category: Any,     # DebtCategory
+        severity: Any,     # Severity
+        title: str,
+        description: str,
+        file_path: str | None = None,
+        line_start: int | None = None,
+        line_end: int | None = None,
+        metrics: dict[str, Any] | None = None,
+        remediation: str = "",
+        effort_hours: float = 0.0,
+        symbol: str | None = None,
+    ) -> DebtFinding:
+        """Create a DebtFinding with a stable fingerprint.
+
+        This is the canonical factory for all findings. Scanners MUST use this
+        method (or call compute_fingerprint themselves) to ensure every finding
+        gets a deterministic cross-scan identity.
+
+        Args:
+            rule: Detection rule id (e.g. "high-complexity").
+            symbol: Function/class/module name for symbol-level findings.
+            All other args: passed through to DebtFinding constructor.
+        """
+        finding = DebtFinding(
+            id=self._next_id(),
+            category=category,
+            subcategory=subcategory,
+            severity=severity,
+            title=title,
+            description=description,
+            file_path=file_path,
+            line_start=line_start,
+            line_end=line_end,
+            metrics=metrics or {},
+            remediation=remediation,
+            effort_hours=effort_hours,
+            scanner=self.name,
+            rule=rule,
+        )
+        finding.fingerprint = compute_fingerprint(
+            scanner=self.name,
+            rule=rule,
+            subcategory=subcategory.value,
+            file_path=file_path,
+            symbol=symbol,
+        )
+        return finding
 
     @abstractmethod
     def scan(self, files: list[Path]) -> list["DebtFinding"]:
