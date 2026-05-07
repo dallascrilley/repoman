@@ -1,0 +1,223 @@
+"""Markdown reporter — generates a comprehensive Markdown report."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from tech_debt_scanner.models import DebtCategory, Severity
+
+if TYPE_CHECKING:
+    from tech_debt_scanner.models import DebtFinding, ScanResult
+
+
+class MarkdownReporter:
+    """Generates a detailed Markdown report suitable for sharing with stakeholders."""
+
+    def report(self, result: "ScanResult", output_path: str | Path | None = None) -> str:
+        """Generate a Markdown report.
+
+        Args:
+            result: The scan result.
+            output_path: Optional file path to write to.
+
+        Returns:
+            The Markdown string.
+        """
+        md = self._build_report(result)
+
+        if output_path:
+            path = Path(output_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(md, encoding="utf-8")
+
+        return md
+
+    def _build_report(self, result: "ScanResult") -> str:
+        score = result.score
+        lines = []
+
+        lines.append(f"# Technical Debt Analysis Report")
+        lines.append(f"")
+        lines.append(f"**Project:** {result.project_name}")
+        lines.append(f"**Date:** {result.scan_timestamp}")
+        lines.append(f"**Files Scanned:** {result.total_files_scanned}")
+        lines.append(f"**Lines Analyzed:** {result.total_lines_scanned:,}")
+        lines.append(f"**Scan Duration:** {result.scan_duration_seconds:.1f}s")
+        lines.append(f"")
+
+        # Executive Summary
+        lines.append(f"## Executive Summary")
+        lines.append(f"")
+        lines.append(f"| Metric | Value |")
+        lines.append(f"|--------|-------|")
+        lines.append(f"| **Debt Score** | {score.total} / 1000 ({score.grade}) — {score.level} |")
+        lines.append(f"| **Total Findings** | {result.total_findings} |")
+        lines.append(f"| **Critical Items** | {result.critical_count} |")
+        lines.append(f"| **High Priority** | {result.high_count} |")
+        lines.append(f"| **Quick Wins** | {len(result.quick_wins)} |")
+
+        # Get total remediation effort and cost
+        total_effort = sum(f.effort_hours for f in result.findings)
+        total_annual_cost = sum(f.annual_cost for f in result.findings)
+        lines.append(f"| **Total Remediation Effort** | {total_effort:.0f} hours |")
+        lines.append(f"| **Estimated Annual Waste** | ${total_annual_cost:,.0f} |")
+        lines.append(f"")
+
+        # Category Breakdown
+        lines.append(f"## Category Breakdown")
+        lines.append(f"")
+        lines.append(f"| Category | Items | Critical | High | Medium | Low | Score |")
+        lines.append(f"|----------|-------|----------|------|--------|-----|-------|")
+
+        for cat in DebtCategory:
+            items = result.findings_by_category(cat)
+            lines.append(
+                f"| {cat.value.replace('_', ' ').title()} | {len(items)} | "
+                f"{sum(1 for f in items if f.severity == Severity.CRITICAL)} | "
+                f"{sum(1 for f in items if f.severity == Severity.HIGH)} | "
+                f"{sum(1 for f in items if f.severity == Severity.MEDIUM)} | "
+                f"{sum(1 for f in items if f.severity == Severity.LOW)} | "
+                f"{score.categories.get(cat.value, 0)}/200 |"
+            )
+
+        lines.append(
+            f"| **TOTAL** | **{result.total_findings}** | **{result.critical_count}** | "
+            f"**{result.high_count}** | **{result.medium_count}** | "
+            f"**{result.low_count}** | **{score.total}/1000** |"
+        )
+        lines.append(f"")
+
+        # Critical Findings
+        critical = result.findings_by_severity(Severity.CRITICAL)
+        if critical:
+            lines.append(f"## 🔴 Critical Findings")
+            lines.append(f"")
+            for f in critical:
+                lines.extend(self._finding_markdown(f, result))
+            lines.append(f"")
+
+        # High Priority Findings
+        high = result.findings_by_severity(Severity.HIGH)
+        if high:
+            lines.append(f"## 🟠 High Priority Findings")
+            lines.append(f"")
+            for f in high[:15]:
+                lines.extend(self._finding_markdown(f, result))
+            if len(high) > 15:
+                lines.append(f"*({len(high) - 15} more high-priority findings omitted)*")
+            lines.append(f"")
+
+        # Quick Wins
+        if result.quick_wins:
+            lines.append(f"## ⚡ Quick Wins (Week 1-2)")
+            lines.append(f"")
+            lines.append(f"| # | Finding | Impact | Effort | ROI | Annual Cost |")
+            lines.append(f"|---|---------|--------|--------|-----|-------------|")
+            for i, f in enumerate(result.quick_wins[:10], 1):
+                lines.append(
+                    f"| {i} | {f.title[:70]} | {f.impact_score:.0f} | "
+                    f"{f.effort_hours:.0f}h | {f.roi_months:.0f}mo | ${f.annual_cost:,.0f} |"
+                )
+            lines.append(f"")
+
+        # Remediation Roadmap
+        lines.append(f"## 📋 Remediation Roadmap")
+        lines.append(f"")
+        road = result.roadmap
+        for phase, label in [
+            ("quick_wins", "Phase 1: Quick Wins (Week 1-2)"),
+            ("short_term", "Phase 2: Short-Term (Month 1-3)"),
+            ("long_term", "Phase 3: Long-Term (Quarter 2-4)"),
+        ]:
+            items = road.get(phase, [])
+            if not items:
+                continue
+            total_effort = sum(i["effort_hours"] for i in items)
+            lines.append(f"### {label}")
+            lines.append(f"")
+            lines.append(f"**Items:** {len(items)} | **Total Effort:** {total_effort:.0f} hours")
+            lines.append(f"")
+            for i, item in enumerate(items[:5], 1):
+                sev_emoji = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🟢"}.get(
+                    item["severity"], ""
+                )
+                lines.append(f"{i}. {sev_emoji} **{item['title']}**")
+                lines.append(f"   - Effort: {item['effort_hours']:.0f}h | ROI: {item['roi_months']}mo | Annual Cost: ${item['annual_cost']:,.0f}")
+                if item.get("remediation"):
+                    lines.append(f"   - Fix: {item['remediation'][:120]}")
+                lines.append(f"")
+            if len(items) > 5:
+                lines.append(f"*({len(items) - 5} more items)*")
+                lines.append(f"")
+            lines.append(f"")
+
+        # All Findings by Category
+        lines.append(f"## Detailed Findings")
+        lines.append(f"")
+        for cat in DebtCategory:
+            cat_findings = result.findings_by_category(cat)
+            if not cat_findings:
+                continue
+            lines.append(f"### {cat.value.replace('_', ' ').title()} Debt ({len(cat_findings)})")
+            lines.append(f"")
+            for f in cat_findings:
+                lines.extend(self._finding_markdown(f, result))
+            lines.append(f"")
+
+        # Prevention Recommendations
+        lines.append(f"## 🛡️ Prevention Recommendations")
+        lines.append(f"")
+        lines.append(f"1. **Automated Quality Gates**: Set up pre-commit hooks for complexity checks, "
+                      f"duplication detection, and test coverage thresholds.")
+        lines.append(f"2. **CI/CD Integration**: Run the tech debt scanner in CI with gates that "
+                      f"block PRs introducing new critical debt.")
+        lines.append(f"3. **Debt Budget**: Allocate 20% of sprint capacity to debt reduction. "
+                      f"Track debt score trend over time.")
+        lines.append(f"4. **Dependency Automation**: Enable Dependabot or Renovate for automated "
+                      f"dependency updates and security patches.")
+        lines.append(f"5. **Code Review Standards**: Require documentation and tests for all new "
+                      f"public APIs. Enforce complexity limits in code review.")
+        lines.append(f"")
+
+        lines.append(f"---")
+        lines.append(f"*Report generated by [Tech Debt Scanner](https://github.com/user/tech-debt-scanner) "
+                      f"on {datetime.now().strftime('%Y-%m-%d %H:%M')}*")
+        lines.append(f"")
+
+        return "\n".join(lines)
+
+    def _finding_markdown(self, f: "DebtFinding", result: "ScanResult") -> list[str]:
+        """Generate markdown for a single finding."""
+        lines = []
+        lines.append(f"#### {f.severity.emoji} {f.title}")
+        lines.append(f"")
+        lines.append(f"{f.description}")
+        lines.append(f"")
+
+        if f.file_path:
+            loc = ""
+            if f.line_start:
+                loc = f":{f.line_start}"
+                if f.line_end and f.line_end > f.line_start:
+                    loc += f"-{f.line_end}"
+            lines.append(f"- **Location:** `{f.file_path}{loc}`")
+
+        lines.append(f"- **Category:** {f.category.value} / {f.subcategory.value}")
+        lines.append(f"- **Severity:** {f.severity.value}")
+        lines.append(f"- **Impact Score:** {f.impact_score}")
+        lines.append(f"- **Remediation Effort:** {f.effort_hours:.1f} hours")
+        lines.append(f"- **Annual Cost:** ${f.annual_cost:,.0f}")
+        lines.append(f"- **ROI:** {f.roi_months} months to break even")
+
+        if f.remediation:
+            lines.append(f"- **Fix:** {f.remediation}")
+
+        if f.metrics:
+            lines.append(f"- **Metrics:**")
+            for key, val in list(f.metrics.items())[:10]:
+                lines.append(f"  - {key}: {val}")
+
+        lines.append(f"")
+        return lines

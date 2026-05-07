@@ -1,0 +1,227 @@
+"""Console reporter — renders scan results as a rich terminal dashboard."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from tech_debt_scanner.models import DebtCategory, Severity
+
+if TYPE_CHECKING:
+    from tech_debt_scanner.models import ScanResult
+
+
+class ConsoleReporter:
+    """Formats and prints scan results to the console with rich formatting."""
+
+    def __init__(self, use_rich: bool = True):
+        self.use_rich = use_rich
+
+    def report(self, result: "ScanResult") -> None:
+        """Print the full scan report to stdout."""
+        try:
+            from rich.console import Console
+            from rich.table import Table
+            from rich.panel import Panel
+            from rich.text import Text
+            from rich import box
+            use_rich = self.use_rich
+        except ImportError:
+            use_rich = False
+
+        if use_rich:
+            self._report_rich(result)
+        else:
+            self._report_plain(result)
+
+    def _report_rich(self, result: "ScanResult") -> None:
+        from rich.console import Console
+        from rich.table import Table
+        from rich.panel import Panel
+        from rich.text import Text
+        from rich import box
+
+        console = Console()
+
+        # Header
+        score = result.score
+        score_color = (
+            "green" if score.total >= 800
+            else "yellow" if score.total >= 600
+            else "red"
+        )
+
+        header = Panel(
+            Text(
+                f"Tech Debt Scanner — Analysis Report\n"
+                f"Project: {result.project_name}\n"
+                f"Scanned: {result.total_files_scanned} files, "
+                f"{result.total_lines_scanned:,} lines in "
+                f"{result.scan_duration_seconds:.1f}s",
+                justify="center",
+            ),
+            border_style="blue",
+        )
+        console.print(header)
+
+        # Score
+        score_panel = Panel(
+            Text(
+                f"DEBT SCORE: {score.total} / 1000  [{score.grade}] — {score.level}",
+                style=f"bold {score_color}",
+                justify="center",
+            ),
+            border_style=score_color,
+        )
+        console.print(score_panel)
+
+        # Category breakdown table
+        cat_table = Table(title="Category Breakdown", box=box.ROUNDED)
+        cat_table.add_column("Category", style="cyan")
+        cat_table.add_column("Items", justify="right")
+        cat_table.add_column("Critical", justify="right", style="red")
+        cat_table.add_column("High", justify="right", style="yellow")
+        cat_table.add_column("Medium", justify="right")
+        cat_table.add_column("Low", justify="right", style="green")
+        cat_table.add_column("Score", justify="right")
+
+        totals = {"items": 0, "critical": 0, "high": 0, "medium": 0, "low": 0}
+        for cat in DebtCategory:
+            items = result.findings_by_category(cat)
+            crit = sum(1 for f in items if f.severity == Severity.CRITICAL)
+            high = sum(1 for f in items if f.severity == Severity.HIGH)
+            med = sum(1 for f in items if f.severity == Severity.MEDIUM)
+            low = sum(1 for f in items if f.severity == Severity.LOW)
+            cat_score = score.categories.get(cat.value, 0)
+
+            cat_table.add_row(
+                cat.value.replace("_", " ").title(),
+                str(len(items)),
+                str(crit), str(high), str(med), str(low),
+                f"{cat_score}/200",
+            )
+
+            totals["items"] += len(items)
+            totals["critical"] += crit
+            totals["high"] += high
+            totals["medium"] += med
+            totals["low"] += low
+
+        cat_table.add_row(
+            "TOTAL",
+            str(totals["items"]),
+            str(totals["critical"]),
+            str(totals["high"]),
+            str(totals["medium"]),
+            str(totals["low"]),
+            f"{score.total}/1000",
+            style="bold",
+        )
+        console.print(cat_table)
+
+        # Critical findings
+        if result.critical_count > 0:
+            console.print()
+            crit_panel = Panel(
+                "\n".join(
+                    f"  {Severity.CRITICAL.emoji} [{f.severity.value.upper()}] {f.title}"
+                    for f in result.findings_by_severity(Severity.CRITICAL)[:10]
+                ),
+                title="🔥 CRITICAL FINDINGS",
+                border_style="red",
+            )
+            console.print(crit_panel)
+
+        # Quick wins
+        if result.quick_wins:
+            console.print()
+            qw_table = Table(title="⚡ Quick Wins (High Impact, Low Effort)", box=box.ROUNDED)
+            qw_table.add_column("#", justify="right")
+            qw_table.add_column("Finding")
+            qw_table.add_column("Impact", justify="right")
+            qw_table.add_column("Effort (hrs)", justify="right")
+            qw_table.add_column("ROI (months)", justify="right")
+            qw_table.add_column("Annual Cost", justify="right")
+
+            for i, f in enumerate(result.quick_wins[:10], 1):
+                qw_table.add_row(
+                    str(i),
+                    f.title[:80],
+                    str(f.impact_score),
+                    str(f.effort_hours),
+                    str(f.roi_months),
+                    f"${f.annual_cost:,.0f}",
+                )
+            console.print(qw_table)
+
+        # Roadmap summary
+        console.print()
+        road = result.roadmap
+        roadmap_table = Table(title="📋 Remediation Roadmap", box=box.ROUNDED)
+        roadmap_table.add_column("Phase")
+        roadmap_table.add_column("Items")
+        roadmap_table.add_column("Total Effort (hrs)")
+        roadmap_table.add_column("Total Annual Cost")
+
+        for phase in ["quick_wins", "short_term", "long_term"]:
+            items = road.get(phase, [])
+            total_effort = sum(i["effort_hours"] for i in items)
+            total_cost = sum(i["annual_cost"] for i in items)
+            phase_label = {
+                "quick_wins": "Week 1-2",
+                "short_term": "Month 1-3",
+                "long_term": "Quarter 2-4",
+            }.get(phase, phase)
+            roadmap_table.add_row(
+                phase_label,
+                str(len(items)),
+                f"{total_effort:.0f}",
+                f"${total_cost:,.0f}",
+            )
+        console.print(roadmap_table)
+
+        console.print()
+
+    def _report_plain(self, result: "ScanResult") -> None:
+        """Plain text fallback when rich is not available."""
+        score = result.score
+        print("=" * 60)
+        print(f"  TECH DEBT SCANNER — Analysis Report")
+        print(f"  Project: {result.project_name}")
+        print(f"  Scanned: {result.total_files_scanned} files, "
+              f"{result.total_lines_scanned:,} lines in "
+              f"{result.scan_duration_seconds:.1f}s")
+        print("=" * 60)
+        print()
+        print(f"  DEBT SCORE: {score.total} / 1000 [{score.grade}] — {score.level}")
+        print()
+        print(f"  {'Category':<20} {'Items':>6} {'Crit':>6} {'High':>6} {'Med':>6} {'Low':>6}")
+        print(f"  {'-'*55}")
+
+        for cat in DebtCategory:
+            items = result.findings_by_category(cat)
+            print(
+                f"  {cat.value.replace('_', ' ').title():<20} "
+                f"{len(items):>6} "
+                f"{sum(1 for f in items if f.severity == Severity.CRITICAL):>6} "
+                f"{sum(1 for f in items if f.severity == Severity.HIGH):>6} "
+                f"{sum(1 for f in items if f.severity == Severity.MEDIUM):>6} "
+                f"{sum(1 for f in items if f.severity == Severity.LOW):>6}"
+            )
+
+        print(f"  {'-'*55}")
+        print(f"  {'TOTAL':<20} {result.total_findings:>6} {result.critical_count:>6} "
+              f"{result.high_count:>6} {result.medium_count:>6} {result.low_count:>6}")
+        print()
+
+        if result.critical_count > 0:
+            print("  CRITICAL FINDINGS:")
+            for f in result.findings_by_severity(Severity.CRITICAL)[:5]:
+                print(f"    🔴 [{f.subcategory.value}] {f.title}")
+            print()
+
+        if result.quick_wins:
+            print("  QUICK WINS:")
+            for i, f in enumerate(result.quick_wins[:5], 1):
+                print(f"    {i}. {f.title} (effort: {f.effort_hours}h, "
+                      f"annual cost: ${f.annual_cost:,.0f})")
+            print()

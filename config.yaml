@@ -1,0 +1,160 @@
+# Tech Debt Scanner - Default Configuration
+# Copy this file and customize for your project
+# Usage: tech-debt-scan --config my-config.yaml
+
+# Target scanning configuration
+target:
+  # Directories to scan (relative to project root)
+  include_dirs:
+    - "src"
+    - "lib"
+    - "app"
+  # Patterns to exclude
+  exclude_dirs:
+    - "node_modules"
+    - "vendor"
+    - "__pycache__"
+    - ".git"
+    - "dist"
+    - "build"
+    - ".venv"
+    - "venv"
+    - "target"          # Rust
+    - ".next"           # Next.js
+    - "coverage"
+    - "migrations"
+  # File extensions to scan
+  include_extensions:
+    - ".py"
+    - ".js"
+    - ".ts"
+    - ".tsx"
+    - ".jsx"
+    - ".java"
+    - ".rb"
+    - ".go"
+    - ".rs"
+    - ".swift"
+    - ".kt"
+    - ".cs"
+    - ".php"
+    - ".scala"
+    - ".cpp"
+    - ".c"
+    - ".h"
+    - ".vue"
+    - ".svelte"
+
+# Scanner toggles
+scanners:
+  code_debt:
+    enabled: true
+  architecture_debt:
+    enabled: true
+  testing_debt:
+    enabled: true
+  documentation_debt:
+    enabled: true
+  infrastructure_debt:
+    enabled: true
+
+# Thresholds for debt detection
+thresholds:
+  # Complexity thresholds (cyclomatic complexity)
+  complexity:
+    max_per_function: 10
+    warn_per_function: 7
+    max_per_file: 50
+    nesting_depth_max: 3
+
+  # Size thresholds
+  size:
+    max_function_lines: 50
+    max_class_lines: 500
+    max_file_lines: 1000
+    max_methods_per_class: 20
+    max_parameters_per_function: 5
+
+  # Duplication thresholds
+  duplication:
+    min_block_lines: 6        # Minimum lines for a duplicate block
+    similarity_threshold: 0.85  # 85% similarity to count as duplicate
+    max_duplicate_instances: 3  # Flag if found in ≥ this many places
+
+  # Dependency thresholds
+  dependencies:
+    max_outdated_major: 0     # Flag if any major version behind
+    max_outdated_minor: 3     # Flag if more than this many minor behind
+    critical_severity_days: 30  # Flag vulns older than this (days)
+
+  # Testing thresholds
+  testing:
+    min_coverage_pct: 80
+    min_test_ratio: 1.0       # Test files : source files ratio
+    max_slow_test_ms: 1000    # Flag tests slower than this
+
+  # Documentation thresholds
+  documentation:
+    min_docstring_pct: 60     # % of functions with docstrings
+    min_readme_length: 500    # Minimum README chars
+    require_api_docs: true
+    require_contributing: true
+    require_architecture_docs: true
+
+# Impact calculation weights
+impact:
+  severity_weights:
+    critical: 100
+    high: 50
+    medium: 20
+    low: 5
+  # Hourly cost for ROI calculations (in your currency)
+  developer_hourly_rate: 150
+  # Multipliers for frequency
+  frequency_multiplier: 1.5
+
+# Reporting
+reporting:
+  output_dir: "tech_debt_reports"
+  formats:
+    - console
+    - json
+    - markdown
+  # Historical tracking
+  history:
+    enabled: true
+    file: "debt_history.json"
+  # Trend configuration
+  trend:
+    window_months: 6
+
+# Prevention gates (for CI mode)
+gates:
+  max_debt_score: 700        # Fail if debt score exceeds this
+  max_critical_items: 3      # Fail if critical findings exceed this
+  max_high_items: 10
+  block_new_duplication: true
+
+# Language-specific analyzers
+language_overrides:
+  python:
+    complexity_tool: "radon"  # radon, lizard, or builtin
+    package_file: "requirements.txt"
+  javascript:
+    complexity_tool: "lizard"
+    package_file: "package.json"
+  typescript:
+    complexity_tool: "lizard"
+    package_file: "package.json"
+  java:
+    complexity_tool: "lizard"
+    package_file: "pom.xml"
+  go:
+    complexity_tool: "builtin"
+    package_file: "go.mod"
+  rust:
+    complexity_tool: "builtin"
+    package_file: "Cargo.toml"
+  ruby:
+    complexity_tool: "builtin"
+    package_file: "Gemfile"
