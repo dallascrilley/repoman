@@ -9,6 +9,7 @@ Design record: td-c3dc78
 
 from __future__ import annotations
 
+from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -24,6 +25,11 @@ if TYPE_CHECKING:
 
 # Dependency depth ordering: lower-numbered directories should be fixed first
 # because changes there ripple upward through dependent modules.
+# Project-wide buckets: never exceed this many unrelated findings per packet.
+_PW_CHUNK_MAX = 5
+
+_SENTINEL_PW = "@pw:"
+
 _DEPTH_ORDER: dict[str, int] = {
     "utils": 0,
     "base": 0,
@@ -55,10 +61,14 @@ class WorkPacketGenerator:
         # Filter out advisory findings
         scored = [f for f in findings if not f.is_advisory]
 
-        # Group by file
-        file_groups = self._group_by_file(scored)
+        scoped = [f for f in scored if f.file_path]
+        project_wide = [f for f in scored if not f.file_path]
 
-        # Merge related groups
+        # Group scoped findings by file path; partition project-wide separately
+        file_groups = self._group_by_file(scoped)
+        file_groups.update(self._partition_project_wide(project_wide))
+
+        # Merge related groups (directories) when project is large enough
         merged = self._merge_related(file_groups)
 
         # Create packets
@@ -86,44 +96,111 @@ class WorkPacketGenerator:
         """Group findings by their primary file path."""
         groups: dict[str, list[DebtFinding]] = {}
         for f in findings:
-            key = f.file_path or "project-wide"
+            key = f.file_path or ""
+            if not key:
+                continue
             if key not in groups:
                 groups[key] = []
             groups[key].append(f)
         return groups
 
+    def _partition_project_wide(
+        self, findings: list[DebtFinding]
+    ) -> dict[str, list[DebtFinding]]:
+        """Split findings with no ``file_path`` into PR-sized coherent buckets."""
+
+        def _natural_key(cat: str, sub: str, rule: str) -> str:
+            return f"{cat}/{sub}/{rule}"
+
+        if not findings:
+            return {}
+
+        buckets: defaultdict[str, list[DebtFinding]] = defaultdict(list)
+        for finding in findings:
+            key = _natural_key(
+                finding.category.value,
+                finding.subcategory.value,
+                finding.rule,
+            )
+            buckets[key].append(finding)
+
+        out: dict[str, list[DebtFinding]] = {}
+        for base_key, flist in buckets.items():
+            flist.sort(key=lambda f: f.severity.weight, reverse=True)
+            chunks = (len(flist) + _PW_CHUNK_MAX - 1) // _PW_CHUNK_MAX
+            for ci in range(chunks):
+                chunk = flist[ci * _PW_CHUNK_MAX : (ci + 1) * _PW_CHUNK_MAX]
+                suffix = ""
+                if chunks > 1:
+                    suffix = f"#{ci + 1}"
+                out[f"{_SENTINEL_PW}{base_key}{suffix}"] = chunk
+        return out
+
     def _merge_related(
         self, groups: dict[str, list[DebtFinding]]
     ) -> dict[str, list[DebtFinding]]:
         """Merge small groups of related files in the same directory."""
-        if len(groups) <= 10:
-            return groups
+        preserved = {k: v for k, v in groups.items() if k.startswith(_SENTINEL_PW)}
+        path_groups = {
+            k: v for k, v in groups.items() if not k.startswith(_SENTINEL_PW)
+        }
 
-        merged: dict[str, list[DebtFinding]] = {}
+        if len(path_groups) <= 10:
+            merged: dict[str, list[DebtFinding]] = dict(path_groups)
+            merged.update(preserved)
+            return merged
+
+        merged = {}
         dir_buckets: dict[str, list[str]] = {}
 
-        for file_path in groups:
-            parent = (
-                str(Path(file_path).parent)
-                if file_path != "project-wide"
-                else "project-wide"
-            )
+        for file_path in path_groups:
+            parent = str(Path(file_path).parent)
             if parent not in dir_buckets:
                 dir_buckets[parent] = []
             dir_buckets[parent].append(file_path)
 
         for parent, files in dir_buckets.items():
-            if len(files) == 1 or parent == "project-wide":
-                for fp in files:
-                    merged[fp] = groups[fp]
+            if len(files) == 1:
+                fp = files[0]
+                merged[fp] = path_groups[fp]
             else:
                 # Merge: use the directory as the key
                 all_findings: list[DebtFinding] = []
                 for fp in files:
-                    all_findings.extend(groups[fp])
+                    all_findings.extend(path_groups[fp])
                 merged[parent] = all_findings
 
+        merged.update(preserved)
         return merged
+
+    def _focus_label(self, file_key: str) -> str:
+        """Stable human label for grouping key (POSIX path or project-scope bucket)."""
+
+        if file_key.startswith(_SENTINEL_PW):
+            rest = file_key[len(_SENTINEL_PW) :]
+            if "#" in rest:
+                payload, slice_no = rest.rsplit("#", maxsplit=1)
+                suffix = f" [part {slice_no}]"
+            else:
+                payload, suffix = rest, ""
+            segments = payload.split("/", 2)
+            if len(segments) >= 3:
+                category = segments[0]
+                subcategory = segments[1]
+                rule = segments[2]
+                return f"project scope — {rule} ({category}.{subcategory})" + suffix
+            return f"project scope — {payload.replace('/', '.')}" + suffix
+
+        normalized = file_key.replace("\\", "/")
+        slash = "/" in normalized
+        dotted = "." in Path(normalized).name
+        if slash and not dotted:
+            # Directory merge bundles (often end with basename without extension).
+            leaf = normalized.rstrip("/").rsplit("/", maxsplit=1)[-1]
+            has_ext = "." in leaf and leaf.rsplit(".", maxsplit=1)[-1].isalnum()
+            if not leaf or not has_ext:
+                return normalized.rstrip("/") + "/"
+        return normalized
 
     def _create_packet(self, file_key: str, findings: list[DebtFinding]) -> WorkPacket:
         """Create a work packet from a group of findings."""
@@ -131,11 +208,10 @@ class WorkPacketGenerator:
         findings.sort(key=lambda f: f.severity.weight, reverse=True)
         primary = findings[0]
 
-        # Files to modify
-        if file_key == "project-wide":
-            files = sorted({f.file_path for f in findings if f.file_path})
-        else:
-            files = sorted({f.file_path for f in findings if f.file_path}) or [file_key]
+        # Files to modify — actual paths captured on findings even for project-scope packets.
+        files = sorted({f.file_path for f in findings if f.file_path}) or (
+            [file_key] if not file_key.startswith(_SENTINEL_PW) else []
+        )
 
         # Combined metrics
         total_effort = sum(f.effort_hours for f in findings)
@@ -167,9 +243,11 @@ class WorkPacketGenerator:
         for f in findings[:3]:
             evidence.extend(f.evidence[:2])
 
+        focus = self._focus_label(file_key)
+
         return WorkPacket(
             id="",  # assigned later
-            title=f"Fix {len(findings)} issue(s) in {Path(file_key).name if file_key != 'project-wide' else 'project'}",
+            title=f"Address {len(findings)} findings in {focus}",
             description=(
                 f"Address {len(findings)} technical debt findings "
                 f"({'Critical' if any(f.severity == Severity.CRITICAL for f in findings) else 'High' if any(f.severity == Severity.HIGH for f in findings) else 'Mixed'} priority). "
@@ -242,8 +320,13 @@ class WorkPacketGenerator:
     ) -> list[str]:
         """Generate suggested test additions."""
         tests = []
+        if not files and findings:
+            sample = findings[0]
+            tests.append(
+                f"Exercise scanner rule `{sample.rule}` / `{sample.category.value}.{sample.subcategory.value}` coverage"
+            )
         for fp in files[:3]:
-            stem = Path(fp).stem if fp != "project-wide" else "project"
+            stem = Path(fp).stem
             tests.append(f"Add/update unit tests for {stem}")
         for f in findings:
             sub = f.subcategory.value.replace("_", " ")
@@ -290,7 +373,7 @@ class WorkPacketGenerator:
     ) -> list[str]:
         """Compute dependency notes — what must be done first."""
         deps = []
-        if file_key == "project-wide":
+        if file_key.startswith(_SENTINEL_PW):
             return deps
 
         # Files in utils/ or base/ have no upstream dependencies

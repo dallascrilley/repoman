@@ -1,0 +1,336 @@
+# Tech Debt Scanner
+
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+CI: see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (configure a GitHub Actions badge after you publish the repo).
+
+> A comprehensive CLI tool that scans codebases for technical debt, produces a 1000-point score with letter grades, and generates prioritized remediation roadmaps with ROI estimates.
+
+## Features
+
+- **1000-Point Debt Score** — Letter grades (A–F) normalized by project size with per-category breakdowns
+- **Six Debt Categories** — Code, Architecture, Testing, Documentation, Infrastructure, and Agent Native
+- **Multiple Output Formats** — Rich console tables, JSON, Markdown reports, and NDJSON for precommit hooks
+- **Historical Trend Tracking** — Automatic debt history with 4-quarter projection and capacity planning
+- **Baseline Management** — Accept known debt, diff against baselines in CI, prune stale entries
+- **Suppressions** — File-based and inline-comment suppressions with owners, expiry, and stale detection
+- **Precommit & PR Review Modes** — Scan only changed files, output compact NDJSON, or generate GitHub PR comments
+- **Explain Command** — Deep-dive into any single finding with evidence, risk, and verification steps
+- **Quick Wins & Roadmaps** — Auto-identify high-impact, low-effort fixes with ROI calculations
+- **Stable Fingerprints** — Cross-scan identity for every finding enables baselines, diffs, and trend tracking
+
+## Installation
+
+Install from a clone of this repository (PyPI package name reserved for a future release):
+
+```bash
+git clone <your-fork-or-upstream-url>
+cd tech-debt-scanner
+pip install -e ".[dev]"
+```
+
+Requires Python 3.10+.
+
+## Quick Start
+
+```bash
+# Scan the current directory
+tech-debt-scan
+
+# Scan a specific project
+tech-debt-scan --project-root ./myapp
+
+# Output as JSON
+tech-debt-scan --format json
+
+# Run in CI mode with quality gates
+tech-debt-scan --ci --fail-on-critical
+```
+
+### Example Output
+
+```
+╭──────────────────────────────────────────────────────────────────────────────╮
+│                     Tech Debt Scanner — Analysis Report                      │
+│                          Project: my-project                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│                   DEBT SCORE: 850 / 1000  [B] — Good                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+                               Category Breakdown
+╭───────────────┬───────┬──────────┬──────┬────────┬─────┬──────────┬──────────╮
+│ Category      │ Items │ Critical │ High │ Medium │ Low │ Advisory │    Score │
+├───────────────┼───────┼──────────┼──────┼────────┼─────┼──────────┼──────────┤
+│ Code          │    12 │        1 │    3 │      5 │   3 │        - │  156/200 │
+│ Architecture  │     5 │        0 │    2 │      2 │   1 │        - │  178/200 │
+│ Testing       │     8 │        0 │    2 │      3 │   3 │        - │  172/200 │
+│ Documentation │     3 │        0 │    1 │      1 │   1 │        - │  189/200 │
+│ Infrastructu… │     4 │        0 │    1 │      2 │   1 │        - │  185/200 │
+│ Agent Native  │     3 │        0 │    1 │      1 │   1 │        - │  189/200 │
+│ TOTAL         │    35 │        1 │   10 │     14 │  10 │        - │ 850/1000 │
+╰───────────────┴───────┴──────────┴──────┴────────┴─────┴──────────┴──────────╯
+```
+
+## Usage
+
+### Basic Scanning
+
+```bash
+# Default scan (console output)
+tech-debt-scan
+
+# Scan with custom config
+tech-debt-scan --config my-config.yaml
+
+# Scan specific directories only
+tech-debt-scan --include-dirs src app
+
+# Multiple output formats
+tech-debt-scan --format console --format json
+
+# Custom output directory
+tech-debt-scan --output-dir ./reports
+```
+
+### CI Mode
+
+Run with `--ci` to enforce quality gates configured in your `config.yaml`:
+
+```bash
+tech-debt-scan --ci --fail-on-critical
+```
+
+Exits with code `1` if gates fail (debt score too high, too many critical findings, etc.).
+
+### Precommit Mode
+
+Scan only changed/staged files for fast feedback:
+
+```bash
+# Scan staged files only
+tech-debt-scan --precommit --precommit-scope staged
+
+# Scan all changed files (staged + unstaged)
+tech-debt-scan --precommit --precommit-scope all
+```
+
+Outputs compact NDJSON suitable for precommit hooks. Skips history and work-packet generation for speed.
+
+### PR Review Mode
+
+Generate a concise Markdown summary for GitHub PR comments:
+
+```bash
+tech-debt-scan --pr-review
+```
+
+This scans changed files, diffs against the baseline, and outputs a formatted comment showing only new or worsened findings.
+
+### Explain a Finding
+
+Get deep detail on any finding by ID or fingerprint:
+
+```bash
+tech-debt-scan --explain v1:code_debt:high-complexity:complexity:abc123:def456
+tech-debt-scan --explain 42
+```
+
+### Baseline Management
+
+Accept known debt and track only new issues:
+
+```bash
+# Create baseline from current scan
+tech-debt-scan --baseline-create
+
+# CI: only new findings are violations
+tech-debt-scan --baseline --ci
+
+# Update baseline with newly reviewed findings
+tech-debt-scan --baseline-update
+
+# Remove stale entries no longer in scans
+tech-debt-scan --baseline-prune
+```
+
+### Suppressions
+
+Suppress findings with accountability:
+
+```bash
+# Suppress a finding
+tech-debt-scan --suppress <fingerprint> --reason "Legacy code, scheduled for Q3 rewrite" --owner "alice@example.com" --expiry 2026-09-01
+
+# Remove suppression
+tech-debt-scan --unsuppress <fingerprint>
+
+# Show suppressed findings in reports
+tech-debt-scan --show-suppressed
+```
+
+You can also suppress inline in source code:
+
+```python
+# tds-suppress: Legacy compatibility layer, remove in v2.0
+def old_api_wrapper(...):
+    ...
+```
+
+### Report Diffing
+
+Compare two JSON reports to see what changed:
+
+```bash
+tech-debt-scan --diff report_a.json report_b.json
+```
+
+## Configuration
+
+Create a `config.yaml` in your project root (see [`config.yaml`](config.yaml) for the full default):
+
+```yaml
+target:
+  include_dirs:
+    - "src"
+    - "lib"
+  exclude_dirs:
+    - "node_modules"
+    - "__pycache__"
+    - ".venv"
+
+scanners:
+  code_debt:
+    enabled: true
+  architecture_debt:
+    enabled: true
+  testing_debt:
+    enabled: true
+  documentation_debt:
+    enabled: true
+  infrastructure_debt:
+    enabled: true
+  agent_native_debt:
+    enabled: true
+
+thresholds:
+  complexity:
+    max_per_function: 10
+    nesting_depth_max: 3
+  size:
+    max_function_lines: 50
+    max_file_lines: 1000
+
+gates:
+  max_debt_score: 700
+  max_critical_items: 3
+  max_high_items: 10
+
+impact:
+  developer_hourly_rate: 150
+```
+
+## CI/CD Integration
+
+### GitHub Actions
+
+```yaml
+name: Tech Debt Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install tech-debt-scanner
+      - run: tech-debt-scan --ci --fail-on-critical
+```
+
+### Pre-commit Hook
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: local
+    hooks:
+      - id: tech-debt-scan
+        name: Tech Debt Scan
+        entry: tech-debt-scan
+        args: ["--precommit", "--precommit-scope", "staged"]
+        language: system
+        pass_filenames: false
+```
+
+## Project Structure
+
+```
+tech_debt_scanner/
+  cli.py               # argparse CLI entry point
+  core.py              # TechDebtScanner orchestrator
+  models.py            # DebtFinding, DebtScore, ScanResult, etc.
+  config.py            # ScannerConfig + YAML loading
+  baseline.py          # Baseline file management
+  suppressions.py      # Suppression manager + inline parsing
+  scanners/
+    base.py            # Abstract BaseScanner
+    code_debt.py       # Duplication, complexity, code smells
+    architecture_debt.py # Dependencies, design flaws
+    testing_debt.py    # Coverage, missing tests
+    documentation_debt.py # Project docs, inline docs
+    infrastructure_debt.py # CI/CD, deployment, security
+  analyzers/
+    impact.py          # Scoring, ROI, roadmap generation
+    forecast.py        # Debt trajectory forecasting
+  reporters/
+    console.py         # Rich terminal output
+    json_reporter.py   # Structured JSON output
+    markdown.py        # Full Markdown reports
+  utils/
+    file_utils.py      # File collection + language detection
+    git_utils.py       # Git history analysis
+    metrics.py         # Complexity, duplication, scoring
+```
+
+## Development
+
+```bash
+# Install in editable mode
+pip install -e .
+
+# Run tests
+pytest
+
+# Run with coverage
+pytest --cov=tech_debt_scanner
+
+# Format code
+black .
+
+# Lint
+ruff check .
+
+# Self-scan
+ tech-debt-scan
+```
+
+## How Scoring Works
+
+- **Starts at 1000** (perfect score)
+- **Deducts** severity-weighted points per finding (critical=100, high=50, medium=20, low=5)
+- **Normalized** by project size: `max(log2(total_lines), 1.0)` — larger projects get a proportional budget
+- **Per-category cap:** 200 points each (6 categories × 200 = 1200 max, but total is capped at 1000)
+- **Letter grades:** A ≥ 900, B ≥ 800, C ≥ 700, D ≥ 600, F < 600
+
+## License
+
+MIT © Tech Debt Scanner Team
