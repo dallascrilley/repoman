@@ -45,7 +45,6 @@ class ImpactAnalyzer:
         result.findings.sort(key=lambda f: f.impact_score, reverse=True)
 
         # Split scored vs advisory findings (td-f7e4a9)
-        confidence_threshold = self.config.impact.confidence_threshold
         scored = [f for f in result.findings if not f.is_advisory]
         advisory = [f for f in result.findings if f.is_advisory]
 

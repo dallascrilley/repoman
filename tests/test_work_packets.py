@@ -29,10 +29,11 @@ def _f(
     annual_cost: float = 1000.0,
     subcategory: DebtSubcategory = DebtSubcategory.COMPLEXITY,
     fingerprints: bool = True,
+    rule: str = "test-rule",
 ) -> DebtFinding:
     """Create a test DebtFinding."""
     f = DebtFinding(
-        id=f"test-{abs(hash((file_path or '') + title)) % 10000:04d}",
+        id=f"test-{abs(hash((file_path or '') + title + rule)) % 10000:04d}",
         category=DebtCategory.CODE,
         subcategory=subcategory,
         severity=severity,
@@ -41,14 +42,14 @@ def _f(
         file_path=file_path,
         effort_hours=effort,
         annual_cost=annual_cost,
-        rule="test-rule",
+        rule=rule,
     )
     if fingerprints:
         from tech_debt_scanner.models import compute_fingerprint
 
         f.fingerprint = compute_fingerprint(
             scanner="test",
-            rule="test-rule",
+            rule=rule,
             subcategory=subcategory.value,
             file_path=file_path,
             symbol=title,
@@ -211,6 +212,38 @@ def test_project_wide_findings_separate():
     ]
     result = gen.generate(findings)
     assert len(result.packets) == 2
+
+
+def test_project_wide_chunked_when_many_same_rule():
+    """Project-wide findings cap at _PW_CHUNK_MAX per packet (same rule)."""
+    gen = WorkPacketGenerator(_cfg())
+    findings = [_f(None, title=f"Issue {i}", rule="dup-rule") for i in range(7)]
+    result = gen.generate(findings)
+    assert len(result.packets) == 2
+    assert len(result.packets[0].finding_ids) == 5
+    assert len(result.packets[1].finding_ids) == 2
+    assert all(p.title.startswith("Address ") for p in result.packets)
+    assert "project scope — dup-rule" in result.packets[0].title
+    assert "[part 2]" in result.packets[1].title
+
+
+def test_project_wide_split_by_detector_rule():
+    """Different detector rules yield separate packets even without file paths."""
+    gen = WorkPacketGenerator(_cfg())
+    findings = [
+        _f(None, title="Missing README", rule="missing-readme"),
+        _f(None, title="No CI", rule="missing-ci"),
+    ]
+    result = gen.generate(findings)
+    assert len(result.packets) == 2
+
+
+def test_packet_title_uses_module_path():
+    """Titles use actionable `Address … in …` wording with file/module focus."""
+    gen = WorkPacketGenerator(_cfg())
+    result = gen.generate([_f("tech_debt_scanner/cli.py", title="one")])
+    assert result.packets[0].title.startswith("Address 1 findings in ")
+    assert "cli.py" in result.packets[0].title
 
 
 def test_advisory_findings_excluded():
