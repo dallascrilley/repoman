@@ -55,6 +55,7 @@ class NDJSONReporter:
             "grade": result.score.grade,
             "files_scanned": result.total_files_scanned,
             "duplicates_consolidated": dup_n,
+            "scan_notes": list(result.scan_notes),
         }
         lines.append(json.dumps(summary, ensure_ascii=False))
 

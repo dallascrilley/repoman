@@ -60,6 +60,15 @@ class ConsoleReporter:
         )
         console.print(header)
 
+        if result.scan_notes:
+            console.print(
+                Panel(
+                    Text("\n".join(result.scan_notes), justify="left"),
+                    title="📂 Scan scope",
+                    border_style="yellow",
+                )
+            )
+
         # Score
         score_panel = Panel(
             Text(
@@ -334,6 +343,11 @@ class ConsoleReporter:
             f"{result.scan_duration_seconds:.1f}s"
         )
         print("=" * 60)
+        if result.scan_notes:
+            print()
+            print("  SCAN SCOPE:")
+            for line in result.scan_notes:
+                print(f"    {line}")
         print()
         print(f"  DEBT SCORE: {score.total} / 1000 [{score.grade}] — {score.level}")
         if result.duplicates_consolidated:

@@ -4,7 +4,9 @@
 
 # Target scanning configuration
 target:
-  # Directories to scan (relative to project root)
+  # Directories to scan (relative to project root). If none of these paths
+  # yield matching files, a full-project-root scan runs once (same extensions
+  # / excludes) and a note is added to the report.
   include_dirs:
     - "src"
     - "lib"
