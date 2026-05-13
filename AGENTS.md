@@ -302,6 +302,76 @@ tech-debt-scan --precommit --baseline --format ndjson
 {"type":"finding","fingerprint":"v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8","rule":"high-complexity","severity":"high","category":"code","title":"High complexity: process() has CC=18","file":"src/main.py","line":42,"remediation":"Extract helper functions to reduce cyclomatic complexity","confidence":0.92}
 ```
 
+## Suppressions (td-f7eb39)
+
+Accountable, time-bounded exceptions for individual findings. Suppressions are stored in `.tds-suppressions.json` (or a custom path) and keyed by stable fingerprint.
+
+### CLI Commands
+
+```bash
+# Suppress a finding by fingerprint
+tech-debt-scan --suppress <fingerprint> --reason "Legacy code" --owner "team-platform"
+
+# Suppress with expiry
+tech-debt-scan --suppress <fingerprint> --reason "Known issue" --expiry 2026-12-31
+
+# Remove a suppression
+tech-debt-scan --unsuppress <fingerprint>
+
+# Scan showing suppressed findings in reports
+tech-debt-scan --show-suppressed
+```
+
+### Inline Suppressions
+
+Add a comment on the same line as the finding:
+
+```python
+def legacy_function():  # tds-suppress: will be replaced in Q3
+    ...
+```
+
+```javascript
+const oldApi = fetch('/v1'); // tds-suppress: deprecated but still used by mobile clients
+```
+
+Supported comment styles: `#`, `//`, `/* */`, `<!-- -->`.
+
+### Behavior Modes
+
+| Mode | Effect |
+|---|---|
+| `omit` (default) | Suppressed findings are hidden from results entirely |
+| `downgrade` | Suppressed findings stay but become advisory (low confidence) |
+
+Set in `config.yaml` under `suppressions.behavior`.
+
+### Suppression File Format
+
+```json
+{
+  "format": "tds-suppressions",
+  "version": 1,
+  "suppressions": {
+    "v1:code_debt:...": {
+      "reason": "Legacy code",
+      "owner": "team-platform",
+      "expiry": "2026-09-01T00:00:00Z",
+      "created_at": "2026-05-01T00:00:00Z",
+      "last_seen": "2026-05-13T00:00:00Z",
+      "review_status": "accepted"
+    }
+  }
+}
+```
+
+### Key Behaviors
+
+- **Expiry**: Expired suppressions re-emerge automatically (findings are no longer hidden)
+- **Stale detection**: Suppressions not seen in >90 days are flagged as stale in reports
+- **Last seen**: Updated automatically on every scan that matches the fingerprint
+- **Inline vs file**: Inline comments are extracted during scanning and treated the same as file-based suppressions
+
 ## Important Notes
 
 - Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline

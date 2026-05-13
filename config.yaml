@@ -149,6 +149,14 @@ reporting:
   trend:
     window_months: 6
 
+# Accountable suppressions (td-f7eb39)
+suppressions:
+  enabled: true
+  file: ".tds-suppressions.json"
+  behavior: "omit"           # omit | downgrade
+  default_expiry_days: null  # Number of days until auto-expiry, or null for never
+  enable_inline: true        # Parse # tds-suppress / // tds-suppress comments
+
 # Prevention gates (for CI mode)
 gates:
   max_debt_score: 700        # Fail if debt score exceeds this

@@ -96,6 +96,38 @@ class MarkdownReporter:
                 )
             lines.append("")
 
+        # Suppression summary (td-f7eb39)
+        if result.suppressions.total_suppressed > 0:
+            lines.append("## 🔇 Suppressions")
+            lines.append("")
+            lines.append("| Metric | Count |")
+            lines.append("|--------|-------|")
+            lines.append(
+                f"| **Active Suppressions** | {result.suppressions.total_suppressed} |"
+            )
+            if result.suppressions.expired:
+                lines.append(
+                    f"| **Expired (re-emerged)** | {len(result.suppressions.expired)} |"
+                )
+            if result.suppressions.stale_count > 0:
+                lines.append(
+                    f"| **Stale (>90 days)** | {result.suppressions.stale_count} |"
+                )
+            lines.append("")
+            lines.append("### Active Suppressions")
+            lines.append("")
+            for s in result.suppressions.active[:20]:
+                expiry_note = f" (expires {s.expiry})" if s.expiry else ""
+                lines.append(
+                    f"- `{s.fingerprint[:24]}...` — {s.reason or 'No reason given'}"
+                    f"{expiry_note} — owner: *{s.owner or 'unassigned'}*"
+                )
+            if len(result.suppressions.active) > 20:
+                lines.append(
+                    f"*({len(result.suppressions.active) - 20} more suppressed)*"
+                )
+            lines.append("")
+
         # Category Breakdown
         lines.append("## Category Breakdown")
         lines.append("")

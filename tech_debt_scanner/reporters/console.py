@@ -19,12 +19,6 @@ class ConsoleReporter:
     def report(self, result: "ScanResult") -> None:
         """Print the full scan report to stdout."""
         try:
-            from rich.console import Console
-            from rich.table import Table
-            from rich.panel import Panel
-            from rich.text import Text
-            from rich import box
-
             use_rich = self.use_rich
         except ImportError:
             use_rich = False
@@ -319,6 +313,19 @@ class ConsoleReporter:
             if diff.version_changed_entries:
                 print(f"    🔄 {len(diff.version_changed_entries)} need re-review")
             print()
+
+        # Suppression summary (td-f7eb39)
+        if result.suppressions.total_suppressed > 0:
+            print("  SUPPRESSIONS:")
+            print(f"    🔇 {result.suppressions.total_suppressed} active suppressions")
+            if result.suppressions.expired:
+                print(f"    ⏰ {len(result.suppressions.expired)} expired (re-emerged)")
+            if result.suppressions.stale_count > 0:
+                print(
+                    f"    🕰️  {result.suppressions.stale_count} stale (>90 days since last seen)"
+                )
+            print()
+
         print(
             f"  {'Category':<20} {'Items':>6} {'Crit':>6} {'High':>6} {'Med':>6} {'Low':>6}"
         )
