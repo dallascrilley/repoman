@@ -43,6 +43,9 @@ tech-debt-scan --project-root ./myapp
 # Output as JSON
 tech-debt-scan --format json
 
+# Export issue-ready Markdown packets from the current scan
+tech-debt-scan --format github-issues
+
 # Run in CI mode with quality gates
 tech-debt-scan --ci --fail-on-critical
 ```
@@ -126,6 +129,21 @@ tech-debt-scan --pr-review
 ```
 
 This scans changed files, diffs against the baseline, and outputs a formatted comment showing only new or worsened findings.
+
+### GitHub Issue Packets
+
+Export issue-ready Markdown packets that can be pasted into GitHub issues or used with `gh-axi` later:
+
+```bash
+# Export issue packets for all generated work packets
+tech-debt-scan --format github-issues
+
+# Export only the packet(s) covering a specific finding id or fingerprint
+tech-debt-scan --issue-target f-42
+tech-debt-scan --issue-target v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
+```
+
+The export includes labels, owner placeholders, evidence, remediation, ROI, acceptance criteria, and verification checklists.
 
 ### Explain a Finding
 
