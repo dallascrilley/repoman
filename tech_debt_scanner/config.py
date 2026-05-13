@@ -181,6 +181,7 @@ class ScannerConfig:
     output_formats: list[str] = field(
         default_factory=lambda: ["console", "json", "markdown"]
     )
+    issue_targets: list[str] = field(default_factory=list)
     history_enabled: bool = True
     history_file: str = "debt_history.json"
     trend_window_months: int = 6

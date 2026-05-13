@@ -45,7 +45,14 @@ Examples:
     parser.add_argument(
         "--format",
         "-f",
-        choices=["console", "json", "markdown", "ndjson", "pr-review"],
+        choices=[
+            "console",
+            "json",
+            "markdown",
+            "ndjson",
+            "pr-review",
+            "github-issues",
+        ],
         action="append",
         dest="formats",
         help="Output format(s). Can be specified multiple times.",
@@ -119,6 +126,15 @@ Examples:
         "--explain",
         metavar="FINDING_ID",
         help="Print detailed evidence, remediation, risk, and verification for one finding",
+    )
+    parser.add_argument(
+        "--issue-target",
+        action="append",
+        dest="issue_targets",
+        help=(
+            "Finding ID or fingerprint to export when using GitHub issue packets. "
+            "May be repeated. If provided without --format, defaults to github-issues."
+        ),
     )
     parser.add_argument(
         "--pr-review",
@@ -195,6 +211,10 @@ Examples:
         config.output_dir = str(args.output_dir)
     if args.formats:
         config.output_formats = args.formats
+    if args.issue_targets:
+        config.issue_targets = args.issue_targets
+        if not args.formats:
+            config.output_formats = ["github-issues"]
     if args.no_history:
         config.history_enabled = False
     if args.precommit:

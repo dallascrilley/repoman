@@ -15,6 +15,9 @@ from tech_debt_scanner.dedupe import deduplicate_findings_by_fingerprint
 from tech_debt_scanner.models import ScanResult
 from tech_debt_scanner.suppressions import SuppressionManager
 from tech_debt_scanner.reporters.console import ConsoleReporter
+from tech_debt_scanner.reporters.github_issue_packets import (
+    GitHubIssuePacketsReporter,
+)
 from tech_debt_scanner.reporters.json_reporter import JSONReporter
 from tech_debt_scanner.reporters.markdown import MarkdownReporter
 from tech_debt_scanner.reporters.ndjson_reporter import NDJSONReporter
@@ -64,6 +67,7 @@ class TechDebtScanner:
 
         # Reporters
         self.console_reporter = ConsoleReporter()
+        self.github_issue_packets_reporter = GitHubIssuePacketsReporter()
         self.json_reporter = JSONReporter()
         self.markdown_reporter = MarkdownReporter()
         self.ndjson_reporter = NDJSONReporter()
@@ -207,6 +211,15 @@ class TechDebtScanner:
             elif fmt == "pr-review":
                 comment = self.pr_review_reporter.report(result)
                 print(comment)
+
+            elif fmt == "github-issues":
+                packet_path = output_dir / f"debt_report_{timestamp}.issues.md"
+                self.github_issue_packets_reporter.report(
+                    result,
+                    packet_path,
+                    issue_targets=self.config.issue_targets,
+                )
+                print(f"  📝 GitHub issue packets saved to: {packet_path}")
 
     def check_gates(self, result: ScanResult) -> tuple[bool, list[str]]:
         """Check if the result passes configured quality gates.
