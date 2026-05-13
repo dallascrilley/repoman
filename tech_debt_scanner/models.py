@@ -139,10 +139,30 @@ class DebtFinding:
     # Stable identity (td-66902d)
     rule: str = ""               # Detection rule id (e.g. "high-complexity")
     fingerprint: str = ""        # Cross-scan stable fingerprint (v1:...)
+
+    # Confidence and evidence (td-f7e4a9)
+    confidence: float = 1.0      # 0.0–1.0; 1.0 = certain, 0.0 = heuristic guess
+    evidence: list[str] = field(default_factory=list)  # Supporting evidence strings
+
     detected_at: str = field(default_factory=lambda: datetime.now().isoformat())
 
     def __hash__(self) -> int:
         return hash(self.id)
+
+    @property
+    def confidence_label(self) -> str:
+        """Human-readable confidence level."""
+        if self.confidence >= 0.9:
+            return "high"
+        elif self.confidence >= 0.6:
+            return "medium"
+        else:
+            return "low"
+
+    @property
+    def is_advisory(self) -> bool:
+        """True if this finding is low-confidence and should be treated as advisory-only."""
+        return self.confidence < 0.6
 
 
 def compute_fingerprint(
@@ -225,6 +245,109 @@ class DebtScore:
             return "Severe"
 
 
+# ── Remediation Work Packets ────────────────────────────────────────────
+# Design record: td-c3dc78 — Generate Ordered Remediation Work Packets
+#
+# Work packets are agent-ready remediation units that bundle related
+# findings, specify exact files, blast radius, behavior-lock advice,
+# suggested tests, and dependency ordering so agents (or engineers)
+# can pick them up and execute safely.
+
+
+@dataclass
+class WorkPacket:
+    """A single remediation work packet — related findings to fix together."""
+
+    id: str
+    title: str
+    description: str
+    phase: str = "short_term"  # quick_win, short_term, long_term
+    priority: int = 1
+
+    # Files to modify (exact paths)
+    files: list[str] = field(default_factory=list)
+
+    # Linked findings
+    finding_ids: list[str] = field(default_factory=list)
+    finding_fingerprints: list[str] = field(default_factory=list)
+
+    # Combined cost/benefit
+    total_effort_hours: float = 0.0
+    total_annual_cost: float = 0.0
+    combined_roi_months: float = 0.0
+
+    # Agent-ready fields
+    blast_radius: list[str] = field(default_factory=list)
+    behavior_lock: str = ""
+    suggested_tests: list[str] = field(default_factory=list)
+    acceptance_criteria: list[str] = field(default_factory=list)
+    dependency_notes: list[str] = field(default_factory=list)
+
+    # Evidence
+    confidence: float = 1.0
+    evidence_summary: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "description": self.description,
+            "phase": self.phase,
+            "priority": self.priority,
+            "files": self.files,
+            "finding_ids": self.finding_ids,
+            "finding_fingerprints": self.finding_fingerprints,
+            "total_effort_hours": self.total_effort_hours,
+            "total_annual_cost": self.total_annual_cost,
+            "combined_roi_months": self.combined_roi_months,
+            "blast_radius": self.blast_radius,
+            "behavior_lock": self.behavior_lock,
+            "suggested_tests": self.suggested_tests,
+            "acceptance_criteria": self.acceptance_criteria,
+            "dependency_notes": self.dependency_notes,
+            "confidence": self.confidence,
+            "evidence_summary": self.evidence_summary,
+        }
+
+
+@dataclass
+class WorkPacketResult:
+    """Collection of ordered work packets across all phases."""
+
+    packets: list[WorkPacket] = field(default_factory=list)
+
+    @property
+    def quick_wins(self) -> list[WorkPacket]:
+        return [p for p in self.packets if p.phase == "quick_win"]
+
+    @property
+    def short_term(self) -> list[WorkPacket]:
+        return [p for p in self.packets if p.phase == "short_term"]
+
+    @property
+    def long_term(self) -> list[WorkPacket]:
+        return [p for p in self.packets if p.phase == "long_term"]
+
+    @property
+    def total_effort(self) -> float:
+        return sum(p.total_effort_hours for p in self.packets)
+
+    @property
+    def total_annual_cost(self) -> float:
+        return sum(p.total_annual_cost for p in self.packets)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "total_packets": len(self.packets),
+            "total_effort_hours": self.total_effort,
+            "total_annual_cost": self.total_annual_cost,
+            "quick_wins": [p.to_dict() for p in self.quick_wins],
+            "short_term": [p.to_dict() for p in self.short_term],
+            "long_term": [p.to_dict() for p in self.long_term],
+        }
+
+
+
 @dataclass
 class ScanResult:
     """Aggregated result of a full tech debt scan."""
@@ -256,6 +379,12 @@ class ScanResult:
     history: list[dict[str, Any]] = field(default_factory=list)
     trend_projection: dict[str, Any] = field(default_factory=dict)
 
+    # Baseline diff (td-c6a111) — populated when running in baseline mode
+    baseline_diff: BaselineDiff | None = None
+
+    # Work packets (td-c3dc78) — agent-ready remediation packets
+    work_packets: WorkPacketResult = field(default_factory=WorkPacketResult)
+
     @property
     def critical_count(self) -> int:
         return sum(1 for f in self.findings if f.severity == Severity.CRITICAL)
@@ -275,6 +404,11 @@ class ScanResult:
     @property
     def total_findings(self) -> int:
         return len(self.findings)
+
+    @property
+    def advisory_count(self) -> int:
+        """Count of low-confidence, advisory-only findings."""
+        return sum(1 for f in self.findings if f.is_advisory)
 
     def findings_by_category(self, category: DebtCategory) -> list[DebtFinding]:
         return [f for f in self.findings if f.category == category]
@@ -320,6 +454,25 @@ class ScanResult:
             "findings": [self._finding_dict(f) for f in self.findings],
             "roadmap": self.roadmap,
             "trend_projection": self.trend_projection,
+            "baseline_diff": self._baseline_diff_dict() if self.baseline_diff else None,
+            "work_packets": self.work_packets.to_dict() if self.work_packets.packets else None,
+        }
+
+    def _baseline_diff_dict(self) -> dict[str, Any] | None:
+        """Serialize the baseline diff for JSON output."""
+        if not self.baseline_diff:
+            return None
+        d = self.baseline_diff
+        return {
+            "new_count": d.new_count,
+            "new_critical": d.total_new_critical,
+            "new_high": d.total_new_high,
+            "resolved_count": len(d.resolved_findings),
+            "matched_count": len(d.matched_findings),
+            "version_changed_count": len(d.version_changed_entries),
+            "resolved_fingerprints": d.resolved_findings[:50],
+            "version_changed_fingerprints": d.version_changed_entries[:20],
+            "new_findings": [self._finding_dict(f) for f in d.new_findings[:20]],
         }
 
     @staticmethod
@@ -342,4 +495,259 @@ class ScanResult:
             "impact_score": finding.impact_score,
             "annual_cost": finding.annual_cost,
             "roi_months": finding.roi_months,
+            "confidence": finding.confidence,
+            "evidence": finding.evidence,
+        }
+
+
+# ── Baseline File Format ───────────────────────────────────────────────
+# Design record: td-c6a111 — Baseline File Format and Lifecycle
+#
+# The baseline records accepted (known) debt so CI can block only new or
+# worsened findings. It is a JSON file (default: .tds-baseline.json) keyed
+# by stable finding fingerprints.
+#
+# Format:
+#   {
+#     "format": "tds-baseline",
+#     "version": 1,
+#     "created_at": "<iso8601>",
+#     "updated_at": "<iso8601>",
+#     "project_name": "my-project",
+#     "scanner_version": "1.0.0",
+#     "fingerprint_schema_version": 1,
+#     "findings": {
+#       "<fingerprint>": {
+#         "rule", "category", "subcategory", "severity",
+#         "title", "file_path", "symbol",
+#         "accepted_at", "scanner_version"
+#       }
+#     },
+#     "stats": {
+#       "total_accepted": 45,
+#       "by_category": {"code": 20, ...},
+#       "by_severity": {"critical": 2, ...}
+#     }
+#   }
+#
+# Lifecycle:
+#   create   — `--baseline-create` captures current findings as accepted
+#   update   — `--baseline-update` adds newly reviewed findings
+#   compare  — CI mode compares scan against baseline; new → violation
+#   prune    — `--baseline-prune` removes findings no longer present
+#   stale    — auto-detected: fingerprint in baseline but absent from scan
+#   migrate  — scanner-version change flags entries for re-review
+
+
+@dataclass
+class BaselineEntry:
+    """A single accepted finding in the baseline."""
+
+    fingerprint: str
+    rule: str
+    category: str
+    subcategory: str
+    severity: str
+    title: str
+    file_path: str | None = None
+    symbol: str | None = None
+    accepted_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    scanner_version: str = "1.0.0"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rule": self.rule,
+            "category": self.category,
+            "subcategory": self.subcategory,
+            "severity": self.severity,
+            "title": self.title,
+            "file_path": self.file_path,
+            "symbol": self.symbol,
+            "accepted_at": self.accepted_at,
+            "scanner_version": self.scanner_version,
+        }
+
+    @classmethod
+    def from_finding(cls, finding: "DebtFinding", scanner_version: str = "1.0.0") -> "BaselineEntry":
+        """Create a baseline entry from a DebtFinding."""
+        return cls(
+            fingerprint=finding.fingerprint,
+            rule=finding.rule,
+            category=finding.category.value,
+            subcategory=finding.subcategory.value,
+            severity=finding.severity.value,
+            title=finding.title,
+            file_path=finding.file_path,
+            symbol=finding.metrics.get("function_name") or finding.metrics.get("symbol"),
+            scanner_version=scanner_version,
+        )
+
+
+@dataclass
+class BaselineFile:
+    """A complete baseline file recording accepted debt."""
+
+    project_name: str
+    scanner_version: str = "1.0.0"
+    format: str = "tds-baseline"
+    version: int = 1
+    fingerprint_schema_version: int = 1
+    created_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    updated_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    findings: dict[str, BaselineEntry] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        by_category: dict[str, int] = {}
+        by_severity: dict[str, int] = {}
+        for entry in self.findings.values():
+            by_category[entry.category] = by_category.get(entry.category, 0) + 1
+            by_severity[entry.severity] = by_severity.get(entry.severity, 0) + 1
+
+        return {
+            "format": self.format,
+            "version": self.version,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "project_name": self.project_name,
+            "scanner_version": self.scanner_version,
+            "fingerprint_schema_version": self.fingerprint_schema_version,
+            "findings": {
+                fp: entry.to_dict() for fp, entry in self.findings.items()
+            },
+            "stats": {
+                "total_accepted": len(self.findings),
+                "by_category": by_category,
+                "by_severity": by_severity,
+            },
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "BaselineFile":
+        baseline = cls(
+            project_name=data.get("project_name", ""),
+            scanner_version=data.get("scanner_version", "1.0.0"),
+            version=data.get("version", 1),
+            fingerprint_schema_version=data.get("fingerprint_schema_version", 1),
+            created_at=data.get("created_at", datetime.now().isoformat()),
+            updated_at=data.get("updated_at", datetime.now().isoformat()),
+        )
+        for fp, entry_data in data.get("findings", {}).items():
+            baseline.findings[fp] = BaselineEntry(
+                fingerprint=fp,
+                rule=entry_data.get("rule", ""),
+                category=entry_data.get("category", ""),
+                subcategory=entry_data.get("subcategory", ""),
+                severity=entry_data.get("severity", ""),
+                title=entry_data.get("title", ""),
+                file_path=entry_data.get("file_path"),
+                symbol=entry_data.get("symbol"),
+                accepted_at=entry_data.get("accepted_at", ""),
+                scanner_version=entry_data.get("scanner_version", "1.0.0"),
+            )
+        return baseline
+
+    def add(self, finding: "DebtFinding") -> None:
+        """Add a finding to the baseline."""
+        entry = BaselineEntry.from_finding(finding, self.scanner_version)
+        self.findings[finding.fingerprint] = entry
+        self.updated_at = datetime.now().isoformat()
+
+    def remove(self, fingerprint: str) -> bool:
+        """Remove a finding from the baseline by fingerprint."""
+        if fingerprint in self.findings:
+            del self.findings[fingerprint]
+            self.updated_at = datetime.now().isoformat()
+            return True
+        return False
+
+    def contains(self, fingerprint: str) -> bool:
+        """Check if a fingerprint is in the baseline."""
+        return fingerprint in self.findings
+
+    @property
+    def total_accepted(self) -> int:
+        return len(self.findings)
+
+
+# Baseline comparison results
+@dataclass
+class BaselineDiff:
+    """Result of comparing a scan against the baseline."""
+
+    new_findings: list[DebtFinding] = field(default_factory=list)
+    resolved_findings: list[str] = field(default_factory=list)  # fingerprints
+    matched_findings: list[str] = field(default_factory=list)   # fingerprints
+    stale_entries: list[str] = field(default_factory=list)      # fingerprints in baseline but not scanned
+    version_changed_entries: list[str] = field(default_factory=list)  # fingerprints with old scanner_version
+
+    @property
+    def new_count(self) -> int:
+        return len(self.new_findings)
+
+    @property
+    def total_new_critical(self) -> int:
+        return sum(1 for f in self.new_findings if f.severity == Severity.CRITICAL)
+
+    @property
+    def total_new_high(self) -> int:
+        return sum(1 for f in self.new_findings if f.severity == Severity.HIGH)
+
+
+# ── Report Diff ─────────────────────────────────────────────────────────
+# Design record: td-fe0a00 — Report Diff Command
+#
+# Compares two JSON scan reports by fingerprint and classifies each
+# finding as new, resolved, worsened, improved, or unchanged.
+
+
+@dataclass
+class ReportDiffResult:
+    """Result of comparing two scan reports."""
+
+    report_a_timestamp: str = ""
+    report_b_timestamp: str = ""
+    report_a_project: str = ""
+    report_b_project: str = ""
+
+    new_findings: list[dict[str, Any]] = field(default_factory=list)
+    resolved_findings: list[dict[str, Any]] = field(default_factory=list)
+    worsened_findings: list[dict[str, Any]] = field(default_factory=list)
+    improved_findings: list[dict[str, Any]] = field(default_factory=list)
+    unchanged_findings: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def total_changes(self) -> int:
+        return (
+            len(self.new_findings)
+            + len(self.resolved_findings)
+            + len(self.worsened_findings)
+            + len(self.improved_findings)
+        )
+
+    @property
+    def has_changes(self) -> bool:
+        return self.total_changes > 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "report_a": {
+                "timestamp": self.report_a_timestamp,
+                "project": self.report_a_project,
+            },
+            "report_b": {
+                "timestamp": self.report_b_timestamp,
+                "project": self.report_b_project,
+            },
+            "summary": {
+                "new": len(self.new_findings),
+                "resolved": len(self.resolved_findings),
+                "worsened": len(self.worsened_findings),
+                "improved": len(self.improved_findings),
+                "unchanged": len(self.unchanged_findings),
+                "total_changes": self.total_changes,
+            },
+            "new": self.new_findings,
+            "resolved": self.resolved_findings,
+            "worsened": self.worsened_findings,
+            "improved": self.improved_findings,
         }

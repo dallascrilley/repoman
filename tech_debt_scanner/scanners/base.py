@@ -44,6 +44,8 @@ class BaseScanner(ABC):
         remediation: str = "",
         effort_hours: float = 0.0,
         symbol: str | None = None,
+        confidence: float = 1.0,
+        evidence: list[str] | None = None,
     ) -> DebtFinding:
         """Create a DebtFinding with a stable fingerprint.
 
@@ -54,6 +56,8 @@ class BaseScanner(ABC):
         Args:
             rule: Detection rule id (e.g. "high-complexity").
             symbol: Function/class/module name for symbol-level findings.
+            confidence: 0.0-1.0 confidence level (default 1.0 = certain).
+            evidence: List of evidence strings supporting the finding.
             All other args: passed through to DebtFinding constructor.
         """
         finding = DebtFinding(
@@ -71,6 +75,8 @@ class BaseScanner(ABC):
             effort_hours=effort_hours,
             scanner=self.name,
             rule=rule,
+            confidence=confidence,
+            evidence=evidence or [],
         )
         finding.fingerprint = compute_fingerprint(
             scanner=self.name,

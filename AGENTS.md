@@ -190,6 +190,60 @@ baselines, diffs, and trend tracking that survive line-number churn and re-scan 
 constructing `DebtFinding` directly. The factory assigns `id`, `scanner`, and `fingerprint`
 automatically.
 
+## Baseline File Format (td-c6a111)
+
+The baseline records accepted (known) debt so CI can block only new or worsened findings.
+
+**File:** `.tds-baseline.json` in the project root.
+
+**Schema:**
+```json
+{
+  "format": "tds-baseline",
+  "version": 1,
+  "created_at": "<iso8601>",
+  "updated_at": "<iso8601>",
+  "project_name": "my-project",
+  "scanner_version": "1.0.0",
+  "fingerprint_schema_version": 1,
+  "findings": {
+    "<fingerprint>": {
+      "rule": "high-complexity",
+      "category": "code",
+      "subcategory": "complexity",
+      "severity": "high",
+      "title": "High complexity: my_func() has CC=25",
+      "file_path": "src/main.py",
+      "symbol": "my_func",
+      "accepted_at": "2026-05-07T12:00:00Z",
+      "scanner_version": "1.0.0"
+    }
+  },
+  "stats": {
+    "total_accepted": 45,
+    "by_category": {"code": 20, ...},
+    "by_severity": {"critical": 2, ...}
+  }
+}
+```
+
+**Lifecycle:**
+
+| Command | Operation |
+|---------|-----------|
+| `--baseline-create` | Scan and capture all current findings as accepted |
+| `--baseline` | CI mode: scan, diff against baseline, only new findings are violations |
+| `--baseline-update` | Add newly reviewed findings to baseline |
+| `--baseline-prune` | Remove stale entries no longer present in scans |
+
+**Key behaviors:**
+- **New findings**: Not in baseline → counted as violations (blocks CI)
+- **Matched findings**: In both baseline and scan → silently accepted (existing debt)
+- **Resolved findings**: In baseline but absent from scan → auto-resolved (good)
+- **Stale entries**: Prune removes baseline entries for findings that no longer exist
+- **Scanner version**: When scanner version changes, matched entries with old versions are flagged for re-review
+- **Non-blocking existing debt**: Existing debt (matched by fingerprint) passes CI gates regardless of severity
+
 ## Important Notes
 
 - Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline

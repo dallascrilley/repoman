@@ -117,6 +117,13 @@ class CodeDebtScanner(BaseScanner):
                     ),
                     effort_hours=round(lines_dup * 0.1, 1),
                     rule="duplication",
+                    confidence=0.85,
+                    evidence=[
+                        f"Similarity threshold: {th.similarity_threshold}",
+                        f"Min block lines: {th.min_block_lines}",
+                        f"Duplicate blocks found: {len(blocks)}",
+                        f"Sample block: {Path(sample['file_a']).name}:{sample['line_a']} ↔ {Path(sample['file_b']).name}:{sample['line_b']}",
+                    ],
                 )
             )
 
@@ -157,6 +164,10 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=round(line_count["total"] * 0.02, 1),
                         rule="oversized-file",
+                        confidence=0.95,
+                        evidence=[
+                            f"File line count: {line_count['total']} (threshold: 5000)",
+                        ],
                     )
                 )
                 continue
@@ -204,6 +215,11 @@ class CodeDebtScanner(BaseScanner):
                             effort_hours=round(func_cc * 0.5, 1),
                             rule="high-complexity",
                             symbol=func_name,
+                            confidence=0.95,
+                            evidence=[
+                                f"Cyclomatic complexity: {func_cc} (threshold: {th.max_per_function})",
+                                f"Function: {func_name}() in {file_path.name}",
+                            ],
                         )
                     )
 
@@ -234,6 +250,11 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=round(complexity["total_complexity"] * 0.1, 1),
                         rule="complex-file",
+                        confidence=0.9,
+                        evidence=[
+                            f"Total CC: {complexity['total_complexity']} (threshold: {th.max_per_file})",
+                            f"Max function CC: {max_func}, Avg: {round(avg_func, 1)}",
+                        ],
                     )
                 )
 
@@ -263,6 +284,10 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=round(nesting * 0.5, 1),
                         rule="deep-nesting",
+                        confidence=0.95,
+                        evidence=[
+                            f"Nesting depth: {nesting} (threshold: {th.nesting_depth_max})",
+                        ],
                     )
                 )
 
@@ -313,6 +338,10 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=round(line_count["total"] * 0.01, 1),
                         rule="long-file",
+                        confidence=0.95,
+                        evidence=[
+                            f"File lines: {line_count['total']} (threshold: {th.max_file_lines})",
+                        ],
                     )
                 )
 
@@ -392,6 +421,10 @@ class CodeDebtScanner(BaseScanner):
                         effort_hours=round(func_lines * 0.05, 1),
                         rule="long-method",
                         symbol=func['name'],
+                        confidence=0.95,
+                        evidence=[
+                            f"Method lines: {func_lines} (threshold: {th.max_function_lines})",
+                        ],
                     )
                 )
 
@@ -477,6 +510,11 @@ class CodeDebtScanner(BaseScanner):
                         effort_hours=round(class_lines * 0.03, 1),
                         rule="god-class",
                         symbol=class_name,
+                        confidence=0.85,
+                        evidence=[
+                            f"Class lines: {class_lines} (threshold: {th.max_class_lines})",
+                            f"Method count: {len(methods)} (threshold: {th.max_methods_per_class})",
+                        ],
                     )
                 )
 
@@ -530,6 +568,11 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=round(total_markers * 0.5, 1),
                         rule="many-markers",
+                        confidence=0.7,
+                        evidence=[
+                            f"TODO: {todo_count}, FIXME: {fixme_count}, HACK: {hack_count}",
+                            f"File: {file_path.name}",
+                        ],
                     )
                 )
 
@@ -558,6 +601,11 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=0.5,
                         rule="commented-code",
+                        confidence=0.6,
+                        evidence=[
+                            f"Commented-out code blocks: {commented_blocks}",
+                            f"File: {file_path.name}",
+                        ],
                     )
                 )
 
@@ -597,6 +645,11 @@ class CodeDebtScanner(BaseScanner):
                                 effort_hours=1.0,
                                 rule="many-params",
                                 symbol=func_name,
+                                confidence=0.75,
+                                evidence=[
+                                    f"Parameter count: {len(actual_params)} (threshold: {th.max_parameters_per_function})",
+                                    f"Parameters: {', '.join(actual_params[:8])}",
+                                ],
                             )
                         )
 

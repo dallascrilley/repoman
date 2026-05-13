@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.core import TechDebtScanner
+from tech_debt_scanner.report_differ import ReportDiffer
 
 
 def main() -> None:
@@ -72,6 +73,34 @@ Examples:
         action="store_true",
         help="Disable historical trend tracking",
     )
+    # Baseline flags (td-c6a111)
+    baseline_group = parser.add_mutually_exclusive_group()
+    baseline_group.add_argument(
+        "--baseline",
+        action="store_true",
+        help="Compare scan against baseline — only new findings are violations in CI",
+    )
+    baseline_group.add_argument(
+        "--baseline-create",
+        action="store_true",
+        help="Create a new baseline from the current scan findings",
+    )
+    baseline_group.add_argument(
+        "--baseline-update",
+        action="store_true",
+        help="Update the baseline: add new findings, auto-resolve removed ones",
+    )
+    baseline_group.add_argument(
+        "--baseline-prune",
+        action="store_true",
+        help="Remove stale baseline entries no longer present in scans",
+    )
+    parser.add_argument(
+        "--diff", "-d",
+        nargs=2,
+        metavar=("REPORT_A", "REPORT_B"),
+        help="Compare two JSON reports and show the classified diff",
+    )
     parser.add_argument(
         "--version", "-v",
         action="version",
@@ -102,11 +131,27 @@ Examples:
     if args.no_history:
         config.history_enabled = False
 
+    # Handle --diff mode (no scan needed)
+    if args.diff:
+        _run_diff(args.diff[0], args.diff[1], args.formats or ["console"])
+        sys.exit(0)
+
     # Run the scan
     scanner = TechDebtScanner(config)
 
+    # Determine baseline mode from CLI flags
+    baseline_mode = None
+    if args.baseline:
+        baseline_mode = "diff"
+    elif args.baseline_create:
+        baseline_mode = "create"
+    elif args.baseline_update:
+        baseline_mode = "update"
+    elif args.baseline_prune:
+        baseline_mode = "prune"
+
     try:
-        result = scanner.run()
+        result = scanner.run(baseline_mode=baseline_mode)
     except KeyboardInterrupt:
         print("\nScan interrupted.")
         sys.exit(130)
@@ -134,6 +179,66 @@ Examples:
         sys.exit(1)
 
     sys.exit(0)
+
+
+def _run_diff(path_a: str, path_b: str, formats: list[str]) -> None:
+    """Run a report diff and output in requested formats."""
+    import json
+    from pathlib import Path
+
+    differ = ReportDiffer()
+    result = differ.diff_files(path_a, path_b)
+
+    summary = result.to_dict()["summary"]
+
+    if "console" in formats:
+        print("=" * 60)
+        print("  REPORT DIFF")
+        print(f"  A: {result.report_a_timestamp} ({result.report_a_project})")
+        print(f"  B: {result.report_b_timestamp} ({result.report_b_project})")
+        print("=" * 60)
+        print()
+        print(f"  {'Category':<15} {'Count':>6}")
+        print(f"  {'-'*22}")
+        print(f"  {'New':<15} {summary['new']:>6}")
+        print(f"  {'Resolved':<15} {summary['resolved']:>6}")
+        print(f"  {'Worsened':<15} {summary['worsened']:>6}")
+        print(f"  {'Improved':<15} {summary['improved']:>6}")
+        print(f"  {'Unchanged':<15} {summary['unchanged']:>6}")
+        print(f"  {'-'*22}")
+        print(f"  {'Total Changes':<15} {summary['total_changes']:>6}")
+        print()
+
+        if result.new_findings:
+            print("  🆕 NEW FINDINGS:")
+            for f in result.new_findings[:10]:
+                sev = f.get("severity", "")
+                print(f"    [{sev}] {f.get('title', '')[:70]}")
+            if len(result.new_findings) > 10:
+                print(f"    ... and {len(result.new_findings) - 10} more")
+            print()
+
+        if result.worsened_findings:
+            print("  📈 WORSENED:")
+            for f in result.worsened_findings[:5]:
+                print(f"    [{f.get('severity', '')}] {f.get('title', '')[:70]}")
+            print()
+
+        if result.improved_findings:
+            print("  📉 IMPROVED:")
+            for f in result.improved_findings[:5]:
+                print(f"    [{f.get('severity', '')}] {f.get('title', '')[:70]}")
+            print()
+
+        if result.resolved_findings:
+            print("  ✅ RESOLVED:")
+            for f in result.resolved_findings[:5]:
+                print(f"    [{f.get('severity', '')}] {f.get('title', '')[:70]}")
+            print()
+
+    if "json" in formats:
+        output = result.to_dict()
+        print(json.dumps(output, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

@@ -74,6 +74,27 @@ class ConsoleReporter:
         )
         console.print(score_panel)
 
+        # Baseline diff summary (td-e33b03)
+        if result.baseline_diff is not None:
+            diff = result.baseline_diff
+            lines = []
+            if diff.new_count > 0:
+                lines.append(f"⚠️  {diff.new_count} new findings (not in baseline)")
+            else:
+                lines.append("✅ 0 new findings — all debt is accepted baseline debt")
+            lines.append(f"✅ {len(diff.resolved_findings)} resolved (no longer present)")
+            lines.append(f"✓  {len(diff.matched_findings)} matched (existing accepted debt)")
+            if diff.version_changed_entries:
+                lines.append(f"🔄 {len(diff.version_changed_entries)} findings need re-review (scanner version changed)")
+
+            diff_style = "green" if diff.new_count == 0 else "yellow" if diff.new_count < 5 else "red"
+            diff_panel = Panel(
+                Text("\n".join(lines), justify="left"),
+                title="📊 Baseline Comparison",
+                border_style=diff_style,
+            )
+            console.print(diff_panel)
+
         # Category breakdown table
         cat_table = Table(title="Category Breakdown", box=box.ROUNDED)
         cat_table.add_column("Category", style="cyan")
@@ -82,21 +103,24 @@ class ConsoleReporter:
         cat_table.add_column("High", justify="right", style="yellow")
         cat_table.add_column("Medium", justify="right")
         cat_table.add_column("Low", justify="right", style="green")
+        cat_table.add_column("Advisory", justify="right", style="dim")
         cat_table.add_column("Score", justify="right")
 
-        totals = {"items": 0, "critical": 0, "high": 0, "medium": 0, "low": 0}
+        totals = {"items": 0, "critical": 0, "high": 0, "medium": 0, "low": 0, "advisory": 0}
         for cat in DebtCategory:
             items = result.findings_by_category(cat)
             crit = sum(1 for f in items if f.severity == Severity.CRITICAL)
             high = sum(1 for f in items if f.severity == Severity.HIGH)
             med = sum(1 for f in items if f.severity == Severity.MEDIUM)
             low = sum(1 for f in items if f.severity == Severity.LOW)
+            adv = sum(1 for f in items if f.is_advisory)
             cat_score = score.categories.get(cat.value, 0)
 
             cat_table.add_row(
                 cat.value.replace("_", " ").title(),
                 str(len(items)),
                 str(crit), str(high), str(med), str(low),
+                str(adv) if adv > 0 else "-",
                 f"{cat_score}/200",
             )
 
@@ -105,6 +129,7 @@ class ConsoleReporter:
             totals["high"] += high
             totals["medium"] += med
             totals["low"] += low
+            totals["advisory"] += adv
 
         cat_table.add_row(
             "TOTAL",
@@ -113,6 +138,7 @@ class ConsoleReporter:
             str(totals["high"]),
             str(totals["medium"]),
             str(totals["low"]),
+            str(totals["advisory"]) if totals["advisory"] > 0 else "-",
             f"{score.total}/1000",
             style="bold",
         )
@@ -137,21 +163,51 @@ class ConsoleReporter:
             qw_table = Table(title="⚡ Quick Wins (High Impact, Low Effort)", box=box.ROUNDED)
             qw_table.add_column("#", justify="right")
             qw_table.add_column("Finding")
+            qw_table.add_column("Confidence", justify="right")
             qw_table.add_column("Impact", justify="right")
             qw_table.add_column("Effort (hrs)", justify="right")
             qw_table.add_column("ROI (months)", justify="right")
             qw_table.add_column("Annual Cost", justify="right")
 
             for i, f in enumerate(result.quick_wins[:10], 1):
+                conf_style = (
+                    "green" if f.confidence >= 0.9
+                    else "yellow" if f.confidence >= 0.6
+                    else "red"
+                )
                 qw_table.add_row(
                     str(i),
                     f.title[:80],
+                    f"[{conf_style}]{f.confidence_label}[/{conf_style}]",
                     str(f.impact_score),
                     str(f.effort_hours),
                     str(f.roi_months),
                     f"${f.annual_cost:,.0f}",
                 )
             console.print(qw_table)
+
+        # Advisory findings
+        if result.advisory_count > 0:
+            console.print()
+            adv_table = Table(
+                title=f"🔍 Advisory Findings ({result.advisory_count} — low confidence, for review only)",
+                box=box.ROUNDED,
+            )
+            adv_table.add_column("#", justify="right")
+            adv_table.add_column("Finding")
+            adv_table.add_column("Confidence", justify="right")
+            adv_table.add_column("Evidence", style="dim")
+
+            advisory = [f for f in result.findings if f.is_advisory]
+            for i, f in enumerate(advisory[:10], 1):
+                evidence_str = f.evidence[0][:60] if f.evidence else "—"
+                adv_table.add_row(
+                    str(i),
+                    f.title[:70],
+                    f"[red]{f.confidence_label}[/red] ({f.confidence:.0%})",
+                    evidence_str,
+                )
+            console.print(adv_table)
 
         # Roadmap summary
         console.print()
@@ -179,6 +235,30 @@ class ConsoleReporter:
             )
         console.print(roadmap_table)
 
+        # Work packets (td-c3dc78)
+        wp = result.work_packets
+        if wp.packets:
+            console.print()
+            wp_table = Table(title="📦 Remediation Work Packets (Agent-Ready)", box=box.ROUNDED)
+            wp_table.add_column("#", justify="right")
+            wp_table.add_column("Phase")
+            wp_table.add_column("Packet")
+            wp_table.add_column("Files", justify="right")
+            wp_table.add_column("Effort", justify="right")
+            wp_table.add_column("ROI (mo)", justify="right")
+
+            for p in wp.packets[:15]:
+                phase_emoji = {"quick_win": "⚡", "short_term": "📋", "long_term": "🗓️"}.get(p.phase, "")
+                wp_table.add_row(
+                    str(p.priority),
+                    f"{phase_emoji} {p.phase.replace('_', ' ').title()}",
+                    p.title[:60],
+                    str(len(p.files)),
+                    f"{p.total_effort_hours:.0f}h",
+                    f"{p.combined_roi_months:.0f}",
+                )
+            console.print(wp_table)
+
         console.print()
 
     def _report_plain(self, result: "ScanResult") -> None:
@@ -194,6 +274,20 @@ class ConsoleReporter:
         print()
         print(f"  DEBT SCORE: {score.total} / 1000 [{score.grade}] — {score.level}")
         print()
+
+        # Baseline diff summary (plain)
+        if result.baseline_diff is not None:
+            diff = result.baseline_diff
+            print(f"  BASELINE COMPARISON:")
+            if diff.new_count > 0:
+                print(f"    ⚠️  {diff.new_count} new findings (not in baseline)")
+            else:
+                print(f"    ✅ 0 new findings — all accepted baseline debt")
+            print(f"    ✅ {len(diff.resolved_findings)} resolved (no longer present)")
+            print(f"    ✓  {len(diff.matched_findings)} matched (existing accepted debt)")
+            if diff.version_changed_entries:
+                print(f"    🔄 {len(diff.version_changed_entries)} need re-review")
+            print()
         print(f"  {'Category':<20} {'Items':>6} {'Crit':>6} {'High':>6} {'Med':>6} {'Low':>6}")
         print(f"  {'-'*55}")
 
@@ -224,4 +318,16 @@ class ConsoleReporter:
             for i, f in enumerate(result.quick_wins[:5], 1):
                 print(f"    {i}. {f.title} (effort: {f.effort_hours}h, "
                       f"annual cost: ${f.annual_cost:,.0f})")
+            print()
+
+        # Work packets (plain)
+        wp = result.work_packets
+        if wp.packets:
+            print(f"  WORK PACKETS: {len(wp.packets)} packets, "
+                  f"{wp.total_effort:.0f}h total")
+            for p in wp.packets[:10]:
+                phase = {"quick_win": "⚡", "short_term": "📋", "long_term": "🗓️"}.get(p.phase, "")
+                print(f"    #{p.priority} {phase} {p.title[:60]} "
+                      f"({len(p.files)} files, {p.total_effort_hours:.0f}h, "
+                      f"ROI {p.combined_roi_months:.0f}mo)")
             print()
