@@ -115,6 +115,10 @@ impact:
   # Multipliers for frequency
   frequency_multiplier: 1.5
 
+  # Confidence threshold: findings below this are advisory-only
+  # (shown in reports but excluded from debt score, quick wins, and gates)
+  confidence_threshold: 0.6
+
   # Quick-win identification — a finding qualifies when:
   #   effort <= max_effort_hours AND (impact >= min_impact_score
   #   OR annual_cost >= min_annual_cost OR roi <= max_roi_months)

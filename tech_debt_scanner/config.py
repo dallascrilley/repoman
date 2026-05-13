@@ -95,6 +95,7 @@ class ImpactConfig:
     )
     developer_hourly_rate: float = 150.0
     frequency_multiplier: float = 1.5
+    confidence_threshold: float = 0.6  # Findings below this are advisory-only
     quick_win: QuickWinConfig = field(default_factory=QuickWinConfig)
     roadmap: RoadmapConfig = field(default_factory=RoadmapConfig)
 
@@ -208,6 +209,8 @@ class ScannerConfig:
                 config.impact.frequency_multiplier = imp["frequency_multiplier"]
             if "quick_win" in imp:
                 _deep_update_dataclass(config.impact.quick_win, imp["quick_win"])
+            if "confidence_threshold" in imp:
+                config.impact.confidence_threshold = imp["confidence_threshold"]
             if "roadmap" in imp:
                 _deep_update_dataclass(config.impact.roadmap, imp["roadmap"])
 

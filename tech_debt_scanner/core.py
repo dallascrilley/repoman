@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
+from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.models import DebtScore, ScanResult
+from tech_debt_scanner.models import BaselineDiff, DebtScore, ScanResult
 from tech_debt_scanner.reporters.console import ConsoleReporter
 from tech_debt_scanner.reporters.json_reporter import JSONReporter
 from tech_debt_scanner.reporters.markdown import MarkdownReporter
@@ -20,6 +21,7 @@ from tech_debt_scanner.scanners.documentation_debt import DocumentationDebtScann
 from tech_debt_scanner.scanners.infrastructure_debt import InfrastructureDebtScanner
 from tech_debt_scanner.scanners.testing_debt import TestingDebtScanner
 from tech_debt_scanner.utils.file_utils import FileCollector, read_file_lines
+from tech_debt_scanner.work_packets import WorkPacketGenerator
 
 
 class TechDebtScanner:
@@ -59,8 +61,13 @@ class TechDebtScanner:
         self.json_reporter = JSONReporter()
         self.markdown_reporter = MarkdownReporter()
 
-    def run(self) -> ScanResult:
+    def run(self, baseline_mode: str | None = None) -> ScanResult:
         """Execute the full tech debt scanning pipeline.
+
+        Args:
+            baseline_mode: One of None (default scan), "diff" (compare
+                against baseline), "create" (create baseline from current
+                scan), or "update" (add current findings to baseline).
 
         Returns:
             A populated ScanResult with all findings, scores, and recommendations.
@@ -105,6 +112,10 @@ class TechDebtScanner:
         # Step 5: Impact analysis
         self.analyzer.analyze(result)
 
+        # Step 5b: Generate work packets (td-c3dc78)
+        packet_gen = WorkPacketGenerator(self.config)
+        result.work_packets = packet_gen.generate(result.findings)
+
         # Step 6: Calculate delta if history exists
         if result.score.previous_score is not None:
             result.score.delta = result.score.total - result.score.previous_score
@@ -116,6 +127,10 @@ class TechDebtScanner:
         # Step 8: Save history
         if self.config.history_enabled:
             self._save_history(result)
+
+        # Step 8b: Baseline operations (td-c6a111)
+        if baseline_mode:
+            result = self._handle_baseline(result, baseline_mode)
 
         # Step 9: Record duration
         result.scan_duration_seconds = round(time.time() - start_time, 2)
@@ -257,3 +272,75 @@ class TechDebtScanner:
                 f"At current rate, debt score will reach {projections['Q4']} in 4 quarters"
             ),
         }
+
+    def _handle_baseline(self, result: ScanResult, mode: str) -> ScanResult:
+        """Handle baseline operations: diff, create, or update.
+
+        Args:
+            result: The current scan result.
+            mode: "diff", "create", or "update".
+
+        Returns:
+            The scan result with baseline_diff populated (for "diff" mode).
+        """
+        import sys
+
+        mgr = BaselineManager(self.config.project_root)
+        scanner_version = "1.0.0"  # TODO: read from package metadata
+
+        if mode == "create":
+            baseline = mgr.create(
+                result.findings,
+                result.project_name,
+                scanner_version,
+            )
+            print(f"Baseline created: {mgr._path} ({baseline.total_accepted} findings accepted)",
+                  file=sys.stderr)
+            return result
+
+        elif mode == "update":
+            baseline = mgr.update(result.findings, scanner_version)
+            print(f"Baseline updated: {mgr._path} ({baseline.total_accepted} accepted)",
+                  file=sys.stderr)
+            return result
+
+        elif mode == "diff":
+            diff = mgr.diff(result.findings, scanner_version)
+            result.baseline_diff = diff
+
+            if not mgr.exists:
+                print("No baseline found. Run --baseline-create first to establish a baseline.",
+                      file=sys.stderr)
+
+            # Print diff summary to stderr
+            if diff.new_count > 0:
+                print(
+                    f"Baseline diff: {diff.new_count} new, "
+                    f"{len(diff.resolved_findings)} resolved, "
+                    f"{len(diff.matched_findings)} matched, "
+                    f"{len(diff.version_changed_entries)} version-changed",
+                    file=sys.stderr,
+                )
+
+            # In CI mode, findings are filtered to only new ones
+            # This ensures existing debt doesn't block CI
+            result.findings = diff.new_findings
+
+            # Recalculate score for new-only findings
+            self.analyzer.analyze(result)
+
+            return result
+
+        elif mode == "prune":
+            if not mgr.exists:
+                print("No baseline found to prune.", file=sys.stderr)
+                return result
+            scanned_fps = {f.fingerprint for f in result.findings}
+            pruned = mgr.prune(scanned_fps)
+            print(f"Baseline pruned: {pruned} stale entries removed from {mgr._path}",
+                  file=sys.stderr)
+            return result
+
+        else:
+            print(f"Unknown baseline mode: {mode}", file=sys.stderr)
+            return result

@@ -65,6 +65,27 @@ class MarkdownReporter:
         lines.append(f"| **Estimated Annual Waste** | ${total_annual_cost:,.0f} |")
         lines.append(f"")
 
+        # Baseline diff summary (td-e33b03)
+        if result.baseline_diff is not None:
+            d = result.baseline_diff
+            lines.append(f"## 📊 Baseline Comparison")
+            lines.append(f"")
+            lines.append(f"| Metric | Count |")
+            lines.append(f"|--------|-------|")
+            lines.append(f"| **New Findings** | {d.new_count} |")
+            lines.append(f"| **Resolved (auto)** | {len(d.resolved_findings)} |")
+            lines.append(f"| **Matched (existing)** | {len(d.matched_findings)} |")
+            if d.version_changed_entries:
+                lines.append(f"| **Version Changed** | {len(d.version_changed_entries)} |")
+            lines.append(f"")
+
+            if d.new_count == 0:
+                lines.append(f"✅ All findings are accepted baseline debt. No new violations.")
+            else:
+                lines.append(f"⚠️ {d.new_count} new findings detected. These are not in "
+                             f"the baseline and may block CI gates.")
+            lines.append(f"")
+
         # Category Breakdown
         lines.append(f"## Category Breakdown")
         lines.append(f"")
@@ -166,6 +187,59 @@ class MarkdownReporter:
                 lines.extend(self._finding_markdown(f, result))
             lines.append(f"")
 
+        # Advisory Findings
+        advisory = [f for f in result.findings if f.is_advisory]
+        if advisory:
+            lines.append(f"## 🔍 Advisory Findings (Low Confidence)")
+            lines.append(f"")
+            lines.append(f"*{len(advisory)} findings with confidence < 0.6. These are heuristic "
+                         f"detections that warrant human review but do not count against the debt score.*")
+            lines.append(f"")
+            for f in advisory:
+                lines.extend(self._finding_markdown(f, result))
+            lines.append(f"")
+
+        # Work Packets (td-c3dc78)
+        wp = result.work_packets
+        if wp.packets:
+            lines.append(f"## 📦 Remediation Work Packets")
+            lines.append(f"")
+            lines.append(f"**Total packets:** {len(wp.packets)} | "
+                         f"**Total effort:** {wp.total_effort:.0f}h | "
+                         f"**Total annual cost:** ${wp.total_annual_cost:,.0f}")
+            lines.append(f"")
+
+            for phase in ["quick_win", "short_term", "long_term"]:
+                phase_packets = [p for p in wp.packets if p.phase == phase]
+                if not phase_packets:
+                    continue
+                phase_label = {"quick_win": "⚡ Quick Wins", "short_term": "📋 Short Term", "long_term": "🗓️ Long Term"}[phase]
+                lines.append(f"### {phase_label} ({len(phase_packets)} packets)")
+                lines.append(f"")
+
+                for p in phase_packets:
+                    lines.append(f"#### {p.title}")
+                    lines.append(f"")
+                    lines.append(f"- **Priority:** #{p.priority} | **Effort:** {p.total_effort_hours:.0f}h | **ROI:** {p.combined_roi_months:.0f}mo")
+                    lines.append(f"- **Files:** {', '.join(p.files[:5])}")
+                    if len(p.files) > 5:
+                        lines.append(f"  *(and {len(p.files)-5} more)*")
+                    if p.dependency_notes:
+                        lines.append(f"- **Dependencies:** {'; '.join(p.dependency_notes)}")
+                    if p.blast_radius:
+                        lines.append(f"- **Blast Radius:** {', '.join(p.blast_radius[:3])}")
+                    if p.behavior_lock:
+                        lines.append(f"- **Behavior Lock:** {p.behavior_lock}")
+                    if p.suggested_tests:
+                        lines.append(f"- **Suggested Tests:**")
+                        for t in p.suggested_tests[:3]:
+                            lines.append(f"  - {t}")
+                    if p.acceptance_criteria:
+                        lines.append(f"- **Acceptance Criteria:**")
+                        for ac in p.acceptance_criteria[:3]:
+                            lines.append(f"  - {ac}")
+                    lines.append(f"")
+
         # Prevention Recommendations
         lines.append(f"## 🛡️ Prevention Recommendations")
         lines.append(f"")
@@ -207,10 +281,16 @@ class MarkdownReporter:
         lines.append(f"- **Fingerprint:** `{f.fingerprint}`")
         lines.append(f"- **Category:** {f.category.value} / {f.subcategory.value} (rule: `{f.rule}`)")
         lines.append(f"- **Severity:** {f.severity.value}")
+        lines.append(f"- **Confidence:** {f.confidence_label} ({f.confidence:.0%})")
         lines.append(f"- **Impact Score:** {f.impact_score}")
         lines.append(f"- **Remediation Effort:** {f.effort_hours:.1f} hours")
         lines.append(f"- **Annual Cost:** ${f.annual_cost:,.0f}")
         lines.append(f"- **ROI:** {f.roi_months} months to break even")
+
+        if f.evidence:
+            lines.append(f"- **Evidence:**")
+            for ev in f.evidence[:5]:
+                lines.append(f"  - {ev}")
 
         if f.remediation:
             lines.append(f"- **Fix:** {f.remediation}")
