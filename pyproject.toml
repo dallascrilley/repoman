@@ -47,3 +47,7 @@ Issues = "https://github.com/DallasCrilleyMarTech/tech-debt-scanner/issues"
 
 [tool.setuptools.packages.find]
 include = ["tech_debt_scanner*"]
+
+[tool.black]
+line-length = 88
+target-version = ["py310", "py311", "py312"]
