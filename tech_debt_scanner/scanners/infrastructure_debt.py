@@ -95,7 +95,6 @@ class InfrastructureDebtScanner(BaseScanner):
             )
         else:
             # Check if CI includes testing
-            ci_names = [name for name, _ in found_ci]
             for name, count in found_ci:
                 if name == "github_actions":
                     findings.extend(
@@ -194,7 +193,6 @@ class InfrastructureDebtScanner(BaseScanner):
         }
 
         found_deploy = []
-        missing = []
         for name, paths in deployment_indicators.items():
             if isinstance(paths, list):
                 if paths:
