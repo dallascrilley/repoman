@@ -61,7 +61,7 @@ tech_debt_scanner/
 
 ### Pipeline (in `core.py`)
 
-1. **File collection** — `FileCollector` walks `include_dirs`, filters by extension, skips `exclude_dirs`. If no paths match and the project root was not already included, it scans the project root once and records a note on `ScanResult.scan_notes` (console / JSON / Markdown / NDJSON).
+1. **File collection** — `FileCollector` walks `include_dirs`, filters by extension, skips `exclude_dirs` (any matching path segment, e.g. `artifacts/` anywhere). Merge more dirs with `--exclude-dirs`. If no paths match and the project root was not already included, it scans the project root once and records a note on `ScanResult.scan_notes` (console / JSON / Markdown / NDJSON).
 2. **Line counting** — reads every file to count total lines
 3. **Parallel scanning** — all enabled scanners run on the file list, findings aggregated
 4. **History loading** — previous scan results from `debt_history.json`

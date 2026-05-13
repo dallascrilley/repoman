@@ -12,6 +12,19 @@ from tech_debt_scanner.report_differ import ReportDiffer
 from tech_debt_scanner.suppressions import SuppressionManager
 
 
+def merge_exclude_dirs(base: list[str], extra: list[str] | None) -> list[str]:
+    """Append CLI ``--exclude-dirs`` entries after config, deduplicating by first occurrence."""
+    if not extra:
+        return list(base)
+    seen: set[str] = set()
+    merged: list[str] = []
+    for d in list(base) + list(extra):
+        if d not in seen:
+            seen.add(d)
+            merged.append(d)
+    return merged
+
+
 def main() -> None:
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
@@ -26,6 +39,7 @@ Examples:
   tech-debt-scan --ci --fail-on-critical  Run in CI mode with gates
   tech-debt-scan --format json            Output only JSON
   tech-debt-scan --include-dirs src app   Scan specific directories
+  tech-debt-scan --exclude-dirs artifacts .cache   Extra dirs to skip (merged with config)
         """,
     )
 
@@ -70,6 +84,17 @@ Examples:
         nargs="+",
         default=None,
         help="Directories to scan (overrides config)",
+    )
+    parser.add_argument(
+        "--exclude-dirs",
+        "-x",
+        nargs="+",
+        default=None,
+        metavar="DIR",
+        help=(
+            "Extra directory name segments to exclude anywhere under the scan "
+            "(merged after config defaults; same rules as target.exclude_dirs in YAML)"
+        ),
     )
     parser.add_argument(
         "--ci",
@@ -207,6 +232,8 @@ Examples:
     config.project_root = args.project_root.resolve()
     if args.include_dirs:
         config.include_dirs = args.include_dirs
+    if args.exclude_dirs:
+        config.exclude_dirs = merge_exclude_dirs(config.exclude_dirs, args.exclude_dirs)
     if args.output_dir:
         config.output_dir = str(args.output_dir)
     if args.formats:

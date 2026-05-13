@@ -76,6 +76,23 @@ def test_collect_note_after_fallback_still_empty(tmp_path: Path) -> None:
     assert "project root" in collector.collection_notes[0].lower()
 
 
+def test_exclude_dir_skips_subtree(tmp_path: Path) -> None:
+    """exclude_dirs matches any path segment (e.g. hub-style artifacts/)."""
+    (tmp_path / "artifacts" / "nested").mkdir(parents=True)
+    (tmp_path / "artifacts" / "nested" / "noise.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "real.py").write_text("y = 1\n", encoding="utf-8")
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["lib", "artifacts"],
+        include_extensions=[".py"],
+        exclude_dirs=["artifacts"],
+    )
+    collector = FileCollector(cfg)
+    files = collector.collect()
+    assert [p.name for p in files] == ["real.py"]
+
+
 @pytest.mark.parametrize(
     "inc",
     [".", "./"],

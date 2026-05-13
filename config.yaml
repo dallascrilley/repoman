@@ -11,7 +11,8 @@ target:
     - "src"
     - "lib"
     - "app"
-  # Patterns to exclude
+  # Directory name segments to skip anywhere under the tree (not glob paths).
+  # Add more for agent hubs, caches, or vendored trees, e.g. artifacts, .cache.
   exclude_dirs:
     - "node_modules"
     - "vendor"
@@ -25,6 +26,8 @@ target:
     - ".next"           # Next.js
     - "coverage"
     - "migrations"
+    - "artifacts"       # e.g. ~/.hub copied skills / intake trees
+    - ".cache"
   # File extensions to scan
   include_extensions:
     - ".py"
