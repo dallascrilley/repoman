@@ -29,31 +29,36 @@ Examples:
     )
 
     parser.add_argument(
-        "--project-root", "-r",
+        "--project-root",
+        "-r",
         type=Path,
         default=Path.cwd(),
         help="Root directory of the project to scan (default: current directory)",
     )
     parser.add_argument(
-        "--config", "-c",
+        "--config",
+        "-c",
         type=Path,
         help="Path to YAML configuration file",
     )
     parser.add_argument(
-        "--format", "-f",
-        choices=["console", "json", "markdown"],
+        "--format",
+        "-f",
+        choices=["console", "json", "markdown", "ndjson"],
         action="append",
         dest="formats",
         help="Output format(s). Can be specified multiple times.",
     )
     parser.add_argument(
-        "--output-dir", "-o",
+        "--output-dir",
+        "-o",
         type=Path,
         default=Path("tech_debt_reports"),
         help="Directory for report output files (default: tech_debt_reports)",
     )
     parser.add_argument(
-        "--include-dirs", "-i",
+        "--include-dirs",
+        "-i",
         nargs="+",
         default=None,
         help="Directories to scan (overrides config)",
@@ -96,13 +101,29 @@ Examples:
         help="Remove stale baseline entries no longer present in scans",
     )
     parser.add_argument(
-        "--diff", "-d",
+        "--precommit",
+        action="store_true",
+        help=(
+            "Pre-commit mode: scan only changed/staged files, "
+            "skip history, output compact JSON/NDJSON"
+        ),
+    )
+    parser.add_argument(
+        "--precommit-scope",
+        choices=["staged", "unstaged", "all"],
+        default="staged",
+        help="Which changed files to scan in precommit mode (default: staged)",
+    )
+    parser.add_argument(
+        "--diff",
+        "-d",
         nargs=2,
         metavar=("REPORT_A", "REPORT_B"),
         help="Compare two JSON reports and show the classified diff",
     )
     parser.add_argument(
-        "--version", "-v",
+        "--version",
+        "-v",
         action="version",
         version="tech-debt-scanner v1.0.0",
     )
@@ -130,6 +151,13 @@ Examples:
         config.output_formats = args.formats
     if args.no_history:
         config.history_enabled = False
+    if args.precommit:
+        config.precommit_mode = True
+        config.precommit_scope = args.precommit_scope
+        config.history_enabled = False
+        if not args.formats:
+            # Default precommit output to ndjson for agent consumption
+            config.output_formats = ["ndjson"]
 
     # Handle --diff mode (no scan needed)
     if args.diff:
@@ -166,12 +194,12 @@ Examples:
     if args.ci:
         passed, failures = scanner.check_gates(result)
         if not passed:
-            print(f"\n❌ Quality gates FAILED:")
+            print("\n❌ Quality gates FAILED:")
             for failure in failures:
                 print(f"   - {failure}")
             sys.exit(1)
         else:
-            print(f"\n✅ All quality gates passed.")
+            print("\n✅ All quality gates passed.")
             sys.exit(0)
 
     if args.fail_on_critical and result.critical_count > 0:
@@ -184,7 +212,6 @@ Examples:
 def _run_diff(path_a: str, path_b: str, formats: list[str]) -> None:
     """Run a report diff and output in requested formats."""
     import json
-    from pathlib import Path
 
     differ = ReportDiffer()
     result = differ.diff_files(path_a, path_b)

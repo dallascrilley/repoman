@@ -10,7 +10,7 @@ Design record: td-c3dc78
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from tech_debt_scanner.models import (
     DebtFinding,
@@ -80,7 +80,9 @@ class WorkPacketGenerator:
 
         return WorkPacketResult(packets=packets)
 
-    def _group_by_file(self, findings: list[DebtFinding]) -> dict[str, list[DebtFinding]]:
+    def _group_by_file(
+        self, findings: list[DebtFinding]
+    ) -> dict[str, list[DebtFinding]]:
         """Group findings by their primary file path."""
         groups: dict[str, list[DebtFinding]] = {}
         for f in findings:
@@ -101,7 +103,11 @@ class WorkPacketGenerator:
         dir_buckets: dict[str, list[str]] = {}
 
         for file_path in groups:
-            parent = str(Path(file_path).parent) if file_path != "project-wide" else "project-wide"
+            parent = (
+                str(Path(file_path).parent)
+                if file_path != "project-wide"
+                else "project-wide"
+            )
             if parent not in dir_buckets:
                 dir_buckets[parent] = []
             dir_buckets[parent].append(file_path)
@@ -119,9 +125,7 @@ class WorkPacketGenerator:
 
         return merged
 
-    def _create_packet(
-        self, file_key: str, findings: list[DebtFinding]
-    ) -> WorkPacket:
+    def _create_packet(self, file_key: str, findings: list[DebtFinding]) -> WorkPacket:
         """Create a work packet from a group of findings."""
         # Sort findings by severity descending
         findings.sort(key=lambda f: f.severity.weight, reverse=True)
@@ -136,9 +140,8 @@ class WorkPacketGenerator:
         # Combined metrics
         total_effort = sum(f.effort_hours for f in findings)
         total_cost = sum(f.annual_cost for f in findings)
-        avg_roi = (
-            sum(f.roi_months for f in findings if f.roi_months > 0)
-            / max(sum(1 for f in findings if f.roi_months > 0), 1)
+        avg_roi = sum(f.roi_months for f in findings if f.roi_months > 0) / max(
+            sum(1 for f in findings if f.roi_months > 0), 1
         )
 
         # Blast radius: other files in the same directory + imported modules
@@ -266,14 +269,18 @@ class WorkPacketGenerator:
         # Complexity-specific
         complexity = [f for f in findings if f.subcategory.value == "complexity"]
         if complexity:
-            criteria.append(f"Cyclomatic complexity reduced for {len(complexity)} function(s)")
+            criteria.append(
+                f"Cyclomatic complexity reduced for {len(complexity)} function(s)"
+            )
 
         # Duplication
         dups = [f for f in findings if f.subcategory.value == "duplication"]
         if dups:
-            criteria.append(f"Duplicated code extracted and consolidated")
+            criteria.append("Duplicated code extracted and consolidated")
 
-        criteria.append(f"All {total} finding(s) addressed — re-scan shows 0 in this packet")
+        criteria.append(
+            f"All {total} finding(s) addressed — re-scan shows 0 in this packet"
+        )
         criteria.append("No new critical or high findings introduced")
 
         return criteria[:6]
@@ -305,6 +312,7 @@ class WorkPacketGenerator:
 
     def _order_by_dependency(self, packets: list[WorkPacket]) -> list[WorkPacket]:
         """Sort packets by dependency depth (low-level first)."""
+
         def _depth(p: WorkPacket) -> int:
             for fp in p.files:
                 pobj = Path(fp)

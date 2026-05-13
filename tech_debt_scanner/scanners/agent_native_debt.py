@@ -54,12 +54,17 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from tech_debt_scanner.models import DebtCategory, DebtFinding, DebtSubcategory, Severity
+from tech_debt_scanner.models import (
+    DebtCategory,
+    DebtFinding,
+    DebtSubcategory,
+    Severity,
+)
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.config import ScannerConfig
+    pass
 
 # ── Action detection patterns ─────────────────────────────────────────
 # Regex patterns that identify user-facing actions in source code.
@@ -69,65 +74,70 @@ _ACTION_PATTERNS: dict[str, list[tuple[str, str]]] = {
     # Language -> [(pattern, description)]
     "python": [
         # Flask / FastAPI / Django REST routes
-        (r"@\w+\.(?:route|get|post|put|delete|patch|head|options)\s*\(['\"]([^'\"]+)['\"]",
-         "HTTP route"),
+        (
+            r"@\w+\.(?:route|get|post|put|delete|patch|head|options)\s*\(['\"]([^'\"]+)['\"]",
+            "HTTP route",
+        ),
         # FastAPI router decorators
-        (r"@router\.(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]",
-         "FastAPI route"),
+        (
+            r"@router\.(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]",
+            "FastAPI route",
+        ),
         # argparse subcommands / CLI entry points
-        (r"\.add_parser\s*\(['\"]([^'\"]+)['\"]",
-         "CLI subcommand"),
+        (r"\.add_parser\s*\(['\"]([^'\"]+)['\"]", "CLI subcommand"),
         # click / typer commands
-        (r"@(?:click|app)\.command\s*\(['\"]?([^'\")]+)['\"]?\)",
-         "CLI command (click/typer)"),
+        (
+            r"@(?:click|app)\.command\s*\(['\"]?([^'\")]+)['\"]?\)",
+            "CLI command (click/typer)",
+        ),
         # @cli.command decorator
-        (r"@cli\.command\s*\(['\"]?([^'\")]+)['\"]?\)",
-         "CLI command (group)"),
+        (r"@cli\.command\s*\(['\"]?([^'\")]+)['\"]?\)", "CLI command (group)"),
         # console_scripts entry points in setup.cfg/pyproject
-        (r"^(\w[\w-]+)\s*=\s*[\w.]+:main",
-         "Console script entry point"),
+        (r"^(\w[\w-]+)\s*=\s*[\w.]+:main", "Console script entry point"),
         # def main() at module level — potential CLI
-        (r"^def\s+(main|run)\s*\(([^)]*)\)(?:\s*->\s*\S+)?\s*:",
-         "Module entry point"),
+        (r"^def\s+(main|run)\s*\(([^)]*)\)(?:\s*->\s*\S+)?\s*:", "Module entry point"),
         # Public API functions (top-level def with __all__ or exports)
-        (r"^def\s+(\w+)\s*\(([^)]*)\)(?:\s*->\s*\S+)?\s*:",
-         "Public function"),
+        (r"^def\s+(\w+)\s*\(([^)]*)\)(?:\s*->\s*\S+)?\s*:", "Public function"),
     ],
     "javascript": [
-        (r"app\.(?:get|post|put|delete|patch|use)\s*\(['\"]([^'\"]+)['\"]",
-         "Express route"),
-        (r"router\.(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]",
-         "Express router"),
-        (r"exports\.(\w+)\s*=",
-         "Module export"),
+        (
+            r"app\.(?:get|post|put|delete|patch|use)\s*\(['\"]([^'\"]+)['\"]",
+            "Express route",
+        ),
+        (
+            r"router\.(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]",
+            "Express router",
+        ),
+        (r"exports\.(\w+)\s*=", "Module export"),
     ],
     "typescript": [
-        (r"@(?:Get|Post|Put|Delete|Patch)\s*\(['\"]([^'\"]+)['\"]\)",
-         "NestJS route"),
-        (r"app\.(?:get|post|put|delete|patch|use)\s*\(['\"]([^'\"]+)['\"]",
-         "Express route"),
+        (r"@(?:Get|Post|Put|Delete|Patch)\s*\(['\"]([^'\"]+)['\"]\)", "NestJS route"),
+        (
+            r"app\.(?:get|post|put|delete|patch|use)\s*\(['\"]([^'\"]+)['\"]",
+            "Express route",
+        ),
     ],
     "go": [
-        (r"\.HandleFunc\s*\(['\"]([^'\"]+)['\"]",
-         "Go HTTP handler"),
-        (r"\.GET\s*\(['\"]([^'\"]+)['\"]",
-         "Gin route"),
+        (r"\.HandleFunc\s*\(['\"]([^'\"]+)['\"]", "Go HTTP handler"),
+        (r"\.GET\s*\(['\"]([^'\"]+)['\"]", "Gin route"),
     ],
     "rust": [
-        (r"#\[(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]\)\]",
-         "Actix route"),
+        (
+            r"#\[(?:get|post|put|delete|patch)\s*\(['\"]([^'\"]+)['\"]\)\]",
+            "Actix route",
+        ),
     ],
 }
 
 # Agent accessibility signals — patterns that indicate agent-friendliness
 _AGENT_SIGNALS: dict[str, list[str]] = {
     "python": [
-        r"--help",           # CLI help flag
-        r"--json",           # Structured JSON output
-        r"--format",         # Output format option
-        r"json\.dumps?",     # JSON output
-        r"rich",             # Rich terminal output (agent-parseable)
-        r"v1:",              # Versioned output (fingerprint-like)
+        r"--help",  # CLI help flag
+        r"--json",  # Structured JSON output
+        r"--format",  # Output format option
+        r"json\.dumps?",  # JSON output
+        r"rich",  # Rich terminal output (agent-parseable)
+        r"v1:",  # Versioned output (fingerprint-like)
     ],
     "javascript": [
         r"--help",
@@ -144,10 +154,10 @@ _AGENT_SIGNALS: dict[str, list[str]] = {
 # Agent documentation signals per language
 _DOC_SIGNALS: dict[str, list[str]] = {
     "python": [
-        r'"""',              # Triple-quote docstring
-        r":param",           # Sphinx-style param docs
-        r":return",          # Sphinx-style return docs
-        r":raises",          # Error documentation
+        r'"""',  # Triple-quote docstring
+        r":param",  # Sphinx-style param docs
+        r":return",  # Sphinx-style return docs
+        r":raises",  # Error documentation
     ],
 }
 
@@ -172,12 +182,14 @@ def _find_actions(
 
             # Deduplicate by (name, type, line) — same action detected by
             # multiple patterns is fine (they differ in type specificity)
-            actions.append({
-                "action_name": name,
-                "action_type": action_type,
-                "file_path": str(file_path),
-                "line_number": line_no,
-            })
+            actions.append(
+                {
+                    "action_name": name,
+                    "action_type": action_type,
+                    "file_path": str(file_path),
+                    "line_number": line_no,
+                }
+            )
 
     return actions
 
@@ -211,9 +223,11 @@ def _check_agent_accessibility(
         func_match = re.search(func_pattern, text)
         if func_match:
             params = func_match.group(1)
-            has_type_hints = ":" in params or "->" in text[
-                func_match.start() : func_match.start() + 500
-            ].split("\n")[0]
+            has_type_hints = (
+                ":" in params
+                or "->"
+                in text[func_match.start() : func_match.start() + 500].split("\n")[0]
+            )
 
     # Check for help/json flags in the file
     agent_sigs = _AGENT_SIGNALS.get(language, [])
@@ -296,7 +310,9 @@ class AgentNativeDebtScanner(BaseScanner):
         parity score and individual gap findings for uncovered actions.
         """
         findings: list[DebtFinding] = []
-        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")]
+        source_files = [
+            f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")
+        ]
 
         # Collect all actions and their accessibility
         all_actions: list[dict[str, Any]] = []
@@ -324,34 +340,39 @@ class AgentNativeDebtScanner(BaseScanner):
         # Build the capability map
         capability_map = []
         for a in all_actions:
-            capability_map.append({
-                "action_name": a["action_name"],
-                "action_type": a["action_type"],
-                "location": f'{a["file_path"]}:{a["line_number"]}',
-                "agent_tool": (
-                    "CLI/SDK available" if a["is_agent_accessible"]
-                    else "None detected"
-                ),
-                "prompt_ref": (
-                    a["file_path"] if a["has_docstring"]
-                    else "No doc reference"
-                ),
-                "signals": {
-                    "docstring": a["has_docstring"],
-                    "type_hints": a["has_type_hints"],
-                    "help_flag": a["has_help_flag"],
-                    "json_output": a["has_json_output"],
-                },
-                "status": "accessible" if a["is_agent_accessible"] else "gap",
-            })
+            capability_map.append(
+                {
+                    "action_name": a["action_name"],
+                    "action_type": a["action_type"],
+                    "location": f'{a["file_path"]}:{a["line_number"]}',
+                    "agent_tool": (
+                        "CLI/SDK available"
+                        if a["is_agent_accessible"]
+                        else "None detected"
+                    ),
+                    "prompt_ref": (
+                        a["file_path"] if a["has_docstring"] else "No doc reference"
+                    ),
+                    "signals": {
+                        "docstring": a["has_docstring"],
+                        "type_hints": a["has_type_hints"],
+                        "help_flag": a["has_help_flag"],
+                        "json_output": a["has_json_output"],
+                    },
+                    "status": "accessible" if a["is_agent_accessible"] else "gap",
+                }
+            )
 
         # Severity based on parity gap
         gap_pct = 100 - parity_pct
         severity = (
-            Severity.CRITICAL if gap_pct > 60
-            else Severity.HIGH if gap_pct > 30
-            else Severity.MEDIUM if gap_pct > 15
-            else Severity.LOW
+            Severity.CRITICAL
+            if gap_pct > 60
+            else (
+                Severity.HIGH
+                if gap_pct > 30
+                else Severity.MEDIUM if gap_pct > 15 else Severity.LOW
+            )
         )
 
         # Emit summary finding
@@ -375,7 +396,8 @@ class AgentNativeDebtScanner(BaseScanner):
                     "gap_count": gap_count,
                     "capability_map": capability_map,
                     "gap_actions": [
-                        a["action_name"] for a in all_actions
+                        a["action_name"]
+                        for a in all_actions
                         if not a["is_agent_accessible"]
                     ][:20],
                 },
@@ -385,10 +407,10 @@ class AgentNativeDebtScanner(BaseScanner):
                     "or a prompt-friendly wrapper with --help and --json flags."
                 ),
                 effort_hours=round(gap_count * 2.0, 1),
-                    confidence=0.75,
-                    evidence=[
-                        "Parity % based on action accessibility signals (docstring, type hints, help, JSON output)"
-                    ],
+                confidence=0.75,
+                evidence=[
+                    "Parity % based on action accessibility signals (docstring, type hints, help, JSON output)"
+                ],
             )
         )
 
@@ -411,8 +433,12 @@ class AgentNativeDebtScanner(BaseScanner):
 
         # ── 1. Agent context file ──────────────────────────────────
         agent_context_files = [
-            "AGENTS.md", "CLAUDE.md", "AGENTS.txt", "CLAUDE.txt",
-            ".cursorrules", ".github/copilot-instructions.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "AGENTS.txt",
+            "CLAUDE.txt",
+            ".cursorrules",
+            ".github/copilot-instructions.md",
         ]
         has_agent_context = any((root / f).exists() for f in agent_context_files)
 
@@ -440,10 +466,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "and testing instructions."
                     ),
                     effort_hours=2.0,
-                        confidence=0.95,
-                        evidence=[
-                            "Checked for AGENTS.md, CLAUDE.md, .cursorrules, .github/copilot-instructions.md"
-                        ],
+                    confidence=0.95,
+                    evidence=[
+                        "Checked for AGENTS.md, CLAUDE.md, .cursorrules, .github/copilot-instructions.md"
+                    ],
                 )
             )
 
@@ -470,15 +496,15 @@ class AgentNativeDebtScanner(BaseScanner):
                         "documented (without secrets). Add descriptions for each var."
                     ),
                     effort_hours=0.5,
-                        confidence=0.95,
-                        evidence=[
-                            ".env exists but no .env.example found"
-                        ],
+                    confidence=0.95,
+                    evidence=[".env exists but no .env.example found"],
                 )
             )
 
         # ── 3. Swallowed errors ────────────────────────────────────
-        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs", ".java")]
+        source_files = [
+            f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs", ".java")
+        ]
         swallowed_count = 0
         swallowed_files: list[str] = []
 
@@ -515,9 +541,9 @@ class AgentNativeDebtScanner(BaseScanner):
 
         if swallowed_count > 0:
             severity = (
-                Severity.HIGH if swallowed_count > 10
-                else Severity.MEDIUM if swallowed_count > 3
-                else Severity.LOW
+                Severity.HIGH
+                if swallowed_count > 10
+                else Severity.MEDIUM if swallowed_count > 3 else Severity.LOW
             )
             findings.append(
                 self._make_finding(
@@ -542,10 +568,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "and respond to errors programmatically."
                     ),
                     effort_hours=round(swallowed_count * 0.5, 1),
-                        confidence=0.7,
-                        evidence=[
-                            "Regex patterns match bare except: pass, empty catch blocks per language"
-                        ],
+                    confidence=0.7,
+                    evidence=[
+                        "Regex patterns match bare except: pass, empty catch blocks per language"
+                    ],
                 )
             )
 
@@ -593,10 +619,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "(.env, config.yaml, settings.py) with documented defaults."
                     ),
                     effort_hours=round(len(magic_files) * 1.0, 1),
-                        confidence=0.5,
-                        evidence=[
-                            "Heuristic: >3 hardcoded URLs, paths, or ports in a file suggests magic values"
-                        ],
+                    confidence=0.5,
+                    evidence=[
+                        "Heuristic: >3 hardcoded URLs, paths, or ports in a file suggests magic values"
+                    ],
                 )
             )
 
@@ -618,17 +644,36 @@ class AgentNativeDebtScanner(BaseScanner):
 
         # Known legitimate temp/cache directories — never flag these
         _LEGITIMATE_DIRS = {
-            "__pycache__", ".git", ".github", "node_modules", "vendor",
-            "venv", ".venv", ".tox", "dist", "build", "target",
-            ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage",
-            ".next", ".nuxt", "migrations", ".todos",
+            "__pycache__",
+            ".git",
+            ".github",
+            "node_modules",
+            "vendor",
+            "venv",
+            ".venv",
+            ".tox",
+            "dist",
+            "build",
+            "target",
+            ".pytest_cache",
+            ".mypy_cache",
+            ".ruff_cache",
+            "coverage",
+            ".next",
+            ".nuxt",
+            "migrations",
+            ".todos",
         }
 
         # ── 1. Agent-only output directories ────────────────────────
         # Patterns that suggest agent-isolated output spaces
         agent_dir_patterns = [
-            r"agent.output", r"agent.out", r"agent.result",
-            r"\.agent", r"\.ai-output", r"ai.output",
+            r"agent.output",
+            r"agent.out",
+            r"agent.result",
+            r"\.agent",
+            r"\.ai-output",
+            r"ai.output",
         ]
 
         isolated_dirs: list[str] = []
@@ -674,30 +719,32 @@ class AgentNativeDebtScanner(BaseScanner):
                         "that both humans and agents can access."
                     ),
                     effort_hours=round(len(isolated_dirs) * 1.0, 1),
-                        confidence=0.65,
-                        evidence=[
-                            "Directory name matches agent-specific patterns (agent.output, .ai-output, etc.)"
-                        ],
+                    confidence=0.65,
+                    evidence=[
+                        "Directory name matches agent-specific patterns (agent.output, .ai-output, etc.)"
+                    ],
                 )
             )
 
         # ── 2. Hardcoded /tmp paths ─────────────────────────────────
-        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")]
+        source_files = [
+            f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")
+        ]
         tmp_files: list[str] = []
 
         for fp in source_files:
             text = "".join(read_file_lines(fp))
             # Find hardcoded /tmp/ or /var/tmp/ paths in string literals
             tmp_matches = re.findall(
-                r"['\"](/tmp/|/var/tmp/|tempfile\.gettempdir\(\))",
-                text, re.IGNORECASE
+                r"['\"](/tmp/|/var/tmp/|tempfile\.gettempdir\(\))", text, re.IGNORECASE
             )
             if tmp_matches and str(fp) not in tmp_files:
                 # Only flag if there's no os.path.join or config-based path nearby
-                has_config = bool(re.search(
-                    r"(config|settings|env|os\.environ|getenv)",
-                    text, re.IGNORECASE
-                ))
+                has_config = bool(
+                    re.search(
+                        r"(config|settings|env|os\.environ|getenv)", text, re.IGNORECASE
+                    )
+                )
                 if not has_config:
                     tmp_files.append(str(fp))
 
@@ -724,18 +771,21 @@ class AgentNativeDebtScanner(BaseScanner):
                         "users share the same filesystem artifacts."
                     ),
                     effort_hours=round(len(tmp_files) * 0.5, 1),
-                        confidence=0.6,
-                        evidence=[
-                            "Hardcoded /tmp/ or /var/tmp/ paths found without config/env references nearby"
-                        ],
+                    confidence=0.6,
+                    evidence=[
+                        "Hardcoded /tmp/ or /var/tmp/ paths found without config/env references nearby"
+                    ],
                 )
             )
 
         # ── 3. Agent-specific data stores ──────────────────────────
         # Check for directories that suggest agent-only data
         agent_data_patterns = [
-            r"\.agent-data", r"agent.db", r"agent-state",
-            r"\.ai-cache", r"llm-cache",
+            r"\.agent-data",
+            r"agent.db",
+            r"agent-state",
+            r"\.ai-cache",
+            r"llm-cache",
         ]
 
         agent_data_dirs: list[str] = []
@@ -777,10 +827,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "Ensure both agents and humans can read/write the same data."
                     ),
                     effort_hours=round(len(agent_data_dirs) * 1.5, 1),
-                        confidence=0.65,
-                        evidence=[
-                            "Directory name matches agent data patterns (.agent-data, llm-cache, etc.)"
-                        ],
+                    confidence=0.65,
+                    evidence=[
+                        "Directory name matches agent data patterns (.agent-data, llm-cache, etc.)"
+                    ],
                 )
             )
 
@@ -803,8 +853,12 @@ class AgentNativeDebtScanner(BaseScanner):
         # ── 1. Workflow tools (too many params or multi-action names) ─
         workflow_tools: list[dict[str, Any]] = []
         workflow_name_patterns = [
-            r"do_.+_and_.+", r"process_all", r"run_everything",
-            r"build_and_.+", r"fetch_and_.+", r"create_and_.+",
+            r"do_.+_and_.+",
+            r"process_all",
+            r"run_everything",
+            r"build_and_.+",
+            r"fetch_and_.+",
+            r"create_and_.+",
         ]
 
         for fp in source_files:
@@ -813,9 +867,7 @@ class AgentNativeDebtScanner(BaseScanner):
                 continue
             text = "".join(lines)
 
-            for match in re.finditer(
-                r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE
-            ):
+            for match in re.finditer(r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE):
                 func_name = match.group(1)
                 params_str = match.group(2)
                 params = [p.strip() for p in params_str.split(",") if p.strip()]
@@ -838,19 +890,18 @@ class AgentNativeDebtScanner(BaseScanner):
                     reason = f"{len(actual_params)} parameters"
 
                 if is_workflow:
-                    workflow_tools.append({
-                        "function": func_name,
-                        "file": str(fp),
-                        "line": line_no,
-                        "param_count": len(actual_params),
-                        "reason": reason,
-                    })
+                    workflow_tools.append(
+                        {
+                            "function": func_name,
+                            "file": str(fp),
+                            "line": line_no,
+                            "param_count": len(actual_params),
+                            "reason": reason,
+                        }
+                    )
 
         if workflow_tools:
-            severity = (
-                Severity.HIGH if len(workflow_tools) > 5
-                else Severity.MEDIUM
-            )
+            severity = Severity.HIGH if len(workflow_tools) > 5 else Severity.MEDIUM
             findings.append(
                 self._make_finding(
                     rule="workflow-tools",
@@ -873,10 +924,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "primitives into workflows via prompts, not code."
                     ),
                     effort_hours=round(len(workflow_tools) * 3.0, 1),
-                        confidence=0.6,
-                        evidence=[
-                            "Heuristic: multi-action function names or >8 parameters suggest workflow bundling"
-                        ],
+                    confidence=0.6,
+                    evidence=[
+                        "Heuristic: multi-action function names or >8 parameters suggest workflow bundling"
+                    ],
                 )
             )
 
@@ -884,7 +935,7 @@ class AgentNativeDebtScanner(BaseScanner):
         crud_gaps: list[dict[str, Any]] = []
         crud_verbs = {
             "create": r"\b(create|add|new|insert|post)\b",
-            "read":   r"\b(read|get|fetch|find|list|query|search)\b",
+            "read": r"\b(read|get|fetch|find|list|query|search)\b",
             "update": r"\b(update|edit|modify|patch|put)\b",
             "delete": r"\b(delete|remove|destroy|drop)\b",
         }
@@ -910,12 +961,14 @@ class AgentNativeDebtScanner(BaseScanner):
             if present.get("create") and present.get("read"):
                 missing = [op for op, found in present.items() if not found]
                 if missing:
-                    crud_gaps.append({
-                        "file": str(fp),
-                        "function_count": len(func_names),
-                        "present": [k for k, v in present.items() if v],
-                        "missing": missing,
-                    })
+                    crud_gaps.append(
+                        {
+                            "file": str(fp),
+                            "function_count": len(func_names),
+                            "present": [k for k, v in present.items() if v],
+                            "missing": missing,
+                        }
+                    )
 
         if crud_gaps:
             findings.append(
@@ -940,18 +993,18 @@ class AgentNativeDebtScanner(BaseScanner):
                         "lifecycle management through composable primitives."
                     ),
                     effort_hours=round(len(crud_gaps) * 4.0, 1),
-                        confidence=0.5,
-                        evidence=[
-                            "Heuristic: Create/Read verb patterns detected without Update/Delete patterns"
-                        ],
+                    confidence=0.5,
+                    evidence=[
+                        "Heuristic: Create/Read verb patterns detected without Update/Delete patterns"
+                    ],
                 )
             )
 
         # ── 3. Static constraints (hardcoded lists/enums) ───────────
         static_constraints: list[dict[str, Any]] = []
         static_patterns = [
-            r"(\w+)\s*=\s*\[[^]]*\]",        # hardcoded list
-            r"(\w+)\s*=\s*\{[^}]*\}",         # hardcoded dict
+            r"(\w+)\s*=\s*\[[^]]*\]",  # hardcoded list
+            r"(\w+)\s*=\s*\{[^}]*\}",  # hardcoded dict
         ]
 
         for fp in source_files:
@@ -970,13 +1023,15 @@ class AgentNativeDebtScanner(BaseScanner):
                     # (has multiple items, looks like a list of options/ids)
                     items = re.findall(r"['\"]([^'\"]+)['\"]", value)
                     if len(items) >= 3 and not var_name.startswith("_"):
-                        static_constraints.append({
-                            "variable": var_name,
-                            "file": str(fp),
-                            "line": line_no,
-                            "item_count": len(items),
-                            "sample_items": items[:5],
-                        })
+                        static_constraints.append(
+                            {
+                                "variable": var_name,
+                                "file": str(fp),
+                                "line": line_no,
+                                "item_count": len(items),
+                                "sample_items": items[:5],
+                            }
+                        )
 
         if static_constraints:
             findings.append(
@@ -1001,10 +1056,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "or self-documenting enums that agents can query."
                     ),
                     effort_hours=round(len(static_constraints) * 1.0, 1),
-                        confidence=0.55,
-                        evidence=[
-                            "Heuristic: hardcoded lists/dicts with >=3 string items may need dynamic discovery"
-                        ],
+                    confidence=0.55,
+                    evidence=[
+                        "Heuristic: hardcoded lists/dicts with >=3 string items may need dynamic discovery"
+                    ],
                 )
             )
 
@@ -1016,9 +1071,7 @@ class AgentNativeDebtScanner(BaseScanner):
                 continue
             text = "".join(lines)
 
-            for match in re.finditer(
-                r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE
-            ):
+            for match in re.finditer(r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE):
                 func_name = match.group(1)
                 if func_name.startswith("_"):
                     continue  # Private functions are expected to be undocumented
@@ -1029,17 +1082,19 @@ class AgentNativeDebtScanner(BaseScanner):
                 has_docstring = bool(re.search(r'"""', post[:200]))
 
                 if not has_docstring:
-                    hidden.append({
-                        "function": func_name,
-                        "file": str(fp),
-                        "line": line_no,
-                    })
+                    hidden.append(
+                        {
+                            "function": func_name,
+                            "file": str(fp),
+                            "line": line_no,
+                        }
+                    )
 
         if hidden:
             severity = (
-                Severity.HIGH if len(hidden) > 20
-                else Severity.MEDIUM if len(hidden) > 10
-                else Severity.LOW
+                Severity.HIGH
+                if len(hidden) > 20
+                else Severity.MEDIUM if len(hidden) > 10 else Severity.LOW
             )
             findings.append(
                 self._make_finding(
@@ -1063,10 +1118,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "This enables agents to discover capabilities via prompts."
                     ),
                     effort_hours=round(len(hidden) * 0.25, 1),
-                        confidence=0.8,
-                        evidence=[
-                            "Public functions without docstrings detected via regex; private (_) functions excluded"
-                        ],
+                    confidence=0.8,
+                    evidence=[
+                        "Public functions without docstrings detected via regex; private (_) functions excluded"
+                    ],
                 )
             )
 
@@ -1081,7 +1136,9 @@ class AgentNativeDebtScanner(BaseScanner):
         --help output, OpenAPI/Swagger specs, or self-documenting APIs.
         """
         findings: list[DebtFinding] = []
-        source_files = [f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")]
+        source_files = [
+            f for f in files if f.suffix in (".py", ".js", ".ts", ".go", ".rs")
+        ]
 
         # Collect actions with their accessibility signals
         undiscoverable: list[dict[str, Any]] = []
@@ -1095,19 +1152,21 @@ class AgentNativeDebtScanner(BaseScanner):
                 access = _check_agent_accessibility(lines, language, action)
                 # Capability discovery gap: no docstring AND no help flag
                 if not access["has_docstring"] and not access["has_help_flag"]:
-                    undiscoverable.append({
-                        "action_name": action["action_name"],
-                        "action_type": action["action_type"],
-                        "location": f'{action["file_path"]}:{action["line_number"]}',
-                        "has_type_hints": access["has_type_hints"],
-                        "has_json_output": access["has_json_output"],
-                    })
+                    undiscoverable.append(
+                        {
+                            "action_name": action["action_name"],
+                            "action_type": action["action_type"],
+                            "location": f'{action["file_path"]}:{action["line_number"]}',
+                            "has_type_hints": access["has_type_hints"],
+                            "has_json_output": access["has_json_output"],
+                        }
+                    )
 
         if undiscoverable:
             severity = (
-                Severity.HIGH if len(undiscoverable) > 10
-                else Severity.MEDIUM if len(undiscoverable) > 3
-                else Severity.LOW
+                Severity.HIGH
+                if len(undiscoverable) > 10
+                else Severity.MEDIUM if len(undiscoverable) > 3 else Severity.LOW
             )
             findings.append(
                 self._make_finding(
@@ -1131,10 +1190,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "without reading source code."
                     ),
                     effort_hours=round(len(undiscoverable) * 0.5, 1),
-                        confidence=0.65,
-                        evidence=[
-                            "Actions with neither docstring nor --help flag per language patterns"
-                        ],
+                    confidence=0.65,
+                    evidence=[
+                        "Actions with neither docstring nor --help flag per language patterns"
+                    ],
                 )
             )
 
@@ -1182,22 +1241,28 @@ class AgentNativeDebtScanner(BaseScanner):
                 # Check for return statements
                 has_return = bool(re.search(r"^\s+return\s", body, re.MULTILINE))
                 # Check for yield or print (implies output side effect)
-                has_output = bool(re.search(r"^\s+(?:print|yield|write|save|dump)\b", body, re.MULTILINE))
+                has_output = bool(
+                    re.search(
+                        r"^\s+(?:print|yield|write|save|dump)\b", body, re.MULTILINE
+                    )
+                )
                 # Check for exception raise (error signaling)
                 has_raise = bool(re.search(r"^\s+raise\s", body, re.MULTILINE))
 
                 if not has_return and not has_output and not has_raise:
-                    void_functions.append({
-                        "function": func_name,
-                        "file": str(fp),
-                        "line": line_no,
-                    })
+                    void_functions.append(
+                        {
+                            "function": func_name,
+                            "file": str(fp),
+                            "line": line_no,
+                        }
+                    )
 
         if void_functions:
             severity = (
-                Severity.HIGH if len(void_functions) > 15
-                else Severity.MEDIUM if len(void_functions) > 5
-                else Severity.LOW
+                Severity.HIGH
+                if len(void_functions) > 15
+                else Severity.MEDIUM if len(void_functions) > 5 else Severity.LOW
             )
             findings.append(
                 self._make_finding(
@@ -1221,10 +1286,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "let agents know whether to continue or retry."
                     ),
                     effort_hours=round(len(void_functions) * 0.5, 1),
-                        confidence=0.7,
-                        evidence=[
-                            "Functions with no return, yield, print, write, save, dump, or raise statements"
-                        ],
+                    confidence=0.7,
+                    evidence=[
+                        "Functions with no return, yield, print, write, save, dump, or raise statements"
+                    ],
                 )
             )
 
@@ -1239,27 +1304,34 @@ class AgentNativeDebtScanner(BaseScanner):
             text = "".join(lines)
 
             # Check for CLI tools (argparse/click) without idempotency flags
-            has_cli = bool(re.search(
-                r"(argparse|ArgumentParser|add_argument|click\.command|@cli\.)",
-                text, re.IGNORECASE
-            ))
+            has_cli = bool(
+                re.search(
+                    r"(argparse|ArgumentParser|add_argument|click\.command|@cli\.)",
+                    text,
+                    re.IGNORECASE,
+                )
+            )
             if not has_cli:
                 continue
 
-            has_force = bool(re.search(
-                r"--force|--skip-existing|--overwrite|--if-not-exists",
-                text, re.IGNORECASE
-            ))
-            has_idempotent = bool(re.search(
-                r"idempotent|idempotency",
-                text, re.IGNORECASE
-            ))
+            has_force = bool(
+                re.search(
+                    r"--force|--skip-existing|--overwrite|--if-not-exists",
+                    text,
+                    re.IGNORECASE,
+                )
+            )
+            has_idempotent = bool(
+                re.search(r"idempotent|idempotency", text, re.IGNORECASE)
+            )
 
             if not has_force and not has_idempotent:
-                idempotency_gaps.append({
-                    "file": str(fp),
-                    "tool_type": "CLI" if "argparse" in text.lower() else "command",
-                })
+                idempotency_gaps.append(
+                    {
+                        "file": str(fp),
+                        "tool_type": "CLI" if "argparse" in text.lower() else "command",
+                    }
+                )
 
         if idempotency_gaps:
             findings.append(
@@ -1284,10 +1356,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "twice should produce the same result as running once."
                     ),
                     effort_hours=round(len(idempotency_gaps) * 2.0, 1),
-                        confidence=0.6,
-                        evidence=[
-                            "CLI tools detected (argparse/click) without --force or --skip-existing flags"
-                        ],
+                    confidence=0.6,
+                    evidence=[
+                        "CLI tools detected (argparse/click) without --force or --skip-existing flags"
+                    ],
                 )
             )
 
@@ -1301,9 +1373,7 @@ class AgentNativeDebtScanner(BaseScanner):
                 continue
             text = "".join(lines)
 
-            for match in re.finditer(
-                r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE
-            ):
+            for match in re.finditer(r"^def\s+(\w+)\s*\(([^)]*)\)", text, re.MULTILINE):
                 func_name = match.group(1)
                 if func_name.startswith("_"):
                     continue
@@ -1321,18 +1391,23 @@ class AgentNativeDebtScanner(BaseScanner):
                     continue
 
                 # Check for checkpoint/save/state patterns
-                has_checkpoint = bool(re.search(
-                    r"(checkpoint|save_state|dump|serialize|write.*file|persist)",
-                    body, re.IGNORECASE
-                ))
+                has_checkpoint = bool(
+                    re.search(
+                        r"(checkpoint|save_state|dump|serialize|write.*file|persist)",
+                        body,
+                        re.IGNORECASE,
+                    )
+                )
 
                 if not has_checkpoint:
-                    long_no_checkpoint.append({
-                        "function": func_name,
-                        "file": str(fp),
-                        "line": line_no,
-                        "body_lines": body_lines,
-                    })
+                    long_no_checkpoint.append(
+                        {
+                            "function": func_name,
+                            "file": str(fp),
+                            "line": line_no,
+                            "body_lines": body_lines,
+                        }
+                    )
 
         if long_no_checkpoint:
             findings.append(
@@ -1357,10 +1432,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "from the last checkpoint instead of restarting."
                     ),
                     effort_hours=round(len(long_no_checkpoint) * 3.0, 1),
-                        confidence=0.6,
-                        evidence=[
-                            "Functions >50 lines without checkpoint, save_state, dump, serialize, or persist patterns"
-                        ],
+                    confidence=0.6,
+                    evidence=[
+                        "Functions >50 lines without checkpoint, save_state, dump, serialize, or persist patterns"
+                    ],
                 )
             )
 
@@ -1381,8 +1456,11 @@ class AgentNativeDebtScanner(BaseScanner):
 
         # ── 1. Agent instruction files ──────────────────────────────
         instruction_files = [
-            ".cursorrules", ".cursor/rules", ".windsurfrules",
-            ".github/copilot-instructions.md", "CLAUDE.md",
+            ".cursorrules",
+            ".cursor/rules",
+            ".windsurfrules",
+            ".github/copilot-instructions.md",
+            "CLAUDE.md",
         ]
         has_instructions = any((root / f).exists() for f in instruction_files)
 
@@ -1409,10 +1487,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "project-specific agent guidance."
                     ),
                     effort_hours=0.5,
-                        confidence=0.9,
-                        evidence=[
-                            "Checked for .cursorrules, .cursor/rules, .windsurfrules, .github/copilot-instructions.md, CLAUDE.md"
-                        ],
+                    confidence=0.9,
+                    evidence=[
+                        "Checked for .cursorrules, .cursor/rules, .windsurfrules, .github/copilot-instructions.md, CLAUDE.md"
+                    ],
                 )
             )
 
@@ -1444,10 +1522,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "installation steps, quick start, and links to docs."
                     ),
                     effort_hours=2.0,
-                        confidence=0.95,
-                        evidence=[
-                            "No README.md, README.rst, README.txt, or README found in project root"
-                        ],
+                    confidence=0.95,
+                    evidence=[
+                        "No README.md, README.rst, README.txt, or README found in project root"
+                    ],
                 )
             )
 
@@ -1459,8 +1537,7 @@ class AgentNativeDebtScanner(BaseScanner):
             or (root / "package.json").exists()
         )
         has_contributing = any(
-            (root / name).exists()
-            for name in ["CONTRIBUTING.md", "CONTRIBUTING.rst"]
+            (root / name).exists() for name in ["CONTRIBUTING.md", "CONTRIBUTING.rst"]
         )
 
         if has_package_file and not has_contributing:
@@ -1483,10 +1560,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "and commit conventions."
                     ),
                     effort_hours=1.0,
-                        confidence=0.9,
-                        evidence=[
-                            "Package files (pyproject.toml/setup.py/package.json) found but no CONTRIBUTING.md"
-                        ],
+                    confidence=0.9,
+                    evidence=[
+                        "Package files (pyproject.toml/setup.py/package.json) found but no CONTRIBUTING.md"
+                    ],
                 )
             )
 
@@ -1514,7 +1591,8 @@ class AgentNativeDebtScanner(BaseScanner):
             # Files with CLI entry points, API routes, or tool definitions
             if re.search(
                 r"(argparse|click\.command|@app\.route|@router\.|def main\b|@cli\.)",
-                text, re.IGNORECASE
+                text,
+                re.IGNORECASE,
             ):
                 agent_surface_files.append(fp)
 
@@ -1546,10 +1624,7 @@ class AgentNativeDebtScanner(BaseScanner):
                 untested_surfaces.append(rel)
 
         if untested_surfaces:
-            severity = (
-                Severity.HIGH if len(untested_surfaces) > 5
-                else Severity.MEDIUM
-            )
+            severity = Severity.HIGH if len(untested_surfaces) > 5 else Severity.MEDIUM
             findings.append(
                 self._make_finding(
                     rule="untested-agent-surfaces",
@@ -1573,10 +1648,10 @@ class AgentNativeDebtScanner(BaseScanner):
                         "idempotency tests, and resumability tests."
                     ),
                     effort_hours=round(len(untested_surfaces) * 2.0, 1),
-                        confidence=0.75,
-                        evidence=[
-                            "Agent-facing files (CLI/API) without corresponding test_*.py or *_test.py files"
-                        ],
+                    confidence=0.75,
+                    evidence=[
+                        "Agent-facing files (CLI/API) without corresponding test_*.py or *_test.py files"
+                    ],
                 )
             )
 
@@ -1594,17 +1669,17 @@ class AgentNativeDebtScanner(BaseScanner):
                         "tests to verify their changes are correct, making every "
                         "code modification a blind operation."
                     ),
-                    metrics={"test_dirs_checked": ["tests", "test", "spec", "__tests__"]},
+                    metrics={
+                        "test_dirs_checked": ["tests", "test", "spec", "__tests__"]
+                    },
                     remediation=(
                         "Create a tests/ directory with at minimum: "
                         "CLI smoke tests, unit tests for core logic, "
                         "and integration tests for agent workflows."
                     ),
                     effort_hours=4.0,
-                        confidence=0.95,
-                        evidence=[
-                            "No tests/, test/, spec/, or __tests__/ directory found"
-                        ],
+                    confidence=0.95,
+                    evidence=["No tests/, test/, spec/, or __tests__/ directory found"],
                 )
             )
 

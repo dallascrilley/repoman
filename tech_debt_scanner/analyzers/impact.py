@@ -9,7 +9,6 @@ from tech_debt_scanner.models import (
     DebtFinding,
     DebtScore,
     ScanResult,
-    Severity,
 )
 
 if TYPE_CHECKING:
@@ -56,7 +55,8 @@ class ImpactAnalyzer:
 
         # Build remediation roadmap (advisory findings in their own section)
         result.roadmap = self._build_roadmap(
-            scored, advisory,
+            scored,
+            advisory,
             self.config.impact.quick_win,
             self.config.impact.roadmap,
         )
@@ -64,9 +64,7 @@ class ImpactAnalyzer:
         # Calculate debt score from scored findings only
         result.score = self._calculate_score(result, scored)
 
-    def _find_quick_wins(
-        self, findings: list[DebtFinding], qw
-    ) -> list[DebtFinding]:
+    def _find_quick_wins(self, findings: list[DebtFinding], qw) -> list[DebtFinding]:
         """Identify quick wins: low effort AND (high impact OR high cost OR fast ROI).
 
         A finding qualifies when all of:
@@ -97,9 +95,7 @@ class ImpactAnalyzer:
 
     def _calculate_impact(self, finding: DebtFinding) -> None:
         """Calculate impact metrics for a single finding."""
-        sev_weight = self.config.impact.severity_weights.get(
-            finding.severity.value, 20
-        )
+        sev_weight = self.config.impact.severity_weights.get(finding.severity.value, 20)
 
         # Frequency factor: how many places/sites are affected
         freq = finding.metrics.get("affected_files", 1)
@@ -191,21 +187,23 @@ class ImpactAnalyzer:
 
         # Advisory findings — low-confidence, for manual review only
         for f in advisory:
-            roadmap["advisory"].append({
-                "id": f.id,
-                "fingerprint": f.fingerprint,
-                "title": f.title,
-                "severity": f.severity.value,
-                "impact_score": f.impact_score,
-                "effort_hours": f.effort_hours,
-                "annual_cost": f.annual_cost,
-                "roi_months": f.roi_months,
-                "remediation": f.remediation,
-                "file_path": f.file_path,
-                "confidence": f.confidence,
-                "confidence_label": f.confidence_label,
-                "evidence": f.evidence,
-            })
+            roadmap["advisory"].append(
+                {
+                    "id": f.id,
+                    "fingerprint": f.fingerprint,
+                    "title": f.title,
+                    "severity": f.severity.value,
+                    "impact_score": f.impact_score,
+                    "effort_hours": f.effort_hours,
+                    "annual_cost": f.annual_cost,
+                    "roi_months": f.roi_months,
+                    "remediation": f.remediation,
+                    "file_path": f.file_path,
+                    "confidence": f.confidence,
+                    "confidence_label": f.confidence_label,
+                    "evidence": f.evidence,
+                }
+            )
 
         # Sort each category by impact/effort ratio
         for category in roadmap:
@@ -216,7 +214,9 @@ class ImpactAnalyzer:
 
         return roadmap
 
-    def _calculate_score(self, result: ScanResult, scored: list[DebtFinding]) -> DebtScore:
+    def _calculate_score(
+        self, result: ScanResult, scored: list[DebtFinding]
+    ) -> DebtScore:
         """Calculate the overall debt score from scored (non-advisory) findings.
 
         Scoring model (1000 = pristine):

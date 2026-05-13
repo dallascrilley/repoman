@@ -17,9 +17,12 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
-from tech_debt_scanner.models import BaselineDiff, BaselineEntry, BaselineFile, DebtFinding
+from tech_debt_scanner.models import (
+    BaselineDiff,
+    BaselineFile,
+    DebtFinding,
+)
 
 
 class BaselineManager:
@@ -37,7 +40,12 @@ class BaselineManager:
 
     # ── Create ─────────────────────────────────────────────────────────
 
-    def create(self, findings: list[DebtFinding], project_name: str, scanner_version: str = "1.0.0") -> BaselineFile:
+    def create(
+        self,
+        findings: list[DebtFinding],
+        project_name: str,
+        scanner_version: str = "1.0.0",
+    ) -> BaselineFile:
         """Create a new baseline from current scan findings.
 
         Captures all current findings as accepted debt. This is the
@@ -65,12 +73,18 @@ class BaselineManager:
             return BaselineFile.from_dict(data)
         except (json.JSONDecodeError, KeyError, TypeError) as e:
             import sys
-            print(f"Warning: failed to load baseline from {self._path}: {e}", file=sys.stderr)
+
+            print(
+                f"Warning: failed to load baseline from {self._path}: {e}",
+                file=sys.stderr,
+            )
             return None
 
     # ── Update ─────────────────────────────────────────────────────────
 
-    def update(self, findings: list[DebtFinding], scanner_version: str = "1.0.0") -> BaselineFile:
+    def update(
+        self, findings: list[DebtFinding], scanner_version: str = "1.0.0"
+    ) -> BaselineFile:
         """Update baseline: add new findings, mark resolved ones.
 
         Adds all current findings to the baseline. Findings already present
@@ -90,7 +104,9 @@ class BaselineManager:
 
     # ── Compare / Diff ─────────────────────────────────────────────────
 
-    def diff(self, findings: list[DebtFinding], scanner_version: str = "1.0.0") -> BaselineDiff:
+    def diff(
+        self, findings: list[DebtFinding], scanner_version: str = "1.0.0"
+    ) -> BaselineDiff:
         """Compare current scan findings against the baseline.
 
         Returns a BaselineDiff with:
@@ -127,7 +143,8 @@ class BaselineManager:
 
         # Version-changed: in baseline but scanner_version differs
         version_changed = [
-            fp for fp in matched
+            fp
+            for fp in matched
             if baseline.findings[fp].scanner_version != scanner_version
         ]
 

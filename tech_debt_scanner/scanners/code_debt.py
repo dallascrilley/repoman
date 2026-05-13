@@ -5,7 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tech_debt_scanner.models import DebtCategory, DebtFinding, DebtSubcategory, Severity
+from tech_debt_scanner.models import (
+    DebtCategory,
+    DebtFinding,
+    DebtSubcategory,
+    Severity,
+)
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
 from tech_debt_scanner.utils.metrics import (
@@ -16,7 +21,7 @@ from tech_debt_scanner.utils.metrics import (
 )
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.config import ScannerConfig
+    pass
 
 
 class CodeDebtScanner(BaseScanner):
@@ -81,10 +86,13 @@ class CodeDebtScanner(BaseScanner):
                 continue
 
             severity = (
-                Severity.CRITICAL if lines_dup > 500
-                else Severity.HIGH if lines_dup > 200
-                else Severity.MEDIUM if lines_dup > 50
-                else Severity.LOW
+                Severity.CRITICAL
+                if lines_dup > 500
+                else (
+                    Severity.HIGH
+                    if lines_dup > 200
+                    else Severity.MEDIUM if lines_dup > 50 else Severity.LOW
+                )
             )
 
             # Find representative file
@@ -186,9 +194,9 @@ class CodeDebtScanner(BaseScanner):
             for func_name, func_cc in per_func.items():
                 if func_cc > th.max_per_function:
                     severity = (
-                        Severity.CRITICAL if func_cc > 30
-                        else Severity.HIGH if func_cc > 20
-                        else Severity.MEDIUM
+                        Severity.CRITICAL
+                        if func_cc > 30
+                        else Severity.HIGH if func_cc > 20 else Severity.MEDIUM
                     )
                     findings.append(
                         self._make_finding(
@@ -244,9 +252,9 @@ class CodeDebtScanner(BaseScanner):
                             "function_count": len(per_func),
                         },
                         remediation=(
-                            f"Split this file into smaller, focused modules. "
-                            f"Consider grouping related functions into separate files "
-                            f"by domain concern."
+                            "Split this file into smaller, focused modules. "
+                            "Consider grouping related functions into separate files "
+                            "by domain concern."
                         ),
                         effort_hours=round(complexity["total_complexity"] * 0.1, 1),
                         rule="complex-file",
@@ -312,7 +320,16 @@ class CodeDebtScanner(BaseScanner):
                 findings.extend(self._find_long_functions_python(file_path, lines))
 
             # God classes (only for class-based languages)
-            if language in ("python", "java", "php", "ruby", "swift", "kotlin", "csharp", "cpp"):
+            if language in (
+                "python",
+                "java",
+                "php",
+                "ruby",
+                "swift",
+                "kotlin",
+                "csharp",
+                "cpp",
+            ):
                 findings.extend(self._find_god_classes(file_path, lines, language))
 
             # Long files
@@ -391,10 +408,7 @@ class CodeDebtScanner(BaseScanner):
         for func in functions:
             func_lines = func["end_line"] - func["start_line"] + 1
             if func_lines > th.max_function_lines:
-                severity = (
-                    Severity.HIGH if func_lines > 100
-                    else Severity.MEDIUM
-                )
+                severity = Severity.HIGH if func_lines > 100 else Severity.MEDIUM
                 findings.append(
                     self._make_finding(
                         category=DebtCategory.CODE,
@@ -420,7 +434,7 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=round(func_lines * 0.05, 1),
                         rule="long-method",
-                        symbol=func['name'],
+                        symbol=func["name"],
                         confidence=0.95,
                         evidence=[
                             f"Method lines: {func_lines} (threshold: {th.max_function_lines})",
@@ -475,9 +489,9 @@ class CodeDebtScanner(BaseScanner):
 
             if is_god_by_lines or is_god_by_methods:
                 severity = (
-                    Severity.CRITICAL if class_lines > 2000
-                    else Severity.HIGH if class_lines > 1000
-                    else Severity.MEDIUM
+                    Severity.CRITICAL
+                    if class_lines > 2000
+                    else Severity.HIGH if class_lines > 1000 else Severity.MEDIUM
                 )
                 start_line = text[:start_pos].count("\n") + 1
                 findings.append(
@@ -537,6 +551,7 @@ class CodeDebtScanner(BaseScanner):
 
             # Count TODOs, FIXMEs, HACKs
             import re
+
             todo_count = len(re.findall(r"\bTODO\b", text, re.IGNORECASE))
             fixme_count = len(re.findall(r"\bFIXME\b", text, re.IGNORECASE))
             hack_count = len(re.findall(r"\bHACK\b", text, re.IGNORECASE))
@@ -577,10 +592,13 @@ class CodeDebtScanner(BaseScanner):
                 )
 
             # Check for commented-out code blocks
-            commented_blocks = len(re.findall(
-                r"(?:^\s*#.*\b(def|class|function|if|for|while|return|import)\b)",
-                text, re.MULTILINE
-            ))
+            commented_blocks = len(
+                re.findall(
+                    r"(?:^\s*#.*\b(def|class|function|if|for|while|return|import)\b)",
+                    text,
+                    re.MULTILINE,
+                )
+            )
             if commented_blocks >= 3:
                 findings.append(
                     self._make_finding(
@@ -612,9 +630,8 @@ class CodeDebtScanner(BaseScanner):
             # Check function parameter count (Python)
             if language == "python":
                 import re
-                for match in re.finditer(
-                    r"def\s+(\w+)\s*\(([^)]*)\)", text
-                ):
+
+                for match in re.finditer(r"def\s+(\w+)\s*\(([^)]*)\)", text):
                     func_name = match.group(1)
                     params = [p.strip() for p in match.group(2).split(",") if p.strip()]
                     actual_params = [p for p in params if p != "self" and p != "cls"]

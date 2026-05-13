@@ -7,12 +7,17 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tech_debt_scanner.models import DebtCategory, DebtFinding, DebtSubcategory, Severity
+from tech_debt_scanner.models import (
+    DebtCategory,
+    DebtFinding,
+    DebtSubcategory,
+    Severity,
+)
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.config import ScannerConfig
+    pass
 
 
 class TestingDebtScanner(BaseScanner):
@@ -23,8 +28,15 @@ class TestingDebtScanner(BaseScanner):
 
     # Patterns for identifying test files
     TEST_FILE_PATTERNS = [
-        r"^test_", r"_test\.", r"^test\.", r"\.test\.", r"\.spec\.", r"^spec_",
-        r"Test\.", r"Tests\.", r"__tests__",
+        r"^test_",
+        r"_test\.",
+        r"^test\.",
+        r"\.test\.",
+        r"\.spec\.",
+        r"^spec_",
+        r"Test\.",
+        r"Tests\.",
+        r"__tests__",
     ]
 
     # Test directories
@@ -108,9 +120,9 @@ class TestingDebtScanner(BaseScanner):
                         category=DebtCategory.TESTING,
                         subcategory=DebtSubcategory.COVERAGE_GAPS,
                         severity=(
-                            Severity.CRITICAL if coverage_pct < 30
-                            else Severity.HIGH if coverage_pct < 60
-                            else Severity.MEDIUM
+                            Severity.CRITICAL
+                            if coverage_pct < 30
+                            else Severity.HIGH if coverage_pct < 60 else Severity.MEDIUM
                         ),
                         title=f"Low test coverage: {coverage_pct}% (target: {th.min_coverage_pct}%)",
                         description=(
@@ -125,10 +137,12 @@ class TestingDebtScanner(BaseScanner):
                             "gap": round(th.min_coverage_pct - coverage_pct, 1),
                         },
                         remediation=(
-                            f"Prioritize adding tests for the most-changed and most-critical "
-                            f"modules. Aim to increase coverage by 10% per sprint."
+                            "Prioritize adding tests for the most-changed and most-critical "
+                            "modules. Aim to increase coverage by 10% per sprint."
                         ),
-                        effort_hours=round((th.min_coverage_pct - coverage_pct) * 0.5, 1),
+                        effort_hours=round(
+                            (th.min_coverage_pct - coverage_pct) * 0.5, 1
+                        ),
                     )
                 )
 
@@ -209,9 +223,14 @@ class TestingDebtScanner(BaseScanner):
                         title=f"Low test coverage: {coverage_pct}% (target: {th.min_coverage_pct}%)",
                         description=f"Overall coverage from lcov is {coverage_pct}%.",
                         file_path=str(lcov_path),
-                        metrics={"coverage_pct": coverage_pct, "target": th.min_coverage_pct},
+                        metrics={
+                            "coverage_pct": coverage_pct,
+                            "target": th.min_coverage_pct,
+                        },
                         remediation="Increase test coverage to meet the target threshold.",
-                        effort_hours=round((th.min_coverage_pct - coverage_pct) * 0.5, 1),
+                        effort_hours=round(
+                            (th.min_coverage_pct - coverage_pct) * 0.5, 1
+                        ),
                     )
                 )
 
@@ -236,7 +255,13 @@ class TestingDebtScanner(BaseScanner):
             is_in_test_dir = any(d in fp.parts for d in self.TEST_DIRS)
 
             if is_test or is_in_test_dir:
-                test_files.add(Path(fp).stem.replace("test_", "").replace("_test", "").replace(".test", "").replace(".spec", ""))
+                test_files.add(
+                    Path(fp)
+                    .stem.replace("test_", "")
+                    .replace("_test", "")
+                    .replace(".test", "")
+                    .replace(".spec", "")
+                )
             else:
                 source_files.append(fp)
 
@@ -258,9 +283,9 @@ class TestingDebtScanner(BaseScanner):
         if untested:
             untested_ratio = len(untested) / max(len(source_files), 1) * 100
             severity = (
-                Severity.CRITICAL if untested_ratio > 50
-                else Severity.HIGH if untested_ratio > 30
-                else Severity.MEDIUM
+                Severity.CRITICAL
+                if untested_ratio > 50
+                else Severity.HIGH if untested_ratio > 30 else Severity.MEDIUM
             )
             findings.append(
                 self._make_finding(
@@ -281,9 +306,9 @@ class TestingDebtScanner(BaseScanner):
                         "untested_files": [str(f) for f in untested[:20]],
                     },
                     remediation=(
-                        f"Start by writing tests for the most frequently changed "
-                        f"or most critical untested files. Prioritize files with "
-                        f"business logic over simple data definitions."
+                        "Start by writing tests for the most frequently changed "
+                        "or most critical untested files. Prioritize files with "
+                        "business logic over simple data definitions."
                     ),
                     effort_hours=round(len(untested) * 1.5, 1),
                 )

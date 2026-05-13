@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -77,6 +76,31 @@ class FileCollector:
 
     def __init__(self, config: "ScannerConfig"):
         self.config = config
+
+    def collect_changed(self, scope: str = "staged") -> list[Path]:
+        """Collect only changed/staged source files for pre-commit scans.
+
+        Args:
+            scope: One of 'staged', 'unstaged', or 'all'.
+
+        Returns:
+            A sorted list of changed Path objects that match inclusion rules.
+        """
+        from tech_debt_scanner.utils.git_utils import GitAnalyzer
+
+        git = GitAnalyzer(self.config.project_root)
+        changed_paths = git.get_changed_files(scope=scope)
+
+        files: list[Path] = []
+        root = self.config.project_root
+
+        for rel_path in changed_paths:
+            file_path = root / rel_path
+            if file_path.is_file() and self._should_include(file_path):
+                files.append(file_path)
+
+        files.sort()
+        return files
 
     def collect(self) -> list[Path]:
         """Collect all source files matching the configuration.
@@ -171,7 +195,11 @@ def strip_comments(lines: list[str], language: str) -> list[str]:
                 idx = line.index(marker)
                 # Don't strip if it looks like a URL
                 before = line[:idx].rstrip()
-                if before and not before.endswith("http:") and not before.endswith("https:"):
+                if (
+                    before
+                    and not before.endswith("http:")
+                    and not before.endswith("https:")
+                ):
                     stripped = line[:idx] + "\n" if line.endswith("\n") else line[:idx]
                     break
         result.append(stripped)

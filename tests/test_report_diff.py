@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 
 from tech_debt_scanner.report_differ import ReportDiffer
 
 
 # ── Test Helpers ───────────────────────────────────────────────────────
+
 
 def _report(findings: list[dict]) -> dict:
     """Create a minimal report dict with given findings."""
@@ -41,6 +41,7 @@ def _f(
 
 # ── New / Resolved ─────────────────────────────────────────────────────
 
+
 def test_new_findings():
     """Fingerprints only in report B are classified as new."""
     differ = ReportDiffer()
@@ -68,6 +69,7 @@ def test_resolved_findings():
 
 
 # ── Worsened ───────────────────────────────────────────────────────────
+
 
 def test_worsened_by_severity():
     """Higher severity in report B is classified as worsened."""
@@ -107,6 +109,7 @@ def test_not_worsened_by_small_impact():
 
 # ── Improved ───────────────────────────────────────────────────────────
 
+
 def test_improved_by_severity():
     """Lower severity in report B is classified as improved."""
     differ = ReportDiffer()
@@ -132,6 +135,7 @@ def test_improved_by_impact():
 
 # ── Unchanged ──────────────────────────────────────────────────────────
 
+
 def test_unchanged():
     """Same severity and similar impact score is classified as unchanged."""
     differ = ReportDiffer()
@@ -147,33 +151,39 @@ def test_unchanged():
 
 # ── Mixed Scenario ─────────────────────────────────────────────────────
 
+
 def test_mixed_scenario():
     """All categories in one diff."""
     differ = ReportDiffer()
-    a = _report([
-        _f("fp-1", severity="medium"),          # → improved (now low)
-        _f("fp-2", severity="high"),             # → unchanged
-        _f("fp-3", severity="low"),              # → resolved (gone)
-        _f("fp-4", severity="high", impact_score=10.0),  # → worsened (impact up)
-    ])
-    b = _report([
-        _f("fp-1", severity="low"),              # improved
-        _f("fp-2", severity="high"),             # unchanged
-        _f("fp-5", severity="critical"),         # new
-        _f("fp-4", severity="high", impact_score=15.0),  # worsened
-    ])
+    a = _report(
+        [
+            _f("fp-1", severity="medium"),  # → improved (now low)
+            _f("fp-2", severity="high"),  # → unchanged
+            _f("fp-3", severity="low"),  # → resolved (gone)
+            _f("fp-4", severity="high", impact_score=10.0),  # → worsened (impact up)
+        ]
+    )
+    b = _report(
+        [
+            _f("fp-1", severity="low"),  # improved
+            _f("fp-2", severity="high"),  # unchanged
+            _f("fp-5", severity="critical"),  # new
+            _f("fp-4", severity="high", impact_score=15.0),  # worsened
+        ]
+    )
 
     result = differ.diff(a, b)
 
-    assert len(result.new_findings) == 1          # fp-5
-    assert len(result.resolved_findings) == 1     # fp-3
-    assert len(result.worsened_findings) == 1     # fp-4
-    assert len(result.improved_findings) == 1     # fp-1
-    assert len(result.unchanged_findings) == 1    # fp-2
-    assert result.total_changes == 4              # new + resolved + worsened + improved
+    assert len(result.new_findings) == 1  # fp-5
+    assert len(result.resolved_findings) == 1  # fp-3
+    assert len(result.worsened_findings) == 1  # fp-4
+    assert len(result.improved_findings) == 1  # fp-1
+    assert len(result.unchanged_findings) == 1  # fp-2
+    assert result.total_changes == 4  # new + resolved + worsened + improved
 
 
 # ── Edge Cases ─────────────────────────────────────────────────────────
+
 
 def test_empty_reports():
     """Diffing two empty reports produces no changes."""
@@ -185,19 +195,23 @@ def test_empty_reports():
 def test_findings_without_fingerprints():
     """Findings without fingerprints are ignored."""
     differ = ReportDiffer()
-    a = _report([
-        {"severity": "high", "title": "No fingerprint"},
-        _f("fp-1"),
-    ])
-    b = _report([
-        {"severity": "high", "title": "No fingerprint"},
-        _f("fp-2"),
-    ])
+    a = _report(
+        [
+            {"severity": "high", "title": "No fingerprint"},
+            _f("fp-1"),
+        ]
+    )
+    b = _report(
+        [
+            {"severity": "high", "title": "No fingerprint"},
+            _f("fp-2"),
+        ]
+    )
 
     result = differ.diff(a, b)
 
     # Only fingerprint-bearing findings are compared
-    assert len(result.new_findings) == 1      # fp-2
+    assert len(result.new_findings) == 1  # fp-2
     assert len(result.resolved_findings) == 1  # fp-1
 
 
@@ -216,6 +230,6 @@ def test_file_diff(tmp_path: Path):
 
     result = differ.diff_files(str(report_a), str(report_b))
 
-    assert len(result.worsened_findings) == 1     # fp-1 worsened
-    assert len(result.new_findings) == 1           # fp-2 new
+    assert len(result.worsened_findings) == 1  # fp-1 worsened
+    assert len(result.new_findings) == 1  # fp-2 new
     assert result.report_a_project == "test-project"

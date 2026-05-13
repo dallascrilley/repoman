@@ -10,10 +10,11 @@ from typing import Any
 from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
 from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.models import BaselineDiff, DebtScore, ScanResult
+from tech_debt_scanner.models import ScanResult
 from tech_debt_scanner.reporters.console import ConsoleReporter
 from tech_debt_scanner.reporters.json_reporter import JSONReporter
 from tech_debt_scanner.reporters.markdown import MarkdownReporter
+from tech_debt_scanner.reporters.ndjson_reporter import NDJSONReporter
 from tech_debt_scanner.scanners.agent_native_debt import AgentNativeDebtScanner
 from tech_debt_scanner.scanners.architecture_debt import ArchitectureDebtScanner
 from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
@@ -60,6 +61,7 @@ class TechDebtScanner:
         self.console_reporter = ConsoleReporter()
         self.json_reporter = JSONReporter()
         self.markdown_reporter = MarkdownReporter()
+        self.ndjson_reporter = NDJSONReporter()
 
     def run(self, baseline_mode: str | None = None) -> ScanResult:
         """Execute the full tech debt scanning pipeline.
@@ -81,7 +83,10 @@ class TechDebtScanner:
 
         # Step 1: Collect files
         collector = FileCollector(self.config)
-        files = collector.collect()
+        if self.config.precommit_mode:
+            files = collector.collect_changed(scope=self.config.precommit_scope)
+        else:
+            files = collector.collect()
         result.total_files_scanned = len(files)
 
         # Step 2: Count total lines
@@ -99,10 +104,11 @@ class TechDebtScanner:
             except Exception as e:
                 # Log but continue — one failing scanner shouldn't block the pipeline
                 import sys
+
                 print(f"Warning: scanner '{scanner.name}' failed: {e}", file=sys.stderr)
 
-        # Step 4: Load historical data
-        if self.config.history_enabled:
+        # Step 4: Load historical data (skip in precommit for speed)
+        if self.config.history_enabled and not self.config.precommit_mode:
             result.history = self._load_history()
             if result.history:
                 latest = result.history[-1]
@@ -112,20 +118,21 @@ class TechDebtScanner:
         # Step 5: Impact analysis
         self.analyzer.analyze(result)
 
-        # Step 5b: Generate work packets (td-c3dc78)
-        packet_gen = WorkPacketGenerator(self.config)
-        result.work_packets = packet_gen.generate(result.findings)
+        # Step 5b: Generate work packets (td-c3dc78) — skip in precommit for speed
+        if not self.config.precommit_mode:
+            packet_gen = WorkPacketGenerator(self.config)
+            result.work_packets = packet_gen.generate(result.findings)
 
         # Step 6: Calculate delta if history exists
         if result.score.previous_score is not None:
             result.score.delta = result.score.total - result.score.previous_score
 
-        # Step 7: Trend projection
-        if result.history:
+        # Step 7: Trend projection (skip in precommit for speed)
+        if result.history and not self.config.precommit_mode:
             result.trend_projection = self._project_trend(result)
 
-        # Step 8: Save history
-        if self.config.history_enabled:
+        # Step 8: Save history (skip in precommit for speed)
+        if self.config.history_enabled and not self.config.precommit_mode:
             self._save_history(result)
 
         # Step 8b: Baseline operations (td-c6a111)
@@ -164,6 +171,11 @@ class TechDebtScanner:
                 md_path = output_dir / f"debt_report_{timestamp}.md"
                 self.markdown_reporter.report(result, md_path)
                 print(f"  📝 Markdown report saved to: {md_path}")
+
+            elif fmt == "ndjson":
+                ndjson_path = output_dir / f"debt_report_{timestamp}.ndjson"
+                self.ndjson_reporter.report(result, ndjson_path)
+                print(f"  📄 NDJSON report saved to: {ndjson_path}")
 
     def check_gates(self, result: ScanResult) -> tuple[bool, list[str]]:
         """Check if the result passes configured quality gates.
@@ -234,10 +246,10 @@ class TechDebtScanner:
 
         # Keep only entries from the configured window
         from datetime import datetime, timedelta
+
         cutoff = datetime.now() - timedelta(days=self.config.trend_window_months * 30)
         filtered = [
-            h for h in history
-            if datetime.fromisoformat(h["timestamp"]) > cutoff
+            h for h in history if datetime.fromisoformat(h["timestamp"]) > cutoff
         ]
         history[:] = filtered
 
@@ -246,7 +258,10 @@ class TechDebtScanner:
     def _project_trend(self, result: ScanResult) -> dict[str, Any]:
         """Project future debt trends based on historical data."""
         if len(result.history) < 2:
-            return {"projection": "insufficient_data", "message": "Need at least 2 historical data points"}
+            return {
+                "projection": "insufficient_data",
+                "message": "Need at least 2 historical data points",
+            }
 
         # Calculate average score change per scan
         scores = [h["score"]["total"] for h in result.history[-6:]]
@@ -265,7 +280,11 @@ class TechDebtScanner:
 
         return {
             "average_delta": round(avg_delta, 1),
-            "trend": "improving" if avg_delta > 0 else "worsening" if avg_delta < 0 else "stable",
+            "trend": (
+                "improving"
+                if avg_delta > 0
+                else "worsening" if avg_delta < 0 else "stable"
+            ),
             "projected_scores": projections,
             "data_points": len(scores),
             "message": (
@@ -294,14 +313,18 @@ class TechDebtScanner:
                 result.project_name,
                 scanner_version,
             )
-            print(f"Baseline created: {mgr._path} ({baseline.total_accepted} findings accepted)",
-                  file=sys.stderr)
+            print(
+                f"Baseline created: {mgr._path} ({baseline.total_accepted} findings accepted)",
+                file=sys.stderr,
+            )
             return result
 
         elif mode == "update":
             baseline = mgr.update(result.findings, scanner_version)
-            print(f"Baseline updated: {mgr._path} ({baseline.total_accepted} accepted)",
-                  file=sys.stderr)
+            print(
+                f"Baseline updated: {mgr._path} ({baseline.total_accepted} accepted)",
+                file=sys.stderr,
+            )
             return result
 
         elif mode == "diff":
@@ -309,8 +332,10 @@ class TechDebtScanner:
             result.baseline_diff = diff
 
             if not mgr.exists:
-                print("No baseline found. Run --baseline-create first to establish a baseline.",
-                      file=sys.stderr)
+                print(
+                    "No baseline found. Run --baseline-create first to establish a baseline.",
+                    file=sys.stderr,
+                )
 
             # Print diff summary to stderr
             if diff.new_count > 0:
@@ -337,8 +362,10 @@ class TechDebtScanner:
                 return result
             scanned_fps = {f.fingerprint for f in result.findings}
             pruned = mgr.prune(scanned_fps)
-            print(f"Baseline pruned: {pruned} stale entries removed from {mgr._path}",
-                  file=sys.stderr)
+            print(
+                f"Baseline pruned: {pruned} stale entries removed from {mgr._path}",
+                file=sys.stderr,
+            )
             return result
 
         else:

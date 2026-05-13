@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
-from tech_debt_scanner.models import DebtCategory, DebtFinding, DebtSubcategory, Severity
+from tech_debt_scanner.models import (
+    DebtCategory,
+    DebtFinding,
+    DebtSubcategory,
+    Severity,
+)
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.config import ScannerConfig
+    pass
 
 
 class ArchitectureDebtScanner(BaseScanner):
@@ -194,7 +198,9 @@ class ArchitectureDebtScanner(BaseScanner):
                 )
 
             # Version range check (too loose)
-            loose_versions = [f"{n}@{v}" for n, v in deps.items() if str(v).startswith("^")]
+            loose_versions = [
+                f"{n}@{v}" for n, v in deps.items() if str(v).startswith("^")
+            ]
             if len(loose_versions) > 10:
                 findings.append(
                     self._make_finding(
@@ -348,7 +354,14 @@ class ArchitectureDebtScanner(BaseScanner):
                 )
 
         # Check for missing architectural layers
-        common_layers = {"models", "services", "utils", "controllers", "views", "routes"}
+        common_layers = {
+            "models",
+            "services",
+            "utils",
+            "controllers",
+            "views",
+            "routes",
+        }
         found_layers = set()
         for inc_dir in self.config.include_dirs:
             dir_path = root / inc_dir
@@ -407,7 +420,7 @@ class ArchitectureDebtScanner(BaseScanner):
                                 ),
                                 file_path=str(file_path),
                                 metrics={"occurrences": len(matches), "pattern": desc},
-                                remediation=f"Update code to use modern Python 3 patterns.",
+                                remediation="Update code to use modern Python 3 patterns.",
                                 effort_hours=round(len(matches) * 0.2, 1),
                             )
                         )
@@ -429,7 +442,7 @@ class ArchitectureDebtScanner(BaseScanner):
                                 ),
                                 file_path=str(file_path),
                                 metrics={"occurrences": len(matches), "pattern": desc},
-                                remediation=f"Modernize code to use current best practices.",
+                                remediation="Modernize code to use current best practices.",
                                 effort_hours=round(len(matches) * 0.1, 1),
                             )
                         )
@@ -452,8 +465,7 @@ class ArchitectureDebtScanner(BaseScanner):
             text = "".join(read_file_lines(fp))
             imported = set()
             for match in re.finditer(
-                r"^(?:from\s+(\S+)\s+import|import\s+(\S+))",
-                text, re.MULTILINE
+                r"^(?:from\s+(\S+)\s+import|import\s+(\S+))", text, re.MULTILINE
             ):
                 mod = match.group(1) or match.group(2)
                 if mod:

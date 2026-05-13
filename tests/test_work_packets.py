@@ -10,13 +10,12 @@ from tech_debt_scanner.models import (
     DebtFinding,
     DebtSubcategory,
     Severity,
-    WorkPacket,
-    WorkPacketResult,
 )
 from tech_debt_scanner.work_packets import WorkPacketGenerator
 
 
 # ── Test Helpers ───────────────────────────────────────────────────────
+
 
 def _cfg() -> ScannerConfig:
     return ScannerConfig.default()
@@ -46,6 +45,7 @@ def _f(
     )
     if fingerprints:
         from tech_debt_scanner.models import compute_fingerprint
+
         f.fingerprint = compute_fingerprint(
             scanner="test",
             rule="test-rule",
@@ -57,6 +57,7 @@ def _f(
 
 
 # ── Basic Generation ───────────────────────────────────────────────────
+
 
 def test_empty_findings():
     """No findings produces no packets."""
@@ -101,6 +102,7 @@ def test_separate_files_separate_packets():
 
 # ── Dependency Ordering ────────────────────────────────────────────────
 
+
 def test_dependency_ordering():
     """Low-level files (utils) come before high-level (cli)."""
     gen = WorkPacketGenerator(_cfg())
@@ -121,13 +123,18 @@ def test_same_depth_sorted_by_cost():
     gen = WorkPacketGenerator(_cfg())
     findings = [
         _f("tech_debt_scanner/reporters/console.py", title="Cheap", annual_cost=100.0),
-        _f("tech_debt_scanner/reporters/markdown.py", title="Expensive", annual_cost=5000.0),
+        _f(
+            "tech_debt_scanner/reporters/markdown.py",
+            title="Expensive",
+            annual_cost=5000.0,
+        ),
     ]
     result = gen.generate(findings)
     assert result.packets[0].files[0].endswith("markdown.py")  # higher cost first
 
 
 # ── Phase Assignment ───────────────────────────────────────────────────
+
 
 def test_quick_win_phase():
     """Low-effort packets get quick_win phase."""
@@ -161,6 +168,7 @@ def test_long_term_phase():
 
 
 # ── Packet Content ─────────────────────────────────────────────────────
+
 
 def test_packet_has_agent_fields():
     """Packets include blast radius, behavior lock, tests, acceptance criteria."""
@@ -234,9 +242,9 @@ def test_work_packet_result_properties():
     config.impact.roadmap.short_term_max_effort = 50.0
     gen = WorkPacketGenerator(config)
     findings = [
-        _f("src/a.py", effort=3.0),   # quick_win
+        _f("src/a.py", effort=3.0),  # quick_win
         _f("src/b.py", effort=20.0),  # short_term
-        _f("src/c.py", effort=100.0), # long_term
+        _f("src/c.py", effort=100.0),  # long_term
     ]
     result = gen.generate(findings)
     assert len(result.quick_wins) == 1

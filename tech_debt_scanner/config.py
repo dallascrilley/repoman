@@ -81,8 +81,8 @@ class QuickWinConfig:
 class RoadmapConfig:
     """Effort thresholds that segment findings into roadmap phases."""
 
-    quick_win_max_effort: float = 8.0     # ≤ this → Quick Win bucket
-    short_term_max_effort: float = 80.0   # ≤ this → Short-Term bucket
+    quick_win_max_effort: float = 8.0  # ≤ this → Quick Win bucket
+    short_term_max_effort: float = 80.0  # ≤ this → Short-Term bucket
     # Everything above → Long-Term bucket
 
 
@@ -135,9 +135,24 @@ class ScannerConfig:
     )
     include_extensions: list[str] = field(
         default_factory=lambda: [
-            ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".rb",
-            ".go", ".rs", ".swift", ".kt", ".cs", ".php",
-            ".cpp", ".c", ".h", ".vue", ".svelte",
+            ".py",
+            ".js",
+            ".ts",
+            ".tsx",
+            ".jsx",
+            ".java",
+            ".rb",
+            ".go",
+            ".rs",
+            ".swift",
+            ".kt",
+            ".cs",
+            ".php",
+            ".cpp",
+            ".c",
+            ".h",
+            ".vue",
+            ".svelte",
         ]
     )
 
@@ -161,10 +176,16 @@ class ScannerConfig:
 
     # Reporting
     output_dir: str = "tech_debt_reports"
-    output_formats: list[str] = field(default_factory=lambda: ["console", "json", "markdown"])
+    output_formats: list[str] = field(
+        default_factory=lambda: ["console", "json", "markdown"]
+    )
     history_enabled: bool = True
     history_file: str = "debt_history.json"
     trend_window_months: int = 6
+
+    # Precommit mode
+    precommit_mode: bool = False
+    precommit_scope: str = "staged"  # staged, unstaged, all
 
     # Gates
     gates: GatesConfig = field(default_factory=GatesConfig)
