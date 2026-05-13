@@ -10,6 +10,8 @@ from tech_debt_scanner.models import Severity
 if TYPE_CHECKING:
     from tech_debt_scanner.models import DebtFinding, ScanResult, WorkPacket
 
+from tech_debt_scanner.models import WorkPacket
+
 
 class GitHubIssuePacketsReporter:
     """Render selected findings or work packets as GitHub issue-ready Markdown."""
@@ -40,13 +42,13 @@ class GitHubIssuePacketsReporter:
         return md
 
     def _build_report(self, result: "ScanResult", issue_targets: list[str]) -> str:
-        packets = self._select_packets(result, issue_targets)
+        packets, fallback_findings = self._select_export_items(result, issue_targets)
         lines = [
             "# GitHub Issue Packets",
             "",
             (
                 f"Generated from `{result.project_name}` with "
-                f"{len(packets)} packet(s) covering {len(result.findings)} finding(s)."
+                f"{len(packets) + len(fallback_findings)} packet(s) covering {len(result.findings)} finding(s)."
             ),
             "",
         ]
@@ -60,32 +62,32 @@ class GitHubIssuePacketsReporter:
                 ]
             )
 
-        if not packets:
+        if not packets and not fallback_findings:
             lines.append("No issue packets matched the requested targets.")
             return "\n".join(lines).rstrip() + "\n"
 
-        finding_map = {
-            f.id: f for f in [*result.findings, *getattr(result, "suppressed_findings", [])]
-        }
-        fingerprint_map = {
-            f.fingerprint: f
-            for f in [*result.findings, *getattr(result, "suppressed_findings", [])]
-            if f.fingerprint
-        }
+        finding_map, fingerprint_map = self._finding_maps(result)
 
-        for idx, packet in enumerate(packets, 1):
+        export_packets = list(packets)
+        export_packets.extend(
+            self._packet_from_finding(finding, offset=len(packets) + idx)
+            for idx, finding in enumerate(fallback_findings, 1)
+        )
+
+        for idx, packet in enumerate(export_packets, 1):
             packet_findings = self._packet_findings(packet, finding_map, fingerprint_map)
             lines.extend(self._packet_markdown(idx, packet, packet_findings))
 
         return "\n".join(lines).rstrip() + "\n"
 
-    def _select_packets(
+    def _select_export_items(
         self, result: "ScanResult", issue_targets: list[str]
-    ) -> list["WorkPacket"]:
+    ) -> tuple[list["WorkPacket"], list["DebtFinding"]]:
         packets = list(result.work_packets.packets)
         if not issue_targets:
-            return packets
+            return packets, []
 
+        finding_map, fingerprint_map = self._finding_maps(result)
         target_set = set(issue_targets)
         matched_packets = [
             packet
@@ -94,23 +96,48 @@ class GitHubIssuePacketsReporter:
             or target_set.intersection(packet.finding_fingerprints)
         ]
 
-        if matched_packets:
-            return matched_packets
-
         unresolved = [
             target
             for target in issue_targets
-            if not any(
-                target == finding.id or target == finding.fingerprint
-                for finding in [*result.findings, *getattr(result, "suppressed_findings", [])]
-            )
+            if target not in finding_map and target not in fingerprint_map
         ]
         if unresolved:
             raise ValueError(
                 "Issue packet target(s) not found: " + ", ".join(sorted(unresolved))
             )
 
-        return []
+        covered_ids = {
+            finding_id
+            for packet in matched_packets
+            for finding_id in packet.finding_ids
+        }
+        covered_fingerprints = {
+            fingerprint
+            for packet in matched_packets
+            for fingerprint in packet.finding_fingerprints
+        }
+        fallback_findings: list[DebtFinding] = []
+        seen_ids: set[str] = set()
+        for target in issue_targets:
+            finding = finding_map.get(target) or fingerprint_map.get(target)
+            if not finding or finding.id in seen_ids:
+                continue
+            if finding.id in covered_ids or (
+                finding.fingerprint and finding.fingerprint in covered_fingerprints
+            ):
+                continue
+            fallback_findings.append(finding)
+            seen_ids.add(finding.id)
+
+        return matched_packets, fallback_findings
+
+    def _finding_maps(
+        self, result: "ScanResult"
+    ) -> tuple[dict[str, "DebtFinding"], dict[str, "DebtFinding"]]:
+        findings = [*result.findings, *getattr(result, "suppressed_findings", [])]
+        finding_map = {f.id: f for f in findings}
+        fingerprint_map = {f.fingerprint: f for f in findings if f.fingerprint}
+        return finding_map, fingerprint_map
 
     def _packet_findings(
         self,
@@ -131,6 +158,31 @@ class GitHubIssuePacketsReporter:
                 findings.append(finding)
                 seen.add(finding.id)
         return findings
+
+    def _packet_from_finding(self, finding: "DebtFinding", offset: int) -> "WorkPacket":
+        """Create a synthetic packet when a finding has no generated work packet."""
+        annual_cost = finding.estimated_annual_cost or finding.annual_cost
+        acceptance = finding.remediation or "Resolve the targeted finding."
+        verification = (
+            "Re-run the scanner and confirm the targeted finding no longer appears."
+        )
+        return WorkPacket(
+            id=f"issue-fallback-{offset}",
+            title=finding.title,
+            description=finding.description,
+            phase="short_term",
+            priority=1,
+            files=[finding.file_path] if finding.file_path else [],
+            finding_ids=[finding.id],
+            finding_fingerprints=[finding.fingerprint] if finding.fingerprint else [],
+            total_effort_hours=finding.effort_hours,
+            total_annual_cost=annual_cost,
+            combined_roi_months=finding.roi_months,
+            suggested_tests=[verification],
+            acceptance_criteria=[acceptance],
+            confidence=finding.confidence,
+            evidence_summary=list(finding.evidence),
+        )
 
     def _packet_markdown(
         self, index: int, packet: "WorkPacket", findings: list["DebtFinding"]

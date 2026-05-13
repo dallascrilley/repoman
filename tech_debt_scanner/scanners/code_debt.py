@@ -299,7 +299,7 @@ class CodeDebtScanner(BaseScanner):
                 )
 
             # Nesting depth
-            nesting = calculate_nesting_depth(lines)
+            nesting = calculate_nesting_depth(lines, language)
             if nesting > th.nesting_depth_max:
                 findings.append(
                     self._make_finding(

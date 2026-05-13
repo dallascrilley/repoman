@@ -139,6 +139,39 @@ def test_issue_packets_unknown_target_raises():
         raise AssertionError("Expected ValueError for unknown issue target")
 
 
+def test_issue_packets_fall_back_to_selected_finding_without_work_packet():
+    reporter = GitHubIssuePacketsReporter()
+    finding = _finding()
+    result = _result(findings=[finding], packets=[])
+
+    out = reporter.report(result, issue_targets=["f-1"])
+
+    assert "No issue packets matched" not in out
+    assert "## Issue Packet 1: High complexity: process() has CC=18" in out
+    assert finding.fingerprint in out
+    assert "Complexity exceeds threshold." in out
+
+
+def test_issue_packets_mix_real_packets_with_finding_fallbacks():
+    reporter = GitHubIssuePacketsReporter()
+    finding_a = _finding(finding_id="f-1", fingerprint="fp-1", title="A")
+    finding_b = _finding(
+        finding_id="f-2",
+        fingerprint="fp-2",
+        title="B",
+        file_path="src/other.py",
+        severity=Severity.MEDIUM,
+    )
+    result = _result(findings=[finding_a, finding_b], packets=[_packet(finding=finding_a)])
+
+    out = reporter.report(result, issue_targets=["fp-1", "fp-2"])
+
+    assert "## Issue Packet 1: Reduce complexity in src/main.py" in out
+    assert "## Issue Packet 2: B" in out
+    assert "#### 🟠 A" in out
+    assert "#### 🟡 B" in out
+
+
 def test_cli_issue_target_sets_output_format():
     from tech_debt_scanner.cli import main
 

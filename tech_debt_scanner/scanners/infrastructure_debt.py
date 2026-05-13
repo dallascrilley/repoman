@@ -23,6 +23,48 @@ class InfrastructureDebtScanner(BaseScanner):
 
     name = "infrastructure_debt"
     category = "infrastructure"
+    _TEST_PATTERNS: tuple[str, ...] = (
+        r"\bpytest\b",
+        r"\bnpm\s+(?:run\s+)?test\b",
+        r"\byarn\s+(?:run\s+)?test\b",
+        r"\bpnpm\s+(?:run\s+)?test\b",
+        r"\bbun\s+test\b",
+        r"\bcargo\s+test\b",
+        r"\bgo\s+test\b",
+        r"\brspec\b",
+        r"\bjest\b",
+        r"\bmocha\b",
+        r"\bvitest\b",
+        r"\bplaywright\s+test\b",
+    )
+    _LINT_PATTERNS: tuple[str, ...] = (
+        r"\bruff\b",
+        r"\bflake8\b",
+        r"\bpylint\b",
+        r"\beslint\b",
+        r"\bprettier\b",
+        r"\bclippy\b",
+        r"\bgolangci-lint\b",
+        r"\bbiome\s+(?:check|lint)\b",
+    )
+    _PROBE_NAME_PATTERNS: tuple[str, ...] = (
+        "uptime",
+        "health",
+        "probe",
+        "ping",
+        "monitor",
+        "heartbeat",
+        "status",
+        "smoke",
+    )
+    _PROBE_COMMAND_PATTERNS: tuple[str, ...] = (
+        "curl ",
+        "wget ",
+        "httpie ",
+        "healthcheck",
+        "/health",
+        "/status",
+    )
 
     def scan(self, files: list[Path]) -> list[DebtFinding]:
         findings: list[DebtFinding] = []
@@ -113,16 +155,12 @@ class InfrastructureDebtScanner(BaseScanner):
             except Exception:
                 continue
 
-            # Check if tests are run in CI
-            has_test = bool(
-                re.search(
-                    r"\b(pytest|npm test|yarn test|cargo test|go test|rspec|jest|mocha)\b",
-                    content,
-                    re.IGNORECASE,
-                )
-            )
+            is_probe_workflow = self._is_probe_workflow(wf_file, content)
 
-            if not has_test:
+            # Check if tests are run in CI
+            has_test = self._matches_any(content, self._TEST_PATTERNS)
+
+            if not is_probe_workflow and not has_test:
                 findings.append(
                     self._make_finding(
                         category=DebtCategory.INFRASTRUCTURE,
@@ -142,14 +180,8 @@ class InfrastructureDebtScanner(BaseScanner):
                 )
 
             # Check for linting/formatting
-            has_lint = bool(
-                re.search(
-                    r"\b(ruff|flake8|pylint|eslint|prettier|clippy|golangci-lint)\b",
-                    content,
-                    re.IGNORECASE,
-                )
-            )
-            if not has_lint:
+            has_lint = self._matches_any(content, self._LINT_PATTERNS)
+            if not is_probe_workflow and not has_lint:
                 findings.append(
                     self._make_finding(
                         category=DebtCategory.INFRASTRUCTURE,
@@ -169,6 +201,21 @@ class InfrastructureDebtScanner(BaseScanner):
                 )
 
         return findings
+
+    @classmethod
+    def _matches_any(cls, content: str, patterns: tuple[str, ...]) -> bool:
+        """Return True when any detection regex matches the workflow content."""
+        return any(re.search(pattern, content, re.IGNORECASE) for pattern in patterns)
+
+    @classmethod
+    def _is_probe_workflow(cls, wf_file: Path, content: str) -> bool:
+        """Return True for probe/uptime workflows that should skip app CI expectations."""
+        normalized = f"{wf_file.name}\n{content}".lower()
+        has_probe_name = any(token in normalized for token in cls._PROBE_NAME_PATTERNS)
+        has_probe_command = any(
+            token in normalized for token in cls._PROBE_COMMAND_PATTERNS
+        )
+        return has_probe_name and has_probe_command
 
     # ── Deployment Analysis ────────────────────────────────────────────
 

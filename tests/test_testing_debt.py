@@ -1,0 +1,131 @@
+"""Regression tests for testing-debt heuristics."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.scanners.testing_debt import (
+    TestingDebtScanner as TestingDebtScannerImpl,
+)
+
+TestingDebtScannerImpl.__test__ = False
+
+
+def test_setup_support_files_are_not_flagged_as_no_assertion_tests(
+    tmp_path: Path,
+) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    setup = src / "test" / "setup.ts"
+    setup.parent.mkdir(parents=True)
+    setup.write_text(
+        "import '@testing-library/jest-dom';\nexport const setup = true;\n",
+        encoding="utf-8",
+    )
+    component = src / "button.tsx"
+    component.write_text("export function Button() { return null; }\n", encoding="utf-8")
+    component_test = src / "button.test.tsx"
+    component_test.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('works', () => { expect(true).toBe(true); });\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src"])
+    files = [setup, component, component_test]
+
+    findings = TestingDebtScannerImpl(cfg).scan(files)
+
+    no_assertions = [f for f in findings if f.rule == "no-assertions"]
+    assert no_assertions == []
+
+
+def test_missing_tests_recognizes_colocated_component_and_route_tests(
+    tmp_path: Path,
+) -> None:
+    app = tmp_path / "src" / "routes"
+    app.mkdir(parents=True)
+    route = app / "dashboard.tsx"
+    route.write_text("export function Dashboard() { return null; }\n", encoding="utf-8")
+    route_test = app / "dashboard.spec.tsx"
+    route_test.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('dashboard', () => { expect(1).toBe(1); });\n",
+        encoding="utf-8",
+    )
+    component_dir = tmp_path / "src" / "components"
+    component_dir.mkdir(parents=True)
+    component = component_dir / "user-card.tsx"
+    component.write_text(
+        "export function UserCard() { return null; }\n",
+        encoding="utf-8",
+    )
+    component_test = component_dir / "user-card.test.tsx"
+    component_test.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('card', () => { expect(true).toBe(true); });\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src"])
+    files = [route, route_test, component, component_test]
+
+    findings = TestingDebtScannerImpl(cfg).scan(files)
+
+    missing = [f for f in findings if f.rule == "missing-tests"]
+    assert missing == []
+
+
+def test_missing_tests_reports_only_truly_untested_sources(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    tested = src / "api-client.ts"
+    tested.write_text("export const api = {};\n", encoding="utf-8")
+    tested_spec = src / "api-client.spec.ts"
+    tested_spec.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('api', () => { expect(true).toBe(true); });\n",
+        encoding="utf-8",
+    )
+    untested = src / "session-store.ts"
+    untested.write_text("export const sessionStore = {};\n", encoding="utf-8")
+    support = src / "test" / "setup.ts"
+    support.parent.mkdir(parents=True)
+    support.write_text("export {};\n", encoding="utf-8")
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src"])
+    files = [tested, tested_spec, untested, support]
+
+    findings = TestingDebtScannerImpl(cfg).scan(files)
+
+    missing = [f for f in findings if f.rule == "missing-tests"]
+    assert len(missing) == 1
+    assert missing[0].metrics["untested_count"] == 1
+    assert missing[0].metrics["total_source_files"] == 2
+    assert missing[0].metrics["untested_files"] == [str(untested)]
+
+
+def test_missing_tests_does_not_share_index_tests_across_route_siblings(
+    tmp_path: Path,
+) -> None:
+    users = tmp_path / "src" / "routes" / "users"
+    admin = tmp_path / "src" / "routes" / "admin"
+    users.mkdir(parents=True)
+    admin.mkdir(parents=True)
+    users_index = users / "index.tsx"
+    users_index.write_text("export const Users = () => null;\n", encoding="utf-8")
+    admin_index = admin / "index.tsx"
+    admin_index.write_text("export const Admin = () => null;\n", encoding="utf-8")
+    users_test = users / "index.test.tsx"
+    users_test.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('users', () => { expect(true).toBe(true); });\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src"])
+    files = [users_index, admin_index, users_test]
+
+    findings = TestingDebtScannerImpl(cfg).scan(files)
+
+    missing = [f for f in findings if f.rule == "missing-tests"]
+    assert len(missing) == 1
+    assert missing[0].metrics["untested_count"] == 1
+    assert missing[0].metrics["untested_files"] == [str(admin_index)]

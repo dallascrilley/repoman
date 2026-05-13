@@ -113,6 +113,15 @@ class GatesConfig:
 
 
 @dataclass
+class RulePacksConfig:
+    """Opt-in language/framework rule pack configuration."""
+
+    enabled: list[str] = field(default_factory=list)
+    advisory_only: list[str] = field(default_factory=list)
+    fail_on_unknown: bool = False
+
+
+@dataclass
 class ScannerConfig:
     """Master configuration for the tech debt scanner."""
 
@@ -178,6 +187,9 @@ class ScannerConfig:
 
     # Impact calculation
     impact: ImpactConfig = field(default_factory=ImpactConfig)
+
+    # Language/framework rule packs
+    rule_packs: RulePacksConfig = field(default_factory=RulePacksConfig)
 
     # Reporting
     output_dir: str = "tech_debt_reports"
@@ -248,6 +260,10 @@ class ScannerConfig:
                 config.impact.confidence_threshold = imp["confidence_threshold"]
             if "roadmap" in imp:
                 _deep_update_dataclass(config.impact.roadmap, imp["roadmap"])
+
+        # Parse opt-in rule packs
+        if "rule_packs" in data:
+            _deep_update_dataclass(config.rule_packs, data["rule_packs"])
 
         # Parse reporting
         if "reporting" in data:

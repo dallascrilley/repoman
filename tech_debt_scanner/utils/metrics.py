@@ -267,23 +267,119 @@ def _extract_functions(lines: list[str], language: str) -> dict[str, dict[str, A
     return functions
 
 
-def calculate_nesting_depth(lines: list[str]) -> int:
-    """Estimate maximum nesting depth from indentation.
+def calculate_nesting_depth(lines: list[str], language: str) -> int:
+    """Estimate maximum control-flow nesting depth for a source file.
 
-    Assumes consistent indentation using spaces or tabs.
-    Returns the maximum nesting level found.
+    This intentionally ignores presentation/layout indentation such as nested
+    JSX/TSX markup. For Python it tracks indentation only for real control-flow
+    blocks. For brace-oriented languages it tracks braces opened by control-flow
+    constructs rather than all braces.
     """
+    no_comments = strip_comments(lines, language)
+
+    if language == "python":
+        return _calculate_python_nesting_depth(no_comments)
+
+    if language == "ruby":
+        return _calculate_ruby_nesting_depth(no_comments)
+
+    if language in {
+        "javascript",
+        "typescript",
+        "java",
+        "go",
+        "rust",
+        "php",
+        "swift",
+        "kotlin",
+        "csharp",
+        "cpp",
+        "c",
+    }:
+        return _calculate_brace_nesting_depth(no_comments)
+
+    return 0
+
+
+def _calculate_python_nesting_depth(lines: list[str]) -> int:
+    """Track nesting only for Python control-flow blocks."""
+    control_pattern = re.compile(
+        r"^(if|elif|else|for|while|try|except|finally|with|match|case)\b"
+    )
+    block_stack: list[int] = []
     max_depth = 0
-    for line in lines:
-        stripped = line.rstrip("\n")
-        if stripped.strip() == "":
+
+    for raw_line in lines:
+        line = raw_line.rstrip("\n")
+        stripped = line.strip()
+        if not stripped:
             continue
-        # Count leading spaces (assume 4-space indentation)
-        spaces = len(stripped) - len(stripped.lstrip(" "))
-        tabs = len(stripped) - len(stripped.lstrip("\t"))
-        # Use whichever is dominant
-        depth = max(spaces // 4, tabs)
-        max_depth = max(max_depth, depth)
+
+        indent = len(line) - len(line.lstrip(" \t"))
+        while block_stack and indent <= block_stack[-1]:
+            block_stack.pop()
+
+        if stripped.endswith(":") and control_pattern.match(stripped):
+            block_stack.append(indent)
+            max_depth = max(max_depth, len(block_stack))
+
+    return max_depth
+
+
+def _calculate_ruby_nesting_depth(lines: list[str]) -> int:
+    """Track nesting for Ruby control-flow blocks and ``do`` iterators."""
+    control_start_pattern = re.compile(
+        r"^(if|unless|elsif|else|for|while|until|case|when|begin|rescue|ensure)\b"
+    )
+    do_block_pattern = re.compile(r"\b(do)\b")
+    end_pattern = re.compile(r"^end\b")
+
+    depth = 0
+    max_depth = 0
+
+    for raw_line in lines:
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+
+        if end_pattern.match(stripped):
+            depth = max(depth - 1, 0)
+            continue
+
+        starts_block = control_start_pattern.match(stripped) or do_block_pattern.search(
+            stripped
+        )
+        if starts_block:
+            depth += 1
+            max_depth = max(max_depth, depth)
+
+    return max_depth
+
+
+def _calculate_brace_nesting_depth(lines: list[str]) -> int:
+    """Track braces opened by control-flow statements only."""
+    control_pattern = re.compile(
+        r"\b(if|else\s+if|else|for|while|switch|case|catch|try|do|when)\b"
+    )
+    depth = 0
+    max_depth = 0
+    pending_blocks = 0
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            continue
+
+        pending_blocks += len(control_pattern.findall(line))
+        for char in line:
+            if char == "}":
+                depth = max(depth - 1, 0)
+            elif char == "{":
+                if pending_blocks > 0:
+                    depth += 1
+                    pending_blocks -= 1
+                    max_depth = max(max_depth, depth)
+
     return max_depth
 
 

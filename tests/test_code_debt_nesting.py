@@ -1,0 +1,105 @@
+"""Regression tests for control-flow nesting heuristics."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
+from tech_debt_scanner.utils.metrics import calculate_nesting_depth
+
+
+def test_calculate_nesting_depth_ignores_tsx_layout_indentation() -> None:
+    lines = [
+        "export function Page() {\n",
+        "  return (\n",
+        "    <Layout>\n",
+        "      <Section>\n",
+        "        <Card>\n",
+        "          <Button>Save</Button>\n",
+        "        </Card>\n",
+        "      </Section>\n",
+        "    </Layout>\n",
+        "  );\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 0
+
+
+def test_calculate_nesting_depth_counts_python_control_flow() -> None:
+    lines = [
+        "def process(items):\n",
+        "    for item in items:\n",
+        "        if item.ready:\n",
+        "            while item.has_more():\n",
+        "                if item.should_emit():\n",
+        "                    emit(item)\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "python") == 4
+
+
+def test_calculate_nesting_depth_counts_allman_brace_control_flow() -> None:
+    lines = [
+        "if (isReady)\n",
+        "{\n",
+        "  while (hasMore)\n",
+        "  {\n",
+        "    process();\n",
+        "  }\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 2
+
+
+def test_calculate_nesting_depth_counts_ruby_control_flow() -> None:
+    lines = [
+        "def process(items)\n",
+        "  if items.any?\n",
+        "    items.each do |item|\n",
+        "      if item.valid?\n",
+        "        puts item\n",
+        "      end\n",
+        "    end\n",
+        "  end\n",
+        "end\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "ruby") == 3
+
+
+def test_code_debt_scanner_does_not_flag_tsx_markup_as_deep_nesting(
+    tmp_path: Path,
+) -> None:
+    file_path = tmp_path / "src" / "page.tsx"
+    file_path.parent.mkdir(parents=True)
+    file_path.write_text(
+        "\n".join(
+            [
+                "export function Page() {",
+                "  return (",
+                "    <Layout>",
+                "      <Section>",
+                "        <Card>",
+                "          <Button>Save</Button>",
+                "        </Card>",
+                "      </Section>",
+                "    </Layout>",
+                "  );",
+                "}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".tsx"],
+    )
+
+    findings = CodeDebtScanner(cfg).scan([file_path])
+
+    assert all(f.rule != "deep-nesting" for f in findings)

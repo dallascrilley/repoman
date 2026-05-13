@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
 from tech_debt_scanner.utils.file_utils import FileCollector
 
 
@@ -91,6 +92,74 @@ def test_exclude_dir_skips_subtree(tmp_path: Path) -> None:
     collector = FileCollector(cfg)
     files = collector.collect()
     assert [p.name for p in files] == ["real.py"]
+
+
+def test_generated_artifacts_are_skipped_by_default(tmp_path: Path) -> None:
+    """Common generated frontend/ORM artifacts should not be scored as source debt."""
+    (tmp_path / "src" / "generated" / "prisma").mkdir(parents=True)
+    (tmp_path / "src" / "generated" / "prisma" / "client.ts").write_text(
+        "export const prisma = {};\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "routes").mkdir(parents=True)
+    (tmp_path / "src" / "routes" / "routeTree.gen.ts").write_text(
+        "export const routeTree = {};\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "real.ts").write_text(
+        "export const real = 1;\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".ts"],
+    )
+    collector = FileCollector(cfg)
+
+    files = collector.collect()
+
+    assert [str(p.relative_to(tmp_path)) for p in files] == ["src/real.ts"]
+
+
+def test_generated_prisma_artifacts_do_not_produce_code_debt_findings(
+    tmp_path: Path,
+) -> None:
+    """Generated ORM output should not create actionable complexity/size debt."""
+    generated = tmp_path / "src" / "generated" / "prisma" / "client.ts"
+    generated.parent.mkdir(parents=True)
+    generated.write_text("export const line = 1;\n" * 6001, encoding="utf-8")
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".ts"],
+    )
+    collector = FileCollector(cfg)
+
+    files = collector.collect()
+    findings = CodeDebtScanner(cfg).scan(files)
+
+    assert files == []
+    assert findings == []
+
+
+def test_generated_suffix_alone_does_not_exclude_real_source_files(tmp_path: Path) -> None:
+    """A handwritten file named *.generated.* should still be scanned."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "auth.generated.py").write_text(
+        "def authenticate():\n    return True\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+
+    files = collector.collect()
+
+    assert [str(p.relative_to(tmp_path)) for p in files] == ["src/auth.generated.py"]
 
 
 @pytest.mark.parametrize(
