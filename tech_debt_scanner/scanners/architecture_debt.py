@@ -15,6 +15,7 @@ from tech_debt_scanner.models import (
 )
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
+from tech_debt_scanner.utils.metrics import cap_effort_hours
 
 if TYPE_CHECKING:
     pass
@@ -49,7 +50,6 @@ class ArchitectureDebtScanner(BaseScanner):
         """Check dependency health for various package managers."""
         findings: list[DebtFinding] = []
         root = self.config.project_root
-        th = self.config.thresholds.dependencies
 
         # Python: requirements.txt
         req_file = root / "requirements.txt"
@@ -119,7 +119,7 @@ class ArchitectureDebtScanner(BaseScanner):
                         "Pin all dependencies to exact versions using `pip freeze > requirements.txt`. "
                         "Consider using a lock file (poetry.lock, Pipfile.lock) for deterministic builds."
                     ),
-                    effort_hours=round(len(unpinned) * 0.2, 1),
+                    effort_hours=cap_effort_hours(len(unpinned) * 0.2),
                 )
             )
 
@@ -349,7 +349,7 @@ class ArchitectureDebtScanner(BaseScanner):
                             f"Organize {inc_dir}/ into domain-focused subdirectories. "
                             f"Define clear module boundaries with well-defined interfaces."
                         ),
-                        effort_hours=round(immediate_files * 0.2, 1),
+                        effort_hours=cap_effort_hours(immediate_files * 0.2),
                     )
                 )
 
@@ -421,7 +421,7 @@ class ArchitectureDebtScanner(BaseScanner):
                                 file_path=str(file_path),
                                 metrics={"occurrences": len(matches), "pattern": desc},
                                 remediation="Update code to use modern Python 3 patterns.",
-                                effort_hours=round(len(matches) * 0.2, 1),
+                                effort_hours=cap_effort_hours(len(matches) * 0.2),
                             )
                         )
 
@@ -443,7 +443,7 @@ class ArchitectureDebtScanner(BaseScanner):
                                 file_path=str(file_path),
                                 metrics={"occurrences": len(matches), "pattern": desc},
                                 remediation="Modernize code to use current best practices.",
-                                effort_hours=round(len(matches) * 0.1, 1),
+                                effort_hours=cap_effort_hours(len(matches) * 0.1),
                             )
                         )
 

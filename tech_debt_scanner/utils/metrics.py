@@ -22,7 +22,6 @@ def calculate_cyclomatic_complexity(lines: list[str], language: str) -> dict[str
     Returns total complexity and per-function/per-file metrics.
     """
     text = "".join(lines)
-    text_lower = text.lower()
 
     # Branching keywords across languages (simplified but effective)
     branch_patterns = [
@@ -52,16 +51,22 @@ def calculate_cyclomatic_complexity(lines: list[str], language: str) -> dict[str
     # Estimate per-function complexity
     functions = _extract_functions(lines, language)
     func_complexities = {}
-    for func_name, func_lines in functions.items():
-        func_text = "".join(func_lines)
+    func_line_ranges = {}
+    for func_name, func_info in functions.items():
+        func_text = "".join(func_info["lines"])
         func_branches = sum(
             len(re.findall(p, func_text, re.IGNORECASE)) for p in branch_patterns
         )
         func_complexities[func_name] = 1 + func_branches
+        func_line_ranges[func_name] = {
+            "start_line": func_info["start_line"],
+            "end_line": func_info["end_line"],
+        }
 
     return {
         "total_complexity": complexity,
         "per_function": func_complexities,
+        "per_function_lines": func_line_ranges,
         "max_function_complexity": (
             max(func_complexities.values()) if func_complexities else 0
         ),
@@ -84,7 +89,7 @@ def count_lines(file_path: Path | list[str]) -> dict[str, int]:
         lines = file_path
 
     total = len(lines)
-    blank = sum(1 for l in lines if l.strip() == "")
+    blank = sum(1 for line in lines if line.strip() == "")
     code = total - blank
 
     # Estimate comments (naive but useful)
@@ -209,10 +214,14 @@ def detect_duplicates(
     return duplicates[:200]
 
 
-def _extract_functions(lines: list[str], language: str) -> dict[str, list[str]]:
+def _extract_functions(lines: list[str], language: str) -> dict[str, dict[str, Any]]:
     """Extract function/method bodies from source lines.
 
     Uses regex patterns specific to each language.
+    Returns a dict mapping function name to:
+      - lines: list of source lines
+      - start_line: 1-based start line number
+      - end_line: 1-based end line number (inclusive)
     """
     text = "".join(lines)
 
@@ -231,22 +240,29 @@ def _extract_functions(lines: list[str], language: str) -> dict[str, list[str]]:
     }
 
     func_pattern = patterns.get(language, r"(?:def|function|func|fn)\s+(\w+)\s*\(")
-    functions: dict[str, list[str]] = {}
+    functions: dict[str, dict[str, Any]] = {}
 
     for match in re.finditer(func_pattern, text, re.MULTILINE):
         name = match.group(1) or match.group(2) or match.group(3)
         if not name:
             continue
+        # Compute line numbers from character positions
+        start_char = match.start()
+        start_line = text[:start_char].count("\n") + 1
         # Extract the function body (from match start to next function or end)
-        start = match.start()
         # Find the next function definition
         next_match = None
-        for nm in re.finditer(func_pattern, text[start + 1 :], re.MULTILINE):
+        for nm in re.finditer(func_pattern, text[start_char + 1 :], re.MULTILINE):
             next_match = nm
             break
-        end = start + 1 + next_match.start() if next_match else len(text)
-        func_text = text[start:end]
-        functions[name] = func_text.splitlines(keepends=True)
+        body_end_char = start_char + 1 + next_match.start() if next_match else len(text)
+        end_line = text[:body_end_char].count("\n") + 1
+        func_text = text[start_char:body_end_char]
+        functions[name] = {
+            "lines": func_text.splitlines(keepends=True),
+            "start_line": start_line,
+            "end_line": end_line,
+        }
 
     return functions
 
@@ -325,3 +341,38 @@ def calculate_debt_score(
         "files_scanned": total_files,
         "lines_scanned": total_lines,
     }
+
+
+# --- Single-finding remediation effort (capped for trust / ROI) ----------------
+
+_DEFAULT_FINDING_EFFORT_CAP = 20.0
+
+
+def effort_hours_from_cyclomatic_complexity(
+    cc: float, *, cap_total: float = _DEFAULT_FINDING_EFFORT_CAP
+) -> float:
+    """Diminishing-returns hours from cyclomatic complexity.
+
+    ``min(CC, 20) * 0.5 + max(0, CC - 20) * 0.1`` then capped (e.g. CC=56 → 13.6h).
+    """
+
+    cc = max(0.0, float(cc))
+    raw = min(cc, 20.0) * 0.5 + max(0.0, cc - 20.0) * 0.1
+    return round(min(raw, cap_total), 1)
+
+
+def effort_hours_from_duplicated_lines(
+    lines_dup: float, *, cap_total: float = _DEFAULT_FINDING_EFFORT_CAP
+) -> float:
+    """``(duplicate_lines / 10) * 0.5`` capped."""
+
+    raw = (max(0.0, float(lines_dup)) / 10.0) * 0.5
+    return round(min(raw, cap_total), 1)
+
+
+def cap_effort_hours(
+    raw: float, *, cap_total: float = _DEFAULT_FINDING_EFFORT_CAP
+) -> float:
+    """Clamp any raw hour estimate for one finding."""
+
+    return round(min(max(float(raw), 0.0), cap_total), 1)

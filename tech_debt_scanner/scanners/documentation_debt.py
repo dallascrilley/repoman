@@ -14,6 +14,7 @@ from tech_debt_scanner.models import (
 )
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import read_file_lines
+from tech_debt_scanner.utils.metrics import cap_effort_hours
 
 if TYPE_CHECKING:
     pass
@@ -255,8 +256,8 @@ class DocumentationDebtScanner(BaseScanner):
                             "Add docstrings to public functions. Follow Google/NumPy "
                             "style with: description, Args, Returns, Raises."
                         ),
-                        effort_hours=round(
-                            (total_functions - functions_with_docs) * 0.15, 1
+                        effort_hours=cap_effort_hours(
+                            (total_functions - functions_with_docs) * 0.15
                         ),
                     )
                 )

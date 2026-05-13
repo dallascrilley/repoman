@@ -62,6 +62,7 @@ from tech_debt_scanner.models import (
 )
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
+from tech_debt_scanner.utils.metrics import cap_effort_hours
 
 if TYPE_CHECKING:
     pass
@@ -230,7 +231,6 @@ def _check_agent_accessibility(
             )
 
     # Check for help/json flags in the file
-    agent_sigs = _AGENT_SIGNALS.get(language, [])
     has_help_flag = any(
         re.search(sig, text, re.IGNORECASE) for sig in [r"--help", r"-h\b"]
     )
@@ -406,7 +406,7 @@ class AgentNativeDebtScanner(BaseScanner):
                     "a CLI command, a documented API endpoint with structured output, "
                     "or a prompt-friendly wrapper with --help and --json flags."
                 ),
-                effort_hours=round(gap_count * 2.0, 1),
+                effort_hours=cap_effort_hours(gap_count * 2.0),
                 confidence=0.75,
                 evidence=[
                     "Parity % based on action accessibility signals (docstring, type hints, help, JSON output)"
@@ -567,7 +567,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "Use structured logging (JSON) so agents can parse "
                         "and respond to errors programmatically."
                     ),
-                    effort_hours=round(swallowed_count * 0.5, 1),
+                    effort_hours=cap_effort_hours(swallowed_count * 0.5),
                     confidence=0.7,
                     evidence=[
                         "Regex patterns match bare except: pass, empty catch blocks per language"
@@ -618,7 +618,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "Extract magic values into configuration files "
                         "(.env, config.yaml, settings.py) with documented defaults."
                     ),
-                    effort_hours=round(len(magic_files) * 1.0, 1),
+                    effort_hours=cap_effort_hours(len(magic_files) * 1.0),
                     confidence=0.5,
                     evidence=[
                         "Heuristic: >3 hardcoded URLs, paths, or ports in a file suggests magic values"
@@ -718,7 +718,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "directories. Use a shared reports/ or output/ directory "
                         "that both humans and agents can access."
                     ),
-                    effort_hours=round(len(isolated_dirs) * 1.0, 1),
+                    effort_hours=cap_effort_hours(len(isolated_dirs) * 1.0),
                     confidence=0.65,
                     evidence=[
                         "Directory name matches agent-specific patterns (agent.output, .ai-output, etc.)"
@@ -770,7 +770,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "directories. Use project-relative paths so agents and "
                         "users share the same filesystem artifacts."
                     ),
-                    effort_hours=round(len(tmp_files) * 0.5, 1),
+                    effort_hours=cap_effort_hours(len(tmp_files) * 0.5),
                     confidence=0.6,
                     evidence=[
                         "Hardcoded /tmp/ or /var/tmp/ paths found without config/env references nearby"
@@ -826,7 +826,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "location (e.g., a .state/ directory tracked in gitignore). "
                         "Ensure both agents and humans can read/write the same data."
                     ),
-                    effort_hours=round(len(agent_data_dirs) * 1.5, 1),
+                    effort_hours=cap_effort_hours(len(agent_data_dirs) * 1.5),
                     confidence=0.65,
                     evidence=[
                         "Directory name matches agent data patterns (.agent-data, llm-cache, etc.)"
@@ -923,7 +923,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "(one operation per function). Let agents compose "
                         "primitives into workflows via prompts, not code."
                     ),
-                    effort_hours=round(len(workflow_tools) * 3.0, 1),
+                    effort_hours=cap_effort_hours(len(workflow_tools) * 3.0),
                     confidence=0.6,
                     evidence=[
                         "Heuristic: multi-action function names or >8 parameters suggest workflow bundling"
@@ -992,7 +992,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "that have Create/Read. Ensure each entity has complete "
                         "lifecycle management through composable primitives."
                     ),
-                    effort_hours=round(len(crud_gaps) * 4.0, 1),
+                    effort_hours=cap_effort_hours(len(crud_gaps) * 4.0),
                     confidence=0.5,
                     evidence=[
                         "Heuristic: Create/Read verb patterns detected without Update/Delete patterns"
@@ -1055,7 +1055,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "API endpoints that list valid options, --list-* CLI flags, "
                         "or self-documenting enums that agents can query."
                     ),
-                    effort_hours=round(len(static_constraints) * 1.0, 1),
+                    effort_hours=cap_effort_hours(len(static_constraints) * 1.0),
                     confidence=0.55,
                     evidence=[
                         "Heuristic: hardcoded lists/dicts with >=3 string items may need dynamic discovery"
@@ -1117,7 +1117,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "description, Args, Returns, and Raises sections. "
                         "This enables agents to discover capabilities via prompts."
                     ),
-                    effort_hours=round(len(hidden) * 0.25, 1),
+                    effort_hours=cap_effort_hours(len(hidden) * 0.25),
                     confidence=0.8,
                     evidence=[
                         "Public functions without docstrings detected via regex; private (_) functions excluded"
@@ -1189,7 +1189,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "every user-facing action so agents can discover capabilities "
                         "without reading source code."
                     ),
-                    effort_hours=round(len(undiscoverable) * 0.5, 1),
+                    effort_hours=cap_effort_hours(len(undiscoverable) * 0.5),
                     confidence=0.65,
                     evidence=[
                         "Actions with neither docstring nor --help flag per language patterns"
@@ -1285,7 +1285,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "to all public functions. Even simple success/failure signals "
                         "let agents know whether to continue or retry."
                     ),
-                    effort_hours=round(len(void_functions) * 0.5, 1),
+                    effort_hours=cap_effort_hours(len(void_functions) * 0.5),
                     confidence=0.7,
                     evidence=[
                         "Functions with no return, yield, print, write, save, dump, or raise statements"
@@ -1355,7 +1355,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "Design operations to be idempotent — running them "
                         "twice should produce the same result as running once."
                     ),
-                    effort_hours=round(len(idempotency_gaps) * 2.0, 1),
+                    effort_hours=cap_effort_hours(len(idempotency_gaps) * 2.0),
                     confidence=0.6,
                     evidence=[
                         "CLI tools detected (argparse/click) without --force or --skip-existing flags"
@@ -1431,7 +1431,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "Write intermediate state to disk so agents can resume "
                         "from the last checkpoint instead of restarting."
                     ),
-                    effort_hours=round(len(long_no_checkpoint) * 3.0, 1),
+                    effort_hours=cap_effort_hours(len(long_no_checkpoint) * 3.0),
                     confidence=0.6,
                     evidence=[
                         "Functions >50 lines without checkpoint, save_state, dump, serialize, or persist patterns"
@@ -1647,7 +1647,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         "CLI integration tests, action parity tests, "
                         "idempotency tests, and resumability tests."
                     ),
-                    effort_hours=round(len(untested_surfaces) * 2.0, 1),
+                    effort_hours=cap_effort_hours(len(untested_surfaces) * 2.0),
                     confidence=0.75,
                     evidence=[
                         "Agent-facing files (CLI/API) without corresponding test_*.py or *_test.py files"
