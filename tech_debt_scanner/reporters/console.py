@@ -396,7 +396,9 @@ class ConsoleReporter:
 
         if result.findings:
             print("  COST ESTIMATE BASIS (annual $ mix):")
-            print(f"    {_format_cost_basis_summary(_cost_basis_counts(result.findings))}")
+            print(
+                f"    {_format_cost_basis_summary(_cost_basis_counts(result.findings))}"
+            )
             print()
 
         if result.critical_count > 0:

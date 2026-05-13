@@ -208,7 +208,9 @@ class ImpactAnalyzer:
                 finding.cost_basis = "severity_heuristic"
 
             if commits > 0:
-                window_m = churn.get("window_months", self.config.impact.churn_window_months)
+                window_m = churn.get(
+                    "window_months", self.config.impact.churn_window_months
+                )
                 avg_gap = churn.get("avg_days_between_commits")
                 gap_txt = (
                     f"{avg_gap} days between touches"
