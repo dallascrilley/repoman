@@ -78,9 +78,7 @@ class MarkdownReporter:
         lines.append(f"| **Estimated Annual Waste** | ${total_annual_cost:,.0f} |")
         if result.findings:
             cb = cost_basis_counts(result.findings)
-            lines.append(
-                f"| **Cost basis mix** | {format_cost_basis_summary(cb)} |"
-            )
+            lines.append(f"| **Cost basis mix** | {format_cost_basis_summary(cb)} |")
         lines.append("")
 
         # Baseline diff summary (td-e33b03)
@@ -192,8 +190,12 @@ class MarkdownReporter:
         if result.quick_wins:
             lines.append("## ⚡ Quick Wins (Week 1-2)")
             lines.append("")
-            lines.append("| # | Finding | Impact | Effort | ROI | Annual cost | Cost basis |")
-            lines.append("|---|---------|--------|--------|-----|-------------|------------|")
+            lines.append(
+                "| # | Finding | Impact | Effort | ROI | Annual cost | Cost basis |"
+            )
+            lines.append(
+                "|---|---------|--------|--------|-----|-------------|------------|"
+            )
             for i, f in enumerate(result.quick_wins[:10], 1):
                 lines.append(
                     f"| {i} | {f.title[:70]} | {f.impact_score:.0f} | "
@@ -443,7 +445,9 @@ class MarkdownReporter:
         lines.append(f"- **Confidence:** {f.confidence_label} ({f.confidence:.0%})")
         lines.append(f"- **Impact Score:** {f.impact_score}")
         lines.append(f"- **Remediation Effort:** {f.effort_hours:.1f} hours")
-        lines.append(f"- **Annual cost:** ${f.annual_cost:,.0f} (basis: `{f.cost_basis}`)")
+        lines.append(
+            f"- **Annual cost:** ${f.annual_cost:,.0f} (basis: `{f.cost_basis}`)"
+        )
         lines.append(f"- **ROI:** {f.roi_months} months to break even")
 
         if f.evidence:
