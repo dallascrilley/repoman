@@ -15,7 +15,6 @@ from tech_debt_scanner.models import (
 )
 from tech_debt_scanner.reporters.pr_review import PRReviewReporter
 
-
 # ── Helpers ────────────────────────────────────────────────────────────
 
 

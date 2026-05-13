@@ -13,7 +13,6 @@ from tech_debt_scanner.models import (
 )
 from tech_debt_scanner.work_packets import WorkPacketGenerator
 
-
 # ── Test Helpers ───────────────────────────────────────────────────────
 
 
