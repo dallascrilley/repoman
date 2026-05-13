@@ -22,7 +22,7 @@ last_reviewed: 2026-05-13
   proof_level: B
   status: validated
   validated_on: 2026-05-13
-  proof: ".github/workflows/ci.yml + https://github.com/DallasCrilleyMarTech/tech-debt-scanner/actions/runs/25829600608 (success, head 2874460)"
+  proof: ".github/workflows/ci.yml (matrix 3.10/3.11/3.12) + https://github.com/DallasCrilleyMarTech/tech-debt-scanner/actions/runs/25829724764 (success, head dd79574)"
 
 - id: clean-install
   feature: Clean clone installs and runs without hidden dependencies
@@ -78,15 +78,15 @@ last_reviewed: 2026-05-13
   test: Release notes exist for v1.0.0
   proof_required: File or release page exists
   proof_level: C
-  status: blocking
-  validated_on: null
-  proof: null
+  status: validated
+  validated_on: 2026-05-13
+  proof: "CHANGELOG.md at repo root; git tag v1.0.0 (GitHub tag page: https://github.com/DallasCrilleyMarTech/tech-debt-scanner/releases/tag/v1.0.0 — no GitHub Release draft yet)"
 
 - id: multi-py-test
   feature: CI tests against Python 3.10, 3.11, 3.12
   test: GitHub Actions matrix passes on all versions
   proof_required: CI run green
   proof_level: B
-  status: blocking
-  validated_on: null
-  proof: null
+  status: validated
+  validated_on: 2026-05-13
+  proof: "https://github.com/DallasCrilleyMarTech/tech-debt-scanner/actions/runs/25829724764 (jobs test 3.10, 3.11, 3.12 all success)"
