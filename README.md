@@ -1,9 +1,8 @@
 # Tech Debt Scanner
 
+[![CI](https://img.shields.io/github/actions/workflow/status/DallasCrilleyMarTech/tech-debt-scanner/ci.yml?branch=main)](https://github.com/DallasCrilleyMarTech/tech-debt-scanner/actions)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-CI: see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (configure a GitHub Actions badge after you publish the repo).
 
 > A comprehensive CLI tool that scans codebases for technical debt, produces a 1000-point score with letter grades, and generates prioritized remediation roadmaps with ROI estimates.
 
@@ -22,10 +21,10 @@ CI: see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (configure a GitH
 
 ## Installation
 
-Install from a clone of this repository (PyPI package name reserved for a future release):
+Install from source (PyPI package name reserved for a future release):
 
 ```bash
-git clone <your-fork-or-upstream-url>
+git clone https://github.com/DallasCrilleyMarTech/tech-debt-scanner.git
 cd tech-debt-scanner
 pip install -e ".[dev]"
 ```

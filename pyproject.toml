@@ -42,8 +42,8 @@ tech-debt-scan = "tech_debt_scanner.cli:main"
 tds = "tech_debt_scanner.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/user/tech-debt-scanner"
-Issues = "https://github.com/user/tech-debt-scanner/issues"
+Homepage = "https://github.com/DallasCrilleyMarTech/tech-debt-scanner"
+Issues = "https://github.com/DallasCrilleyMarTech/tech-debt-scanner/issues"
 
 [tool.setuptools.packages.find]
 include = ["tech_debt_scanner*"]
