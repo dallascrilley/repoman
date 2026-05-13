@@ -446,6 +446,68 @@ jobs:
             });
 ```
 
+## Explain Command (td-e65a42)
+
+Print detailed detector evidence, remediation, risk, ROI, and verification advice for a single finding.
+
+### Usage
+
+```bash
+# Explain by finding ID
+tech-debt-scan --explain f-1234
+
+# Explain by fingerprint (stable across scans)
+tech-debt-scan --explain v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
+```
+
+### Output
+
+```
+============================================================
+  FINDING EXPLANATION
+============================================================
+
+  ID:          f-42
+  Fingerprint: v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
+  Title:       High complexity: process() has CC=25
+  Severity:    HIGH
+  Category:    code
+  Subcategory: complexity
+  Rule:        high-complexity
+  Location:    src/main.py:42
+
+  Description:
+    Cyclomatic complexity exceeds threshold.
+
+  Evidence:
+    • CC=25 detected by radon
+    • Nested depth=4
+
+  Metrics:
+    • complexity: 25
+    • nested_depth: 4
+
+  Impact & Cost:
+    Impact Score:   8.5
+    Annual Cost:    $5,000
+    Effort:         4.0 hours
+    ROI:            2.0 months
+    Confidence:     92% (high)
+
+  Remediation:
+    Extract helper functions.
+
+  Verification Steps:
+    1. Re-run the scanner after applying the fix
+    2. Confirm the finding no longer appears in the report
+    3. Run existing tests to ensure no regressions
+    4. Review src/main.py for similar patterns
+
+  Suppress (if false positive):
+    tech-debt-scan --suppress v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
+      --reason 'Why this is acceptable'
+```
+
 ## Important Notes
 
 - Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline
