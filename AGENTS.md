@@ -244,6 +244,64 @@ The baseline records accepted (known) debt so CI can block only new or worsened 
 - **Scanner version**: When scanner version changes, matched entries with old versions are flagged for re-review
 - **Non-blocking existing debt**: Existing debt (matched by fingerprint) passes CI gates regardless of severity
 
+## Precommit Mode (td-4bc82c)
+
+Run with `--precommit` for a fast, agent-optimized scan designed for pre-commit hooks and LLM consumption:
+
+- **Scope**: Only changed/staged files are scanned (uses GitPython)
+- **Speed**: Skips history I/O, trend projection, and work-packet generation
+- **Output**: Defaults to `ndjson` — one compact JSON object per line, stream-parseable
+
+### CLI Examples
+
+```bash
+# Scan staged files only (default)
+tech-debt-scan --precommit
+
+# Scan unstaged changes
+tech-debt-scan --precommit --precommit-scope unstaged
+
+# Scan all changes (staged + unstaged)
+tech-debt-scan --precommit --precommit-scope all
+
+# Precommit with baseline diff — only new findings
+tech-debt-scan --precommit --baseline
+
+# Output compact NDJSON to stdout-friendly path
+tech-debt-scan --precommit --format ndjson --output-dir /tmp
+```
+
+### Pre-commit Hook Example
+
+Add to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: tech-debt-scan
+        name: Tech Debt Scan
+        entry: tech-debt-scan --precommit --baseline --format ndjson
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+```
+
+Or a minimal shell hook:
+
+```bash
+#!/bin/sh
+# .git/hooks/pre-commit
+tech-debt-scan --precommit --baseline --format ndjson
+```
+
+### NDJSON Output Format
+
+```ndjson
+{"type":"summary","project":"my-project","findings":2,"critical":0,"high":1,"medium":1,"low":0,"score":920,"grade":"A","files_scanned":3}
+{"type":"finding","fingerprint":"v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8","rule":"high-complexity","severity":"high","category":"code","title":"High complexity: process() has CC=18","file":"src/main.py","line":42,"remediation":"Extract helper functions to reduce cyclomatic complexity","confidence":0.92}
+```
+
 ## Important Notes
 
 - Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline

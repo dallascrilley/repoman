@@ -33,8 +33,8 @@ class BaseScanner(ABC):
         *,
         rule: str,
         subcategory: Any,  # DebtSubcategory
-        category: Any,     # DebtCategory
-        severity: Any,     # Severity
+        category: Any,  # DebtCategory
+        severity: Any,  # Severity
         title: str,
         description: str,
         file_path: str | None = None,

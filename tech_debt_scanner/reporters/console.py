@@ -24,6 +24,7 @@ class ConsoleReporter:
             from rich.panel import Panel
             from rich.text import Text
             from rich import box
+
             use_rich = self.use_rich
         except ImportError:
             use_rich = False
@@ -45,9 +46,7 @@ class ConsoleReporter:
         # Header
         score = result.score
         score_color = (
-            "green" if score.total >= 800
-            else "yellow" if score.total >= 600
-            else "red"
+            "green" if score.total >= 800 else "yellow" if score.total >= 600 else "red"
         )
 
         header = Panel(
@@ -82,12 +81,22 @@ class ConsoleReporter:
                 lines.append(f"⚠️  {diff.new_count} new findings (not in baseline)")
             else:
                 lines.append("✅ 0 new findings — all debt is accepted baseline debt")
-            lines.append(f"✅ {len(diff.resolved_findings)} resolved (no longer present)")
-            lines.append(f"✓  {len(diff.matched_findings)} matched (existing accepted debt)")
+            lines.append(
+                f"✅ {len(diff.resolved_findings)} resolved (no longer present)"
+            )
+            lines.append(
+                f"✓  {len(diff.matched_findings)} matched (existing accepted debt)"
+            )
             if diff.version_changed_entries:
-                lines.append(f"🔄 {len(diff.version_changed_entries)} findings need re-review (scanner version changed)")
+                lines.append(
+                    f"🔄 {len(diff.version_changed_entries)} findings need re-review (scanner version changed)"
+                )
 
-            diff_style = "green" if diff.new_count == 0 else "yellow" if diff.new_count < 5 else "red"
+            diff_style = (
+                "green"
+                if diff.new_count == 0
+                else "yellow" if diff.new_count < 5 else "red"
+            )
             diff_panel = Panel(
                 Text("\n".join(lines), justify="left"),
                 title="📊 Baseline Comparison",
@@ -106,7 +115,14 @@ class ConsoleReporter:
         cat_table.add_column("Advisory", justify="right", style="dim")
         cat_table.add_column("Score", justify="right")
 
-        totals = {"items": 0, "critical": 0, "high": 0, "medium": 0, "low": 0, "advisory": 0}
+        totals = {
+            "items": 0,
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "advisory": 0,
+        }
         for cat in DebtCategory:
             items = result.findings_by_category(cat)
             crit = sum(1 for f in items if f.severity == Severity.CRITICAL)
@@ -119,7 +135,10 @@ class ConsoleReporter:
             cat_table.add_row(
                 cat.value.replace("_", " ").title(),
                 str(len(items)),
-                str(crit), str(high), str(med), str(low),
+                str(crit),
+                str(high),
+                str(med),
+                str(low),
                 str(adv) if adv > 0 else "-",
                 f"{cat_score}/200",
             )
@@ -160,7 +179,9 @@ class ConsoleReporter:
         # Quick wins
         if result.quick_wins:
             console.print()
-            qw_table = Table(title="⚡ Quick Wins (High Impact, Low Effort)", box=box.ROUNDED)
+            qw_table = Table(
+                title="⚡ Quick Wins (High Impact, Low Effort)", box=box.ROUNDED
+            )
             qw_table.add_column("#", justify="right")
             qw_table.add_column("Finding")
             qw_table.add_column("Confidence", justify="right")
@@ -171,9 +192,9 @@ class ConsoleReporter:
 
             for i, f in enumerate(result.quick_wins[:10], 1):
                 conf_style = (
-                    "green" if f.confidence >= 0.9
-                    else "yellow" if f.confidence >= 0.6
-                    else "red"
+                    "green"
+                    if f.confidence >= 0.9
+                    else "yellow" if f.confidence >= 0.6 else "red"
                 )
                 qw_table.add_row(
                     str(i),
@@ -239,7 +260,9 @@ class ConsoleReporter:
         wp = result.work_packets
         if wp.packets:
             console.print()
-            wp_table = Table(title="📦 Remediation Work Packets (Agent-Ready)", box=box.ROUNDED)
+            wp_table = Table(
+                title="📦 Remediation Work Packets (Agent-Ready)", box=box.ROUNDED
+            )
             wp_table.add_column("#", justify="right")
             wp_table.add_column("Phase")
             wp_table.add_column("Packet")
@@ -248,7 +271,11 @@ class ConsoleReporter:
             wp_table.add_column("ROI (mo)", justify="right")
 
             for p in wp.packets[:15]:
-                phase_emoji = {"quick_win": "⚡", "short_term": "📋", "long_term": "🗓️"}.get(p.phase, "")
+                phase_emoji = {
+                    "quick_win": "⚡",
+                    "short_term": "📋",
+                    "long_term": "🗓️",
+                }.get(p.phase, "")
                 wp_table.add_row(
                     str(p.priority),
                     f"{phase_emoji} {p.phase.replace('_', ' ').title()}",
@@ -265,11 +292,13 @@ class ConsoleReporter:
         """Plain text fallback when rich is not available."""
         score = result.score
         print("=" * 60)
-        print(f"  TECH DEBT SCANNER — Analysis Report")
+        print("  TECH DEBT SCANNER — Analysis Report")
         print(f"  Project: {result.project_name}")
-        print(f"  Scanned: {result.total_files_scanned} files, "
-              f"{result.total_lines_scanned:,} lines in "
-              f"{result.scan_duration_seconds:.1f}s")
+        print(
+            f"  Scanned: {result.total_files_scanned} files, "
+            f"{result.total_lines_scanned:,} lines in "
+            f"{result.scan_duration_seconds:.1f}s"
+        )
         print("=" * 60)
         print()
         print(f"  DEBT SCORE: {score.total} / 1000 [{score.grade}] — {score.level}")
@@ -278,17 +307,21 @@ class ConsoleReporter:
         # Baseline diff summary (plain)
         if result.baseline_diff is not None:
             diff = result.baseline_diff
-            print(f"  BASELINE COMPARISON:")
+            print("  BASELINE COMPARISON:")
             if diff.new_count > 0:
                 print(f"    ⚠️  {diff.new_count} new findings (not in baseline)")
             else:
-                print(f"    ✅ 0 new findings — all accepted baseline debt")
+                print("    ✅ 0 new findings — all accepted baseline debt")
             print(f"    ✅ {len(diff.resolved_findings)} resolved (no longer present)")
-            print(f"    ✓  {len(diff.matched_findings)} matched (existing accepted debt)")
+            print(
+                f"    ✓  {len(diff.matched_findings)} matched (existing accepted debt)"
+            )
             if diff.version_changed_entries:
                 print(f"    🔄 {len(diff.version_changed_entries)} need re-review")
             print()
-        print(f"  {'Category':<20} {'Items':>6} {'Crit':>6} {'High':>6} {'Med':>6} {'Low':>6}")
+        print(
+            f"  {'Category':<20} {'Items':>6} {'Crit':>6} {'High':>6} {'Med':>6} {'Low':>6}"
+        )
         print(f"  {'-'*55}")
 
         for cat in DebtCategory:
@@ -303,8 +336,10 @@ class ConsoleReporter:
             )
 
         print(f"  {'-'*55}")
-        print(f"  {'TOTAL':<20} {result.total_findings:>6} {result.critical_count:>6} "
-              f"{result.high_count:>6} {result.medium_count:>6} {result.low_count:>6}")
+        print(
+            f"  {'TOTAL':<20} {result.total_findings:>6} {result.critical_count:>6} "
+            f"{result.high_count:>6} {result.medium_count:>6} {result.low_count:>6}"
+        )
         print()
 
         if result.critical_count > 0:
@@ -316,18 +351,26 @@ class ConsoleReporter:
         if result.quick_wins:
             print("  QUICK WINS:")
             for i, f in enumerate(result.quick_wins[:5], 1):
-                print(f"    {i}. {f.title} (effort: {f.effort_hours}h, "
-                      f"annual cost: ${f.annual_cost:,.0f})")
+                print(
+                    f"    {i}. {f.title} (effort: {f.effort_hours}h, "
+                    f"annual cost: ${f.annual_cost:,.0f})"
+                )
             print()
 
         # Work packets (plain)
         wp = result.work_packets
         if wp.packets:
-            print(f"  WORK PACKETS: {len(wp.packets)} packets, "
-                  f"{wp.total_effort:.0f}h total")
+            print(
+                f"  WORK PACKETS: {len(wp.packets)} packets, "
+                f"{wp.total_effort:.0f}h total"
+            )
             for p in wp.packets[:10]:
-                phase = {"quick_win": "⚡", "short_term": "📋", "long_term": "🗓️"}.get(p.phase, "")
-                print(f"    #{p.priority} {phase} {p.title[:60]} "
-                      f"({len(p.files)} files, {p.total_effort_hours:.0f}h, "
-                      f"ROI {p.combined_roi_months:.0f}mo)")
+                phase = {"quick_win": "⚡", "short_term": "📋", "long_term": "🗓️"}.get(
+                    p.phase, ""
+                )
+                print(
+                    f"    #{p.priority} {phase} {p.title[:60]} "
+                    f"({len(p.files)} files, {p.total_effort_hours:.0f}h, "
+                    f"ROI {p.combined_roi_months:.0f}mo)"
+                )
             print()

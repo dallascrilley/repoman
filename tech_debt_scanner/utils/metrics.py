@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import difflib
 import hashlib
 import re
 from collections import defaultdict
@@ -16,9 +15,7 @@ from tech_debt_scanner.utils.file_utils import (
 )
 
 
-def calculate_cyclomatic_complexity(
-    lines: list[str], language: str
-) -> dict[str, Any]:
+def calculate_cyclomatic_complexity(lines: list[str], language: str) -> dict[str, Any]:
     """Calculate cyclomatic complexity metrics for a file.
 
     Counts branching keywords relevant to the detected language.
@@ -37,10 +34,10 @@ def calculate_cyclomatic_complexity(
         r"\bcatch\b",
         r"\bexcept\b",
         r"\band\b(?!\s*\n)",  # logical and
-        r"\bor\b(?!\s*\n)",   # logical or
-        r"\?\s*[^:]+\s*:",    # ternary
-        r"\bwhen\b",          # Kotlin when
-        r"\bmatch\b",         # Rust match
+        r"\bor\b(?!\s*\n)",  # logical or
+        r"\?\s*[^:]+\s*:",  # ternary
+        r"\bwhen\b",  # Kotlin when
+        r"\bmatch\b",  # Rust match
         r"\bswitch\b",
     ]
 
@@ -65,7 +62,9 @@ def calculate_cyclomatic_complexity(
     return {
         "total_complexity": complexity,
         "per_function": func_complexities,
-        "max_function_complexity": max(func_complexities.values()) if func_complexities else 0,
+        "max_function_complexity": (
+            max(func_complexities.values()) if func_complexities else 0
+        ),
         "avg_function_complexity": (
             sum(func_complexities.values()) / len(func_complexities)
             if func_complexities
@@ -92,9 +91,17 @@ def count_lines(file_path: Path | list[str]) -> dict[str, int]:
     comment_lines = 0
     for line in lines:
         stripped = line.strip()
-        if stripped.startswith("#") or stripped.startswith("//") or stripped.startswith("--"):
+        if (
+            stripped.startswith("#")
+            or stripped.startswith("//")
+            or stripped.startswith("--")
+        ):
             comment_lines += 1
-        elif stripped.startswith("/*") or stripped.startswith('"""') or stripped.startswith("'''"):
+        elif (
+            stripped.startswith("/*")
+            or stripped.startswith('"""')
+            or stripped.startswith("'''")
+        ):
             comment_lines += 1
 
     return {
@@ -130,9 +137,7 @@ def detect_duplicates(
         raw = read_file_lines(fp)
         no_comments = strip_comments(raw, lang)
         # Normalize: strip whitespace, convert to lowercase
-        normalized = [
-            re.sub(r"\s+", " ", line).strip().lower() for line in no_comments
-        ]
+        normalized = [re.sub(r"\s+", " ", line).strip().lower() for line in no_comments]
         file_lines[fp] = normalized
 
     # Build a hash index: hash -> [(file, line_number)]
@@ -160,11 +165,7 @@ def detect_duplicates(
 
             # Find other files with the same starting hash
             if seq_hashes[0] and seq_hashes[0] in hash_index:
-                candidates = [
-                    (f, ln)
-                    for f, ln in hash_index[seq_hashes[0]]
-                    if f != fp
-                ]
+                candidates = [(f, ln) for f, ln in hash_index[seq_hashes[0]] if f != fp]
                 for other_file, other_line in candidates:
                     if other_line >= len(file_lines[other_file]):
                         continue
@@ -175,8 +176,7 @@ def detect_duplicates(
                         if (
                             oi < len(file_lines[other_file])
                             and k < len(seq_hashes)
-                            and lines[i + k]
-                            == file_lines[other_file][oi]
+                            and lines[i + k] == file_lines[other_file][oi]
                         ):
                             match_len += 1
                         else:
@@ -187,7 +187,9 @@ def detect_duplicates(
                         similarity = match_len / max(min_block_lines, match_len)
                         if similarity >= similarity_threshold:
                             block_id = tuple(
-                                sorted([(str(fp), i + 1), (str(other_file), other_line)])
+                                sorted(
+                                    [(str(fp), i + 1), (str(other_file), other_line)]
+                                )
                             )
                             if block_id not in seen_blocks:
                                 seen_blocks.add(block_id)
@@ -284,7 +286,6 @@ def calculate_debt_score(
     """
     import math
 
-    from tech_debt_scanner.models import Severity
 
     if isinstance(findings, list) and findings and hasattr(findings[0], "severity"):
         # findings are DebtFinding objects
@@ -302,10 +303,18 @@ def calculate_debt_score(
     # Category breakdown
     categories: dict[str, int] = {}
     for finding in findings:
-        cat = finding.category.value if hasattr(finding, "category") else finding.get("category", "unknown")
+        cat = (
+            finding.category.value
+            if hasattr(finding, "category")
+            else finding.get("category", "unknown")
+        )
         if cat not in categories:
             categories[cat] = 0
-        sev = finding.severity.value if hasattr(finding, "severity") else finding.get("severity", "low")
+        sev = (
+            finding.severity.value
+            if hasattr(finding, "severity")
+            else finding.get("severity", "low")
+        )
         weights = {"critical": 100, "high": 50, "medium": 20, "low": 5}
         categories[cat] += weights.get(sev, 5)
 

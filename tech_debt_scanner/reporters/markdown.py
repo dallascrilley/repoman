@@ -15,7 +15,9 @@ if TYPE_CHECKING:
 class MarkdownReporter:
     """Generates a detailed Markdown report suitable for sharing with stakeholders."""
 
-    def report(self, result: "ScanResult", output_path: str | Path | None = None) -> str:
+    def report(
+        self, result: "ScanResult", output_path: str | Path | None = None
+    ) -> str:
         """Generate a Markdown report.
 
         Args:
@@ -38,21 +40,23 @@ class MarkdownReporter:
         score = result.score
         lines = []
 
-        lines.append(f"# Technical Debt Analysis Report")
-        lines.append(f"")
+        lines.append("# Technical Debt Analysis Report")
+        lines.append("")
         lines.append(f"**Project:** {result.project_name}")
         lines.append(f"**Date:** {result.scan_timestamp}")
         lines.append(f"**Files Scanned:** {result.total_files_scanned}")
         lines.append(f"**Lines Analyzed:** {result.total_lines_scanned:,}")
         lines.append(f"**Scan Duration:** {result.scan_duration_seconds:.1f}s")
-        lines.append(f"")
+        lines.append("")
 
         # Executive Summary
-        lines.append(f"## Executive Summary")
-        lines.append(f"")
-        lines.append(f"| Metric | Value |")
-        lines.append(f"|--------|-------|")
-        lines.append(f"| **Debt Score** | {score.total} / 1000 ({score.grade}) — {score.level} |")
+        lines.append("## Executive Summary")
+        lines.append("")
+        lines.append("| Metric | Value |")
+        lines.append("|--------|-------|")
+        lines.append(
+            f"| **Debt Score** | {score.total} / 1000 ({score.grade}) — {score.level} |"
+        )
         lines.append(f"| **Total Findings** | {result.total_findings} |")
         lines.append(f"| **Critical Items** | {result.critical_count} |")
         lines.append(f"| **High Priority** | {result.high_count} |")
@@ -63,34 +67,40 @@ class MarkdownReporter:
         total_annual_cost = sum(f.annual_cost for f in result.findings)
         lines.append(f"| **Total Remediation Effort** | {total_effort:.0f} hours |")
         lines.append(f"| **Estimated Annual Waste** | ${total_annual_cost:,.0f} |")
-        lines.append(f"")
+        lines.append("")
 
         # Baseline diff summary (td-e33b03)
         if result.baseline_diff is not None:
             d = result.baseline_diff
-            lines.append(f"## 📊 Baseline Comparison")
-            lines.append(f"")
-            lines.append(f"| Metric | Count |")
-            lines.append(f"|--------|-------|")
+            lines.append("## 📊 Baseline Comparison")
+            lines.append("")
+            lines.append("| Metric | Count |")
+            lines.append("|--------|-------|")
             lines.append(f"| **New Findings** | {d.new_count} |")
             lines.append(f"| **Resolved (auto)** | {len(d.resolved_findings)} |")
             lines.append(f"| **Matched (existing)** | {len(d.matched_findings)} |")
             if d.version_changed_entries:
-                lines.append(f"| **Version Changed** | {len(d.version_changed_entries)} |")
-            lines.append(f"")
+                lines.append(
+                    f"| **Version Changed** | {len(d.version_changed_entries)} |"
+                )
+            lines.append("")
 
             if d.new_count == 0:
-                lines.append(f"✅ All findings are accepted baseline debt. No new violations.")
+                lines.append(
+                    "✅ All findings are accepted baseline debt. No new violations."
+                )
             else:
-                lines.append(f"⚠️ {d.new_count} new findings detected. These are not in "
-                             f"the baseline and may block CI gates.")
-            lines.append(f"")
+                lines.append(
+                    f"⚠️ {d.new_count} new findings detected. These are not in "
+                    f"the baseline and may block CI gates."
+                )
+            lines.append("")
 
         # Category Breakdown
-        lines.append(f"## Category Breakdown")
-        lines.append(f"")
-        lines.append(f"| Category | Items | Critical | High | Medium | Low | Score |")
-        lines.append(f"|----------|-------|----------|------|--------|-----|-------|")
+        lines.append("## Category Breakdown")
+        lines.append("")
+        lines.append("| Category | Items | Critical | High | Medium | Low | Score |")
+        lines.append("|----------|-------|----------|------|--------|-----|-------|")
 
         for cat in DebtCategory:
             items = result.findings_by_category(cat)
@@ -108,44 +118,46 @@ class MarkdownReporter:
             f"**{result.high_count}** | **{result.medium_count}** | "
             f"**{result.low_count}** | **{score.total}/1000** |"
         )
-        lines.append(f"")
+        lines.append("")
 
         # Critical Findings
         critical = result.findings_by_severity(Severity.CRITICAL)
         if critical:
-            lines.append(f"## 🔴 Critical Findings")
-            lines.append(f"")
+            lines.append("## 🔴 Critical Findings")
+            lines.append("")
             for f in critical:
                 lines.extend(self._finding_markdown(f, result))
-            lines.append(f"")
+            lines.append("")
 
         # High Priority Findings
         high = result.findings_by_severity(Severity.HIGH)
         if high:
-            lines.append(f"## 🟠 High Priority Findings")
-            lines.append(f"")
+            lines.append("## 🟠 High Priority Findings")
+            lines.append("")
             for f in high[:15]:
                 lines.extend(self._finding_markdown(f, result))
             if len(high) > 15:
-                lines.append(f"*({len(high) - 15} more high-priority findings omitted)*")
-            lines.append(f"")
+                lines.append(
+                    f"*({len(high) - 15} more high-priority findings omitted)*"
+                )
+            lines.append("")
 
         # Quick Wins
         if result.quick_wins:
-            lines.append(f"## ⚡ Quick Wins (Week 1-2)")
-            lines.append(f"")
-            lines.append(f"| # | Finding | Impact | Effort | ROI | Annual Cost |")
-            lines.append(f"|---|---------|--------|--------|-----|-------------|")
+            lines.append("## ⚡ Quick Wins (Week 1-2)")
+            lines.append("")
+            lines.append("| # | Finding | Impact | Effort | ROI | Annual Cost |")
+            lines.append("|---|---------|--------|--------|-----|-------------|")
             for i, f in enumerate(result.quick_wins[:10], 1):
                 lines.append(
                     f"| {i} | {f.title[:70]} | {f.impact_score:.0f} | "
                     f"{f.effort_hours:.0f}h | {f.roi_months:.0f}mo | ${f.annual_cost:,.0f} |"
                 )
-            lines.append(f"")
+            lines.append("")
 
         # Remediation Roadmap
-        lines.append(f"## 📋 Remediation Roadmap")
-        lines.append(f"")
+        lines.append("## 📋 Remediation Roadmap")
+        lines.append("")
         road = result.roadmap
         for phase, label in [
             ("quick_wins", "Phase 1: Quick Wins (Week 1-2)"),
@@ -157,108 +169,143 @@ class MarkdownReporter:
                 continue
             total_effort = sum(i["effort_hours"] for i in items)
             lines.append(f"### {label}")
-            lines.append(f"")
-            lines.append(f"**Items:** {len(items)} | **Total Effort:** {total_effort:.0f} hours")
-            lines.append(f"")
+            lines.append("")
+            lines.append(
+                f"**Items:** {len(items)} | **Total Effort:** {total_effort:.0f} hours"
+            )
+            lines.append("")
             for i, item in enumerate(items[:5], 1):
-                sev_emoji = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🟢"}.get(
-                    item["severity"], ""
-                )
+                sev_emoji = {
+                    "critical": "🔴",
+                    "high": "🟠",
+                    "medium": "🟡",
+                    "low": "🟢",
+                }.get(item["severity"], "")
                 lines.append(f"{i}. {sev_emoji} **{item['title']}**")
-                lines.append(f"   - Effort: {item['effort_hours']:.0f}h | ROI: {item['roi_months']}mo | Annual Cost: ${item['annual_cost']:,.0f}")
+                lines.append(
+                    f"   - Effort: {item['effort_hours']:.0f}h | ROI: {item['roi_months']}mo | Annual Cost: ${item['annual_cost']:,.0f}"
+                )
                 if item.get("remediation"):
                     lines.append(f"   - Fix: {item['remediation'][:120]}")
-                lines.append(f"")
+                lines.append("")
             if len(items) > 5:
                 lines.append(f"*({len(items) - 5} more items)*")
-                lines.append(f"")
-            lines.append(f"")
+                lines.append("")
+            lines.append("")
 
         # All Findings by Category
-        lines.append(f"## Detailed Findings")
-        lines.append(f"")
+        lines.append("## Detailed Findings")
+        lines.append("")
         for cat in DebtCategory:
             cat_findings = result.findings_by_category(cat)
             if not cat_findings:
                 continue
-            lines.append(f"### {cat.value.replace('_', ' ').title()} Debt ({len(cat_findings)})")
-            lines.append(f"")
+            lines.append(
+                f"### {cat.value.replace('_', ' ').title()} Debt ({len(cat_findings)})"
+            )
+            lines.append("")
             for f in cat_findings:
                 lines.extend(self._finding_markdown(f, result))
-            lines.append(f"")
+            lines.append("")
 
         # Advisory Findings
         advisory = [f for f in result.findings if f.is_advisory]
         if advisory:
-            lines.append(f"## 🔍 Advisory Findings (Low Confidence)")
-            lines.append(f"")
-            lines.append(f"*{len(advisory)} findings with confidence < 0.6. These are heuristic "
-                         f"detections that warrant human review but do not count against the debt score.*")
-            lines.append(f"")
+            lines.append("## 🔍 Advisory Findings (Low Confidence)")
+            lines.append("")
+            lines.append(
+                f"*{len(advisory)} findings with confidence < 0.6. These are heuristic "
+                f"detections that warrant human review but do not count against the debt score.*"
+            )
+            lines.append("")
             for f in advisory:
                 lines.extend(self._finding_markdown(f, result))
-            lines.append(f"")
+            lines.append("")
 
         # Work Packets (td-c3dc78)
         wp = result.work_packets
         if wp.packets:
-            lines.append(f"## 📦 Remediation Work Packets")
-            lines.append(f"")
-            lines.append(f"**Total packets:** {len(wp.packets)} | "
-                         f"**Total effort:** {wp.total_effort:.0f}h | "
-                         f"**Total annual cost:** ${wp.total_annual_cost:,.0f}")
-            lines.append(f"")
+            lines.append("## 📦 Remediation Work Packets")
+            lines.append("")
+            lines.append(
+                f"**Total packets:** {len(wp.packets)} | "
+                f"**Total effort:** {wp.total_effort:.0f}h | "
+                f"**Total annual cost:** ${wp.total_annual_cost:,.0f}"
+            )
+            lines.append("")
 
             for phase in ["quick_win", "short_term", "long_term"]:
                 phase_packets = [p for p in wp.packets if p.phase == phase]
                 if not phase_packets:
                     continue
-                phase_label = {"quick_win": "⚡ Quick Wins", "short_term": "📋 Short Term", "long_term": "🗓️ Long Term"}[phase]
+                phase_label = {
+                    "quick_win": "⚡ Quick Wins",
+                    "short_term": "📋 Short Term",
+                    "long_term": "🗓️ Long Term",
+                }[phase]
                 lines.append(f"### {phase_label} ({len(phase_packets)} packets)")
-                lines.append(f"")
+                lines.append("")
 
                 for p in phase_packets:
                     lines.append(f"#### {p.title}")
-                    lines.append(f"")
-                    lines.append(f"- **Priority:** #{p.priority} | **Effort:** {p.total_effort_hours:.0f}h | **ROI:** {p.combined_roi_months:.0f}mo")
+                    lines.append("")
+                    lines.append(
+                        f"- **Priority:** #{p.priority} | **Effort:** {p.total_effort_hours:.0f}h | **ROI:** {p.combined_roi_months:.0f}mo"
+                    )
                     lines.append(f"- **Files:** {', '.join(p.files[:5])}")
                     if len(p.files) > 5:
                         lines.append(f"  *(and {len(p.files)-5} more)*")
                     if p.dependency_notes:
-                        lines.append(f"- **Dependencies:** {'; '.join(p.dependency_notes)}")
+                        lines.append(
+                            f"- **Dependencies:** {'; '.join(p.dependency_notes)}"
+                        )
                     if p.blast_radius:
-                        lines.append(f"- **Blast Radius:** {', '.join(p.blast_radius[:3])}")
+                        lines.append(
+                            f"- **Blast Radius:** {', '.join(p.blast_radius[:3])}"
+                        )
                     if p.behavior_lock:
                         lines.append(f"- **Behavior Lock:** {p.behavior_lock}")
                     if p.suggested_tests:
-                        lines.append(f"- **Suggested Tests:**")
+                        lines.append("- **Suggested Tests:**")
                         for t in p.suggested_tests[:3]:
                             lines.append(f"  - {t}")
                     if p.acceptance_criteria:
-                        lines.append(f"- **Acceptance Criteria:**")
+                        lines.append("- **Acceptance Criteria:**")
                         for ac in p.acceptance_criteria[:3]:
                             lines.append(f"  - {ac}")
-                    lines.append(f"")
+                    lines.append("")
 
         # Prevention Recommendations
-        lines.append(f"## 🛡️ Prevention Recommendations")
-        lines.append(f"")
-        lines.append(f"1. **Automated Quality Gates**: Set up pre-commit hooks for complexity checks, "
-                      f"duplication detection, and test coverage thresholds.")
-        lines.append(f"2. **CI/CD Integration**: Run the tech debt scanner in CI with gates that "
-                      f"block PRs introducing new critical debt.")
-        lines.append(f"3. **Debt Budget**: Allocate 20% of sprint capacity to debt reduction. "
-                      f"Track debt score trend over time.")
-        lines.append(f"4. **Dependency Automation**: Enable Dependabot or Renovate for automated "
-                      f"dependency updates and security patches.")
-        lines.append(f"5. **Code Review Standards**: Require documentation and tests for all new "
-                      f"public APIs. Enforce complexity limits in code review.")
-        lines.append(f"")
+        lines.append("## 🛡️ Prevention Recommendations")
+        lines.append("")
+        lines.append(
+            "1. **Automated Quality Gates**: Set up pre-commit hooks for complexity checks, "
+            "duplication detection, and test coverage thresholds."
+        )
+        lines.append(
+            "2. **CI/CD Integration**: Run the tech debt scanner in CI with gates that "
+            "block PRs introducing new critical debt."
+        )
+        lines.append(
+            "3. **Debt Budget**: Allocate 20% of sprint capacity to debt reduction. "
+            "Track debt score trend over time."
+        )
+        lines.append(
+            "4. **Dependency Automation**: Enable Dependabot or Renovate for automated "
+            "dependency updates and security patches."
+        )
+        lines.append(
+            "5. **Code Review Standards**: Require documentation and tests for all new "
+            "public APIs. Enforce complexity limits in code review."
+        )
+        lines.append("")
 
-        lines.append(f"---")
-        lines.append(f"*Report generated by [Tech Debt Scanner](https://github.com/user/tech-debt-scanner) "
-                      f"on {datetime.now().strftime('%Y-%m-%d %H:%M')}*")
-        lines.append(f"")
+        lines.append("---")
+        lines.append(
+            f"*Report generated by [Tech Debt Scanner](https://github.com/user/tech-debt-scanner) "
+            f"on {datetime.now().strftime('%Y-%m-%d %H:%M')}*"
+        )
+        lines.append("")
 
         return "\n".join(lines)
 
@@ -266,9 +313,9 @@ class MarkdownReporter:
         """Generate markdown for a single finding."""
         lines = []
         lines.append(f"#### {f.severity.emoji} {f.title}")
-        lines.append(f"")
+        lines.append("")
         lines.append(f"{f.description}")
-        lines.append(f"")
+        lines.append("")
 
         if f.file_path:
             loc = ""
@@ -279,7 +326,9 @@ class MarkdownReporter:
             lines.append(f"- **Location:** `{f.file_path}{loc}`")
 
         lines.append(f"- **Fingerprint:** `{f.fingerprint}`")
-        lines.append(f"- **Category:** {f.category.value} / {f.subcategory.value} (rule: `{f.rule}`)")
+        lines.append(
+            f"- **Category:** {f.category.value} / {f.subcategory.value} (rule: `{f.rule}`)"
+        )
         lines.append(f"- **Severity:** {f.severity.value}")
         lines.append(f"- **Confidence:** {f.confidence_label} ({f.confidence:.0%})")
         lines.append(f"- **Impact Score:** {f.impact_score}")
@@ -288,7 +337,7 @@ class MarkdownReporter:
         lines.append(f"- **ROI:** {f.roi_months} months to break even")
 
         if f.evidence:
-            lines.append(f"- **Evidence:**")
+            lines.append("- **Evidence:**")
             for ev in f.evidence[:5]:
                 lines.append(f"  - {ev}")
 
@@ -296,9 +345,9 @@ class MarkdownReporter:
             lines.append(f"- **Fix:** {f.remediation}")
 
         if f.metrics:
-            lines.append(f"- **Metrics:**")
+            lines.append("- **Metrics:**")
             for key, val in list(f.metrics.items())[:10]:
                 lines.append(f"  - {key}: {val}")
 
-        lines.append(f"")
+        lines.append("")
         return lines

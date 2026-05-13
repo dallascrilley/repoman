@@ -6,12 +6,17 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tech_debt_scanner.models import DebtCategory, DebtFinding, DebtSubcategory, Severity
+from tech_debt_scanner.models import (
+    DebtCategory,
+    DebtFinding,
+    DebtSubcategory,
+    Severity,
+)
 from tech_debt_scanner.scanners.base import BaseScanner
-from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
+from tech_debt_scanner.utils.file_utils import read_file_lines
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.config import ScannerConfig
+    pass
 
 
 class DocumentationDebtScanner(BaseScanner):
@@ -22,11 +27,19 @@ class DocumentationDebtScanner(BaseScanner):
 
     # Common documentation files to check for
     DOC_FILES = [
-        "README.md", "README.rst", "README.txt", "README",
-        "CONTRIBUTING.md", "CONTRIBUTING.rst",
-        "CHANGELOG.md", "CHANGELOG.rst",
-        "ARCHITECTURE.md", "ARCHITECTURE.rst",
-        "API.md", "docs/", "documentation/",
+        "README.md",
+        "README.rst",
+        "README.txt",
+        "README",
+        "CONTRIBUTING.md",
+        "CONTRIBUTING.rst",
+        "CHANGELOG.md",
+        "CHANGELOG.rst",
+        "ARCHITECTURE.md",
+        "ARCHITECTURE.rst",
+        "API.md",
+        "docs/",
+        "documentation/",
     ]
 
     def scan(self, files: list[Path]) -> list[DebtFinding]:
@@ -140,7 +153,11 @@ class DocumentationDebtScanner(BaseScanner):
             has_arch = (
                 any(
                     (root / name).exists()
-                    for name in ["ARCHITECTURE.md", "ARCHITECTURE.rst", "docs/architecture.md"]
+                    for name in [
+                        "ARCHITECTURE.md",
+                        "ARCHITECTURE.rst",
+                        "docs/architecture.md",
+                    ]
                 )
                 or (root / "docs").is_dir()
             )
@@ -220,10 +237,7 @@ class DocumentationDebtScanner(BaseScanner):
                         rule="low-docstrings",
                         category=DebtCategory.DOCUMENTATION,
                         subcategory=DebtSubcategory.POOR_DOCS,
-                        severity=(
-                            Severity.HIGH if doc_pct < 20
-                            else Severity.MEDIUM
-                        ),
+                        severity=(Severity.HIGH if doc_pct < 20 else Severity.MEDIUM),
                         title=f"Low docstring coverage: {doc_pct}% ({functions_with_docs}/{total_functions})",
                         description=(
                             f"Only {functions_with_docs} out of {total_functions} functions "
@@ -241,7 +255,9 @@ class DocumentationDebtScanner(BaseScanner):
                             "Add docstrings to public functions. Follow Google/NumPy "
                             "style with: description, Args, Returns, Raises."
                         ),
-                        effort_hours=round((total_functions - functions_with_docs) * 0.15, 1),
+                        effort_hours=round(
+                            (total_functions - functions_with_docs) * 0.15, 1
+                        ),
                     )
                 )
 
@@ -284,7 +300,9 @@ class DocumentationDebtScanner(BaseScanner):
         has_api_routes = False
         for fp in files:
             text = "".join(read_file_lines(fp))
-            if re.search(r"@(?:app|router|bp|blueprint)\.(?:route|get|post|put|delete)", text):
+            if re.search(
+                r"@(?:app|router|bp|blueprint)\.(?:route|get|post|put|delete)", text
+            ):
                 has_api_routes = True
                 break
             if re.search(r"app\.(?:get|post|put|delete|patch)\(", text):

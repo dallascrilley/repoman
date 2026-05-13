@@ -35,7 +35,9 @@ class ReportDiffer:
         report_b = self._load(path_b)
         return self.diff(report_a, report_b)
 
-    def diff(self, report_a: dict[str, Any], report_b: dict[str, Any]) -> ReportDiffResult:
+    def diff(
+        self, report_a: dict[str, Any], report_b: dict[str, Any]
+    ) -> ReportDiffResult:
         """Compare two loaded report dicts.
 
         Args:
@@ -52,8 +54,16 @@ class ReportDiffer:
             report_b_project=report_b.get("project_name", ""),
         )
 
-        findings_a = {f["fingerprint"]: f for f in report_a.get("findings", []) if f.get("fingerprint")}
-        findings_b = {f["fingerprint"]: f for f in report_b.get("findings", []) if f.get("fingerprint")}
+        findings_a = {
+            f["fingerprint"]: f
+            for f in report_a.get("findings", [])
+            if f.get("fingerprint")
+        }
+        findings_b = {
+            f["fingerprint"]: f
+            for f in report_b.get("findings", [])
+            if f.get("fingerprint")
+        }
 
         fps_a = set(findings_a.keys())
         fps_b = set(findings_b.keys())

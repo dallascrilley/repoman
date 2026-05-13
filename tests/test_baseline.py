@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from datetime import datetime
 
-import pytest
 
 from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.models import (
@@ -21,6 +19,7 @@ from tech_debt_scanner.models import (
 # ── Test Helpers ───────────────────────────────────────────────────────
 
 _counter = 0
+
 
 def _make_finding(
     rule: str = "high-complexity",
@@ -63,6 +62,7 @@ def _make_finding(
 
 # ── Create ─────────────────────────────────────────────────────────────
 
+
 def test_create_baseline(tmp_path: Path):
     """Creating a baseline writes a valid JSON file with findings."""
     mgr = BaselineManager(tmp_path)
@@ -94,6 +94,7 @@ def test_create_baseline_empty(tmp_path: Path):
 
 # ── Load ───────────────────────────────────────────────────────────────
 
+
 def test_load_nonexistent(tmp_path: Path):
     """Loading a non-existent baseline returns None."""
     mgr = BaselineManager(tmp_path)
@@ -115,6 +116,7 @@ def test_load_preserves_entries(tmp_path: Path):
 
 
 # ── Diff ───────────────────────────────────────────────────────────────
+
 
 def test_diff_no_baseline(tmp_path: Path):
     """Diff with no baseline returns all findings as new."""
@@ -229,10 +231,13 @@ def test_diff_version_changed(tmp_path: Path):
 
 # ── Update ─────────────────────────────────────────────────────────────
 
+
 def test_update_adds_new_findings(tmp_path: Path):
     """Update preserves existing entries and adds new ones."""
     mgr = BaselineManager(tmp_path)
-    mgr.create([_make_finding(title="A", file_path="src/a.py", symbol="func_a")], "test")
+    mgr.create(
+        [_make_finding(title="A", file_path="src/a.py", symbol="func_a")], "test"
+    )
 
     scan = [
         _make_finding(title="A", file_path="src/a.py", symbol="func_a"),  # existing
@@ -255,6 +260,7 @@ def test_update_creates_if_missing(tmp_path: Path):
 
 
 # ── Prune ──────────────────────────────────────────────────────────────
+
 
 def test_prune_removes_stale(tmp_path: Path):
     """Prune removes entries no longer in scanned findings."""
@@ -296,6 +302,7 @@ def test_prune_nothing_if_all_present(tmp_path: Path):
 
 
 # ── Edge Cases ─────────────────────────────────────────────────────────
+
 
 def test_different_fingerprints_for_different_symbols():
     """Findings with different symbols produce different fingerprints."""

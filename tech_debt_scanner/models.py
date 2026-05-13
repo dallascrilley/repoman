@@ -95,14 +95,18 @@ class DebtSubcategory(str, Enum):
     CI_CD = "ci_cd"
 
     # Agent-native debt — software hostile to AI agents
-    ACTION_PARITY = "action_parity"           # Agents can't perform all human actions
-    CONTEXT_PARITY = "context_parity"         # Agents lack context humans get
-    SHARED_WORKSPACE = "shared_workspace"     # Agents can't work in the same environment
-    TOOL_DESIGN = "tool_design"               # Poor tool primitives for agent use
-    CAPABILITY_DISCOVERY = "capability_discovery"  # Agents can't discover available actions
-    AGENT_EXECUTION = "agent_execution"       # No resumability, idempotency, or error recovery
-    PROMPT_NATIVE = "prompt_native"           # Missing AGENTS.md, poor context docs
-    AGENT_TESTING = "agent_testing"           # No tests for agent workflows
+    ACTION_PARITY = "action_parity"  # Agents can't perform all human actions
+    CONTEXT_PARITY = "context_parity"  # Agents lack context humans get
+    SHARED_WORKSPACE = "shared_workspace"  # Agents can't work in the same environment
+    TOOL_DESIGN = "tool_design"  # Poor tool primitives for agent use
+    CAPABILITY_DISCOVERY = (
+        "capability_discovery"  # Agents can't discover available actions
+    )
+    AGENT_EXECUTION = (
+        "agent_execution"  # No resumability, idempotency, or error recovery
+    )
+    PROMPT_NATIVE = "prompt_native"  # Missing AGENTS.md, poor context docs
+    AGENT_TESTING = "agent_testing"  # No tests for agent workflows
 
 
 @dataclass
@@ -137,11 +141,11 @@ class DebtFinding:
     scanner: str = ""
 
     # Stable identity (td-66902d)
-    rule: str = ""               # Detection rule id (e.g. "high-complexity")
-    fingerprint: str = ""        # Cross-scan stable fingerprint (v1:...)
+    rule: str = ""  # Detection rule id (e.g. "high-complexity")
+    fingerprint: str = ""  # Cross-scan stable fingerprint (v1:...)
 
     # Confidence and evidence (td-f7e4a9)
-    confidence: float = 1.0      # 0.0–1.0; 1.0 = certain, 0.0 = heuristic guess
+    confidence: float = 1.0  # 0.0–1.0; 1.0 = certain, 0.0 = heuristic guess
     evidence: list[str] = field(default_factory=list)  # Supporting evidence strings
 
     detected_at: str = field(default_factory=lambda: datetime.now().isoformat())
@@ -189,6 +193,7 @@ def compute_fingerprint(
     Returns:
         A fingerprint string like "v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8".
     """
+
     def _hash8(value: str) -> str:
         if not value:
             return ""
@@ -347,7 +352,6 @@ class WorkPacketResult:
         }
 
 
-
 @dataclass
 class ScanResult:
     """Aggregated result of a full tech debt scan."""
@@ -369,9 +373,9 @@ class ScanResult:
     # Remediation roadmap
     roadmap: dict[str, list[dict[str, Any]]] = field(
         default_factory=lambda: {
-            "quick_wins": [],       # Week 1-2
-            "short_term": [],       # Month 1-3
-            "long_term": [],        # Quarter 2-4
+            "quick_wins": [],  # Week 1-2
+            "short_term": [],  # Month 1-3
+            "long_term": [],  # Quarter 2-4
         }
     )
 
@@ -455,7 +459,9 @@ class ScanResult:
             "roadmap": self.roadmap,
             "trend_projection": self.trend_projection,
             "baseline_diff": self._baseline_diff_dict() if self.baseline_diff else None,
-            "work_packets": self.work_packets.to_dict() if self.work_packets.packets else None,
+            "work_packets": (
+                self.work_packets.to_dict() if self.work_packets.packets else None
+            ),
         }
 
     def _baseline_diff_dict(self) -> dict[str, Any] | None:
@@ -568,7 +574,9 @@ class BaselineEntry:
         }
 
     @classmethod
-    def from_finding(cls, finding: "DebtFinding", scanner_version: str = "1.0.0") -> "BaselineEntry":
+    def from_finding(
+        cls, finding: "DebtFinding", scanner_version: str = "1.0.0"
+    ) -> "BaselineEntry":
         """Create a baseline entry from a DebtFinding."""
         return cls(
             fingerprint=finding.fingerprint,
@@ -578,7 +586,8 @@ class BaselineEntry:
             severity=finding.severity.value,
             title=finding.title,
             file_path=finding.file_path,
-            symbol=finding.metrics.get("function_name") or finding.metrics.get("symbol"),
+            symbol=finding.metrics.get("function_name")
+            or finding.metrics.get("symbol"),
             scanner_version=scanner_version,
         )
 
@@ -611,9 +620,7 @@ class BaselineFile:
             "project_name": self.project_name,
             "scanner_version": self.scanner_version,
             "fingerprint_schema_version": self.fingerprint_schema_version,
-            "findings": {
-                fp: entry.to_dict() for fp, entry in self.findings.items()
-            },
+            "findings": {fp: entry.to_dict() for fp, entry in self.findings.items()},
             "stats": {
                 "total_accepted": len(self.findings),
                 "by_category": by_category,
@@ -676,9 +683,13 @@ class BaselineDiff:
 
     new_findings: list[DebtFinding] = field(default_factory=list)
     resolved_findings: list[str] = field(default_factory=list)  # fingerprints
-    matched_findings: list[str] = field(default_factory=list)   # fingerprints
-    stale_entries: list[str] = field(default_factory=list)      # fingerprints in baseline but not scanned
-    version_changed_entries: list[str] = field(default_factory=list)  # fingerprints with old scanner_version
+    matched_findings: list[str] = field(default_factory=list)  # fingerprints
+    stale_entries: list[str] = field(
+        default_factory=list
+    )  # fingerprints in baseline but not scanned
+    version_changed_entries: list[str] = field(
+        default_factory=list
+    )  # fingerprints with old scanner_version
 
     @property
     def new_count(self) -> int:

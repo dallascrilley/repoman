@@ -6,11 +6,16 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tech_debt_scanner.models import DebtCategory, DebtFinding, DebtSubcategory, Severity
+from tech_debt_scanner.models import (
+    DebtCategory,
+    DebtFinding,
+    DebtSubcategory,
+    Severity,
+)
 from tech_debt_scanner.scanners.base import BaseScanner
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.config import ScannerConfig
+    pass
 
 
 class InfrastructureDebtScanner(BaseScanner):
@@ -59,7 +64,9 @@ class InfrastructureDebtScanner(BaseScanner):
             if path.exists():
                 if path.is_dir():
                     # Count workflow files
-                    workflow_files = list(path.glob("*.yml")) + list(path.glob("*.yaml"))
+                    workflow_files = list(path.glob("*.yml")) + list(
+                        path.glob("*.yaml")
+                    )
                     if workflow_files:
                         found_ci.append((name, len(workflow_files)))
                 else:
@@ -91,7 +98,9 @@ class InfrastructureDebtScanner(BaseScanner):
             ci_names = [name for name, _ in found_ci]
             for name, count in found_ci:
                 if name == "github_actions":
-                    findings.extend(self._check_github_actions(root / ".github" / "workflows"))
+                    findings.extend(
+                        self._check_github_actions(root / ".github" / "workflows")
+                    )
 
         return findings
 
@@ -106,10 +115,13 @@ class InfrastructureDebtScanner(BaseScanner):
                 continue
 
             # Check if tests are run in CI
-            has_test = bool(re.search(
-                r"\b(pytest|npm test|yarn test|cargo test|go test|rspec|jest|mocha)\b",
-                content, re.IGNORECASE
-            ))
+            has_test = bool(
+                re.search(
+                    r"\b(pytest|npm test|yarn test|cargo test|go test|rspec|jest|mocha)\b",
+                    content,
+                    re.IGNORECASE,
+                )
+            )
 
             if not has_test:
                 findings.append(
@@ -131,10 +143,13 @@ class InfrastructureDebtScanner(BaseScanner):
                 )
 
             # Check for linting/formatting
-            has_lint = bool(re.search(
-                r"\b(ruff|flake8|pylint|eslint|prettier|clippy|golangci-lint)\b",
-                content, re.IGNORECASE
-            ))
+            has_lint = bool(
+                re.search(
+                    r"\b(ruff|flake8|pylint|eslint|prettier|clippy|golangci-lint)\b",
+                    content,
+                    re.IGNORECASE,
+                )
+            )
             if not has_lint:
                 findings.append(
                     self._make_finding(
@@ -164,7 +179,8 @@ class InfrastructureDebtScanner(BaseScanner):
         root = self.config.project_root
 
         deployment_indicators = {
-            "dockerfile": list(root.glob("**/Dockerfile*")) + list(root.glob("**/Containerfile*")),
+            "dockerfile": list(root.glob("**/Dockerfile*"))
+            + list(root.glob("**/Containerfile*")),
             "docker_compose": list(root.glob("**/docker-compose*.yml")),
             "kubernetes": list(root.glob("**/*.yaml")),
             "terraform": list(root.glob("**/*.tf")),
@@ -321,7 +337,9 @@ class InfrastructureDebtScanner(BaseScanner):
 
         # Check for dependabot or renovate
         has_dependabot = (root / ".github" / "dependabot.yml").exists()
-        has_renovate = (root / "renovate.json").exists() or (root / ".renovaterc").exists()
+        has_renovate = (root / "renovate.json").exists() or (
+            root / ".renovaterc"
+        ).exists()
 
         if not has_dependabot and not has_renovate:
             findings.append(

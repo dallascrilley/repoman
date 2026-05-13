@@ -16,7 +16,9 @@ class JSONReporter:
     def __init__(self, indent: int = 2):
         self.indent = indent
 
-    def report(self, result: "ScanResult", output_path: str | Path | None = None) -> str:
+    def report(
+        self, result: "ScanResult", output_path: str | Path | None = None
+    ) -> str:
         """Generate JSON output.
 
         Args:
