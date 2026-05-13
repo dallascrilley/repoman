@@ -1,42 +1,44 @@
 # Handoff — tech-debt-scanner
 
-**Branch:** `main` (in sync with `origin/main`)  
-**Last commit:** `b9dd021` — feat(core): deduplicate findings by fingerprint before impact
+**Branch:** `main` (tracking `origin/main`, clean)  
+**HEAD:** `9119ec1` — chore(docs): add handoff snapshot for session continuity  
+**Prior feature tip:** `b9dd021` — feat(core): deduplicate findings by fingerprint before impact
 
-## In flight / just landed
+> This repo has **no** `.gsd/` slice layout — treat **`handoff.md`** as the cold-start pointer (not `SESSION_HANDOFF.md`, which is stale until someone rewrites it).
 
-- **td-814a9f** (P2): Dedupe findings by fingerprint before suppressions/impact — **implemented and pushed**; `td` shows it **awaiting review** (`ses_48e527`). Another session should `td approve td-814a9f` (or request changes) after reading the diff.
+## In flight / review
 
-## What changed (this line of work)
+- **td-814a9f** (P2): Dedupe by fingerprint — **landed on `main`** (`b9dd021`); still listed under **AWAITING YOUR REVIEW** in `td` (impl `ses_48e527`). Have another session **`td approve td-814a9f`** or request changes after diff review.
+- **td queue:** 17 issues awaiting review (P0–P3 mix); **3 ready to start:** `td-85fc6e`, `td-2c61b2`, `td-2136e0`.
 
-- New `tech_debt_scanner/dedupe.py`; pipeline calls it after scanners, before suppressions.
-- `DebtFinding.merged_from_finding_ids`, `ScanResult.duplicates_consolidated`; summary/NDJSON/console/Markdown surface the consolidation count.
-- NDJSON reporter guards `duplicates_consolidated` so mocks stay JSON-safe.
-- Tests: `tests/test_dedupe.py`.
+## What changed (recent, already on main)
+
+- **Dedupe:** `tech_debt_scanner/dedupe.py`; `core.py` runs dedupe after scanners, before suppressions; `merged_from_finding_ids`, `duplicates_consolidated`; reporters + safe NDJSON int read; `tests/test_dedupe.py`.
+- **Docs:** this `handoff.md` committed in `9119ec1`.
 
 ## Current state
 
-- **Working tree:** clean (`git status -sb` shows no local deltas).
-- **Tests:** `uv run pytest -q` → **102 passed** (verified 2026-05-13).
-- **Remote:** `main` pushed through `b9dd021`.
+- **Working tree:** clean.
+- **Tests:** `uv run pytest -q` → **102 passed** (verified on refresh).
+- **Remote:** `origin/main` includes through **`9119ec1`**.
 
 ## Next steps
 
-1. **Review queue:** From a non-implementer session, triage `td usage` “AWAITING YOUR REVIEW” list (17 issues) — approve or send back; includes **td-814a9f**.
-2. **Next implementation (ready to start per `td usage -q`):** **td-85fc6e** — replace fictional dollar costs with git-churn-based evidence (P2), or **td-2c61b2** / **td-2136e0** (P3) if you prefer lower priority.
-3. **Stale doc:** `SESSION_HANDOFF.md` still describes an older session (uncommitted counts, td-defe83 “next”) — **refresh or delete** when convenient so it does not contradict this handoff.
+1. **`td usage -q`** — confirm review vs ready lists; approve or bounce queued work.
+2. **Implement next P2:** `td start td-85fc6e` (git-churn-based cost evidence), unless product wants a P3 first.
+3. **Retire or rewrite `SESSION_HANDOFF.md`** — it contradicts current tree/queue.
 
 ## Commands to continue
 
 ```bash
 cd /Users/dallascrilley/Code/tech-debt-scanner
 td usage -q
-td start td-85fc6e   # example: next P2
+td start td-85fc6e
 uv run pytest -q
 ruff check .
 ```
 
 ## Open questions / risks
 
-- **td handoff** for td-814a9f may have hung on editor in a prior session; if review notes are missing, append via `td log` / `td handoff` non-interactively if your `td` supports it.
-- Many P0/P1 items still sit in “awaiting review” — backlog risk until someone approves or requeues.
+- Review backlog (17) blocks formal “done” in `td` even when code is on `main`.
+- No failing commands to report — none run red in this refresh.
