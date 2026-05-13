@@ -42,6 +42,19 @@ class TestingDebtScanner(BaseScanner):
 
     # Test directories
     TEST_DIRS = {"tests", "test", "spec", "__tests__", "testing", "t"}
+    TEST_SUPPORT_NAMES = {
+        "setup",
+        "setupTests",
+        "setup-tests",
+        "conftest",
+        "fixtures",
+        "fixture",
+        "helpers",
+        "helper",
+        "utils",
+        "mocks",
+        "mock",
+    }
 
     def scan(self, files: list[Path]) -> list[DebtFinding]:
         findings: list[DebtFinding] = []
@@ -245,37 +258,14 @@ class TestingDebtScanner(BaseScanner):
         """Find source files with no corresponding test file."""
         findings: list[DebtFinding] = []
 
-        # Separate source and test files
-        source_files: list[Path] = []
-        test_files: set[str] = set()
-
-        for fp in files:
-            is_test = any(re.search(p, Path(fp).name) for p in self.TEST_FILE_PATTERNS)
-            is_in_test_dir = any(d in fp.parts for d in self.TEST_DIRS)
-
-            if is_test or is_in_test_dir:
-                test_files.add(
-                    Path(fp)
-                    .stem.replace("test_", "")
-                    .replace("_test", "")
-                    .replace(".test", "")
-                    .replace(".spec", "")
-                )
-            else:
-                source_files.append(fp)
+        source_files = [fp for fp in files if not self._is_test_related_file(fp)]
+        test_files = [fp for fp in files if self._is_real_test_file(fp)]
+        test_targets = {candidate for tf in test_files for candidate in self._test_candidates(tf)}
 
         # Find source files without tests
         untested: list[Path] = []
         for sf in source_files:
-            stem = sf.stem
-            # Check various naming conventions
-            has_test = (
-                f"test_{stem}" in test_files
-                or f"{stem}_test" in test_files
-                or stem in test_files
-                or f"{stem}.test" in test_files
-                or f"{stem}.spec" in test_files
-            )
+            has_test = bool(self._source_candidates(sf) & test_targets)
             if not has_test:
                 untested.append(sf)
 
@@ -322,12 +312,7 @@ class TestingDebtScanner(BaseScanner):
         findings: list[DebtFinding] = []
 
         # Find test files
-        test_files = []
-        for fp in files:
-            is_test = any(re.search(p, Path(fp).name) for p in self.TEST_FILE_PATTERNS)
-            is_in_test_dir = any(d in fp.parts for d in self.TEST_DIRS)
-            if is_test or is_in_test_dir:
-                test_files.append(fp)
+        test_files = [fp for fp in files if self._is_real_test_file(fp)]
 
         if not test_files:
             return findings
@@ -397,16 +382,8 @@ class TestingDebtScanner(BaseScanner):
         findings: list[DebtFinding] = []
         th = self.config.thresholds.testing
 
-        source_count = 0
-        test_count = 0
-
-        for fp in files:
-            is_test = any(re.search(p, Path(fp).name) for p in self.TEST_FILE_PATTERNS)
-            is_in_test_dir = any(d in fp.parts for d in self.TEST_DIRS)
-            if is_test or is_in_test_dir:
-                test_count += 1
-            else:
-                source_count += 1
+        test_count = sum(1 for fp in files if self._is_real_test_file(fp))
+        source_count = sum(1 for fp in files if not self._is_test_related_file(fp))
 
         if source_count > 0:
             ratio = test_count / source_count
@@ -439,3 +416,67 @@ class TestingDebtScanner(BaseScanner):
                 )
 
         return findings
+
+    def _is_test_related_file(self, path: Path) -> bool:
+        """Return True for test-case files and test support files."""
+        file_name = path.name
+        return any(re.search(pattern, file_name) for pattern in self.TEST_FILE_PATTERNS) or any(
+            part in self.TEST_DIRS for part in path.parts
+        )
+
+    def _is_real_test_file(self, path: Path) -> bool:
+        """Return True only for files that likely contain executable test cases."""
+        if not self._is_test_related_file(path):
+            return False
+
+        stem_lower = path.stem.lower()
+        if any(re.search(pattern, path.name) for pattern in self.TEST_FILE_PATTERNS):
+            return True
+
+        if stem_lower in {name.lower() for name in self.TEST_SUPPORT_NAMES}:
+            return False
+
+        return not any(part.lower() in self.TEST_SUPPORT_NAMES for part in path.parts)
+
+    @staticmethod
+    def _normalize_test_stem(stem: str) -> str:
+        """Strip common test affixes from a file stem."""
+        normalized = stem
+        for prefix in ("test_", "spec_"):
+            if normalized.startswith(prefix):
+                normalized = normalized[len(prefix) :]
+        for suffix in ("_test", "_spec", ".test", ".spec", "-test", "-spec"):
+            if normalized.endswith(suffix):
+                normalized = normalized[: -len(suffix)]
+        return normalized
+
+    def _test_candidates(self, path: Path) -> set[str]:
+        """Return normalized match keys for a real test file."""
+        stem = self._normalize_test_stem(path.stem)
+        scoped_candidates = self._scoped_candidates(path, stem.lower())
+        candidates = scoped_candidates or {stem.lower()}
+
+        return candidates
+
+    def _source_candidates(self, path: Path) -> set[str]:
+        """Return normalized match keys for a source file."""
+        stem = path.stem.lower()
+        scoped_candidates = self._scoped_candidates(path, stem)
+        candidates = scoped_candidates or {stem}
+
+        return candidates
+
+    @staticmethod
+    def _scoped_candidates(path: Path, stem: str) -> set[str]:
+        """Return path-aware candidate keys for colocated route/component tests."""
+        lowered_parts = [part.lower() for part in path.parts]
+        candidates: set[str] = set()
+
+        for anchor in ("routes", "components"):
+            if anchor not in lowered_parts:
+                continue
+            anchor_idx = lowered_parts.index(anchor)
+            scoped_parts = lowered_parts[anchor_idx:-1] + [stem]
+            candidates.add("/".join(scoped_parts))
+
+        return candidates

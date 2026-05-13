@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -69,6 +70,21 @@ COMMENT_SYNTAX: dict[str, tuple[str, str | None]] = {
     "yaml": ("#", None),
     "sql": ("--", "/*"),
 }
+
+# Common generated artifacts that create noisy, non-actionable debt findings.
+GENERATED_FILE_GLOBS: tuple[str, ...] = (
+    "routeTree.gen.*",
+)
+GENERATED_PATH_SEGMENTS: tuple[str, ...] = (
+    "__generated__",
+    ".generated",
+)
+GENERATED_PATH_MARKERS: tuple[tuple[str, ...], ...] = (
+    ("src", "generated"),
+    ("app", "generated"),
+    ("lib", "generated"),
+    ("generated", "prisma"),
+)
 
 
 class FileCollector:
@@ -185,6 +201,9 @@ class FileCollector:
         if path.suffix not in self.config.include_extensions:
             return False
 
+        if self._is_generated_artifact(path):
+            return False
+
         # Check exclusion patterns
         path_str = str(path)
         for exclude in self.config.exclude_dirs:
@@ -195,6 +214,22 @@ class FileCollector:
                 return False
 
         return True
+
+    def _is_generated_artifact(self, path: Path) -> bool:
+        """Return True for common generated-code artifacts that should not be scored."""
+        parts = path.parts
+        if any(segment in parts for segment in GENERATED_PATH_SEGMENTS):
+            return True
+
+        lowered_parts = tuple(part.lower() for part in parts)
+        for marker in GENERATED_PATH_MARKERS:
+            marker_len = len(marker)
+            for idx in range(len(lowered_parts) - marker_len + 1):
+                if lowered_parts[idx : idx + marker_len] == marker:
+                    return True
+
+        file_name = path.name
+        return any(fnmatch(file_name, pattern) for pattern in GENERATED_FILE_GLOBS)
 
 
 class LanguageDetector:
