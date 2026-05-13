@@ -508,6 +508,62 @@ tech-debt-scan --explain v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7
       --reason 'Why this is acceptable'
 ```
 
+## Debt Forecast & Budget (td-0b0992)
+
+The scanner projects future debt scores, predicts threshold crossings, and estimates remediation capacity needed to stay healthy.
+
+### How it works
+
+After each scan, historical data is used to compute:
+
+1. **Trend** — average score delta across past scans
+2. **Projections** — estimated scores for the next 4 quarters
+3. **Threshold crossings** — predicted dates when grade drops below A/B/C/D
+4. **Remediation capacity** — hours per week/month needed to reverse or stabilize trend
+5. **Churn context** — git commit/file velocity as a risk multiplier
+
+### Requirements
+
+Forecasting activates automatically when `debt_history.json` contains ≥2 entries. Run scans regularly (e.g., weekly in CI) to build a reliable trend.
+
+### Example output (Markdown)
+
+```markdown
+## 📈 Debt Forecast & Budget
+
+**Trend:** worsening
+**Average delta:** -12.3 points per scan
+
+| Quarter | Projected Score |
+|---------|-----------------|
+| Q1 | 775 (C) |
+| Q2 | 738 (C) |
+| Q3 | 701 (C) |
+| Q4 | 664 (D) |
+
+### Remediation Capacity Needed
+
+| Period | Hours |
+|--------|-------|
+| Weekly | 6.5h |
+| Monthly | 26.0h |
+| Quarterly | 78.0h |
+
+### ⚠️ Threshold Crossings
+
+| Grade | Threshold | Projected Quarter | Risk |
+|-------|-----------|-------------------|------|
+| B | 800 | Q1 | high |
+| C | 700 | Q3 | medium |
+
+### Assumptions
+
+- Trend based on 4 historical scans (avg delta: -12.3 points per scan).
+- Threshold crossing estimates assume linear continuation of trend.
+- Churn rate: 45.2 commits/month, 18.3 files/month.
+- Capacity estimates assume average remediation effort per finding (3.5h) and churn-adjusted velocity.
+```
+
 ## Important Notes
 
 - Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline

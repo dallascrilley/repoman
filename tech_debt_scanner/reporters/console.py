@@ -364,6 +364,34 @@ class ConsoleReporter:
                 )
             print()
 
+        # Forecast (td-0b0992)
+        if result.trend_projection and result.trend_projection.get("projected_scores"):
+            proj = result.trend_projection
+            print("  FORECAST:")
+            print(f"    Trend: {proj.get('trend', 'unknown')}")
+            print(f"    Avg delta: {proj.get('average_delta', 0):.1f} points/scan")
+            scores = proj.get("projected_scores", {})
+            if scores:
+                print(
+                    "    Projected: "
+                    + " | ".join(f"{k}={v}" for k, v in scores.items())
+                )
+            capacity = proj.get("remediation_capacity", {})
+            if capacity:
+                print(
+                    f"    Capacity needed: {capacity.get('weekly_hours', 0):.1f}h/week, "
+                    f"{capacity.get('monthly_hours', 0):.1f}h/month"
+                )
+            crossings = proj.get("threshold_crossings", {})
+            if crossings:
+                print("    ⚠️  Threshold crossings:")
+                for grade, info in crossings.items():
+                    print(
+                        f"       Grade {grade} ({info['threshold']}): "
+                        f"{info['projected_quarter']} ({info['risk']} risk)"
+                    )
+            print()
+
         # Work packets (plain)
         wp = result.work_packets
         if wp.packets:
