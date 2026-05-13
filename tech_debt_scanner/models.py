@@ -352,22 +352,6 @@ class SuppressionResult:
             ],
         }
 
-    @property
-    def level(self) -> str:
-        """Human-readable debt level."""
-        if self.total >= 900:
-            return "Excellent"
-        elif self.total >= 800:
-            return "Good"
-        elif self.total >= 700:
-            return "Moderate"
-        elif self.total >= 600:
-            return "High"
-        elif self.total >= 400:
-            return "Critical"
-        else:
-            return "Severe"
-
 
 # ── Remediation Work Packets ────────────────────────────────────────────
 # Design record: td-c3dc78 — Generate Ordered Remediation Work Packets
