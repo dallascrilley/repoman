@@ -5,38 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from tech_debt_scanner.models import DebtCategory, Severity
+from tech_debt_scanner.reporters.cost_basis_text import (
+    cost_basis_counts as _cost_basis_counts,
+    format_cost_basis_summary as _format_cost_basis_summary,
+)
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.models import DebtFinding, ScanResult
-
-
-def _cost_basis_counts(findings: list["DebtFinding"]) -> dict[str, int]:
-    """Count findings by impact cost_basis (td-85fc6e)."""
-    counts: dict[str, int] = {}
-    for finding in findings:
-        basis = getattr(finding, "cost_basis", None) or "severity_heuristic"
-        counts[basis] = counts.get(basis, 0) + 1
-    return counts
-
-
-def _format_cost_basis_summary(counts: dict[str, int]) -> str:
-    """Single-line summary for console panels."""
-    labels = (
-        ("churn_evidence", "Git churn (evidence)"),
-        ("severity_heuristic", "Severity heuristic"),
-        ("manual_estimate", "Manual estimate"),
-    )
-    known = {key for key, _ in labels}
-    parts: list[str] = []
-    for key, label in labels:
-        n = counts.get(key, 0)
-        if n:
-            parts.append(f"{label}: {n}")
-    for key in sorted(k for k in counts if k not in known):
-        n = counts[key]
-        if n:
-            parts.append(f"{key}: {n}")
-    return " · ".join(parts) if parts else "—"
+    from tech_debt_scanner.models import ScanResult
 
 
 class ConsoleReporter:
@@ -441,7 +416,7 @@ class ConsoleReporter:
             for i, f in enumerate(result.quick_wins[:5], 1):
                 print(
                     f"    {i}. {f.title} (effort: {f.effort_hours}h, "
-                    f"annual cost: ${f.annual_cost:,.0f})"
+                    f"annual cost: ${f.annual_cost:,.0f}, basis: {f.cost_basis})"
                 )
             print()
 
