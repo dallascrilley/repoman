@@ -187,6 +187,67 @@ class MarkdownReporter:
                 )
             lines.append("")
 
+        # Forecast & Budget (td-0b0992)
+        if result.trend_projection and result.trend_projection.get("projected_scores"):
+            proj = result.trend_projection
+            lines.append("## 📈 Debt Forecast & Budget")
+            lines.append("")
+            lines.append(f"**Trend:** {proj.get('trend', 'unknown')}")
+            lines.append(
+                f"**Average delta:** {proj.get('average_delta', 0):.1f} points per scan"
+            )
+            lines.append("")
+
+            scores = proj.get("projected_scores", {})
+            if scores:
+                lines.append("| Quarter | Projected Score |")
+                lines.append("|---------|-----------------|")
+                for q, score in scores.items():
+                    grade = (
+                        "A"
+                        if score >= 900
+                        else (
+                            "B"
+                            if score >= 800
+                            else "C" if score >= 700 else "D" if score >= 600 else "F"
+                        )
+                    )
+                    lines.append(f"| {q} | {score} ({grade}) |")
+                lines.append("")
+
+            capacity = proj.get("remediation_capacity", {})
+            if capacity:
+                lines.append("### Remediation Capacity Needed")
+                lines.append("")
+                lines.append("| Period | Hours |")
+                lines.append("|--------|-------|")
+                lines.append(f"| Weekly | {capacity.get('weekly_hours', 0):.1f}h |")
+                lines.append(f"| Monthly | {capacity.get('monthly_hours', 0):.1f}h |")
+                lines.append(
+                    f"| Quarterly | {capacity.get('quarterly_hours', 0):.1f}h |"
+                )
+                lines.append("")
+
+            crossings = proj.get("threshold_crossings", {})
+            if crossings:
+                lines.append("### ⚠️ Threshold Crossings")
+                lines.append("")
+                lines.append("| Grade | Threshold | Projected Quarter | Risk |")
+                lines.append("|-------|-----------|-------------------|------|")
+                for grade, info in crossings.items():
+                    lines.append(
+                        f"| {grade} | {info['threshold']} | {info['projected_quarter']} | {info['risk']} |"
+                    )
+                lines.append("")
+
+            assumptions = proj.get("assumptions", [])
+            if assumptions:
+                lines.append("### Assumptions")
+                lines.append("")
+                for assumption in assumptions:
+                    lines.append(f"- {assumption}")
+                lines.append("")
+
         # Remediation Roadmap
         lines.append("## 📋 Remediation Roadmap")
         lines.append("")

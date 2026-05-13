@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from tech_debt_scanner.analyzers.forecast import ForecastAnalyzer
 from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
 from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.config import ScannerConfig
@@ -56,8 +57,9 @@ class TechDebtScanner:
         if self.config.scanners_enabled.get("agent_native_debt", True):
             self._scanners.append(AgentNativeDebtScanner(self.config))
 
-        # Analyzer
+        # Analyzers
         self.analyzer = ImpactAnalyzer(self.config)
+        self.forecast_analyzer = ForecastAnalyzer(self.config)
 
         # Reporters
         self.console_reporter = ConsoleReporter()
@@ -146,9 +148,9 @@ class TechDebtScanner:
         if result.score.previous_score is not None:
             result.score.delta = result.score.total - result.score.previous_score
 
-        # Step 7: Trend projection (skip in precommit for speed)
+        # Step 7: Trend projection & forecast (skip in precommit for speed)
         if result.history and not self.config.precommit_mode:
-            result.trend_projection = self._project_trend(result)
+            result.trend_projection = self.forecast_analyzer.analyze(result).to_dict()
 
         # Step 8: Save history (skip in precommit for speed)
         if self.config.history_enabled and not self.config.precommit_mode:
@@ -277,43 +279,6 @@ class TechDebtScanner:
         history[:] = filtered
 
         history_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
-
-    def _project_trend(self, result: ScanResult) -> dict[str, Any]:
-        """Project future debt trends based on historical data."""
-        if len(result.history) < 2:
-            return {
-                "projection": "insufficient_data",
-                "message": "Need at least 2 historical data points",
-            }
-
-        # Calculate average score change per scan
-        scores = [h["score"]["total"] for h in result.history[-6:]]
-        if len(scores) < 2:
-            return {"projection": "insufficient_data"}
-
-        deltas = [scores[i] - scores[i - 1] for i in range(1, len(scores))]
-        avg_delta = sum(deltas) / len(deltas)
-
-        # Project forward 4 quarters
-        projections = {}
-        current = result.score.total
-        for q in range(1, 5):
-            current += avg_delta
-            projections[f"Q{q}"] = max(0, min(1000, int(current)))
-
-        return {
-            "average_delta": round(avg_delta, 1),
-            "trend": (
-                "improving"
-                if avg_delta > 0
-                else "worsening" if avg_delta < 0 else "stable"
-            ),
-            "projected_scores": projections,
-            "data_points": len(scores),
-            "message": (
-                f"At current rate, debt score will reach {projections['Q4']} in 4 quarters"
-            ),
-        }
 
     def _handle_baseline(self, result: ScanResult, mode: str) -> ScanResult:
         """Handle baseline operations: diff, create, or update.
