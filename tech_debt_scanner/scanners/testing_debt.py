@@ -15,6 +15,7 @@ from tech_debt_scanner.models import (
 )
 from tech_debt_scanner.scanners.base import BaseScanner
 from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
+from tech_debt_scanner.utils.metrics import cap_effort_hours
 
 if TYPE_CHECKING:
     pass
@@ -65,7 +66,6 @@ class TestingDebtScanner(BaseScanner):
         """Parse coverage reports if available."""
         findings: list[DebtFinding] = []
         root = self.config.project_root
-        th = self.config.thresholds.testing
 
         # Check for coverage.xml (Python pytest-cov, PHP, etc.)
         coverage_xml = root / "coverage.xml"
@@ -140,8 +140,8 @@ class TestingDebtScanner(BaseScanner):
                             "Prioritize adding tests for the most-changed and most-critical "
                             "modules. Aim to increase coverage by 10% per sprint."
                         ),
-                        effort_hours=round(
-                            (th.min_coverage_pct - coverage_pct) * 0.5, 1
+                        effort_hours=cap_effort_hours(
+                            (th.min_coverage_pct - coverage_pct) * 0.5
                         ),
                     )
                 )
@@ -179,7 +179,7 @@ class TestingDebtScanner(BaseScanner):
                             "Add tests for these files starting with the most critical "
                             "business logic paths."
                         ),
-                        effort_hours=round(len(low_coverage_files) * 2.0, 1),
+                        effort_hours=cap_effort_hours(len(low_coverage_files) * 2.0),
                     )
                 )
 
@@ -228,8 +228,8 @@ class TestingDebtScanner(BaseScanner):
                             "target": th.min_coverage_pct,
                         },
                         remediation="Increase test coverage to meet the target threshold.",
-                        effort_hours=round(
-                            (th.min_coverage_pct - coverage_pct) * 0.5, 1
+                        effort_hours=cap_effort_hours(
+                            (th.min_coverage_pct - coverage_pct) * 0.5
                         ),
                     )
                 )
@@ -250,7 +250,6 @@ class TestingDebtScanner(BaseScanner):
         test_files: set[str] = set()
 
         for fp in files:
-            rel = str(fp)
             is_test = any(re.search(p, Path(fp).name) for p in self.TEST_FILE_PATTERNS)
             is_in_test_dir = any(d in fp.parts for d in self.TEST_DIRS)
 
@@ -310,7 +309,7 @@ class TestingDebtScanner(BaseScanner):
                         "or most critical untested files. Prioritize files with "
                         "business logic over simple data definitions."
                     ),
-                    effort_hours=round(len(untested) * 1.5, 1),
+                    effort_hours=cap_effort_hours(len(untested) * 1.5),
                 )
             )
 
@@ -321,7 +320,6 @@ class TestingDebtScanner(BaseScanner):
     def _scan_test_quality(self, files: list[Path]) -> list[DebtFinding]:
         """Check test file quality."""
         findings: list[DebtFinding] = []
-        th = self.config.thresholds.testing
 
         # Find test files
         test_files = []
@@ -386,7 +384,7 @@ class TestingDebtScanner(BaseScanner):
                         "Add meaningful assertions to these test files. Every test "
                         "should verify at least one expected behavior."
                     ),
-                    effort_hours=round(len(no_assert_tests) * 0.5, 1),
+                    effort_hours=cap_effort_hours(len(no_assert_tests) * 0.5),
                 )
             )
 
@@ -434,7 +432,7 @@ class TestingDebtScanner(BaseScanner):
                             "Increase test coverage by writing tests for untested modules. "
                             "Aim for at least 1 test file per source module."
                         ),
-                        effort_hours=round((source_count - test_count) * 1.0, 1),
+                        effort_hours=cap_effort_hours((source_count - test_count) * 1.0),
                     )
                 )
 

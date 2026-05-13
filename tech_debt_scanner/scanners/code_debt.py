@@ -12,13 +12,21 @@ from tech_debt_scanner.models import (
     Severity,
 )
 from tech_debt_scanner.scanners.base import BaseScanner
-from tech_debt_scanner.utils.file_utils import LanguageDetector, read_file_lines
+from tech_debt_scanner.utils.file_utils import (
+    LanguageDetector,
+    extract_code_snippet,
+    read_file_lines,
+)
 from tech_debt_scanner.utils.metrics import (
     calculate_cyclomatic_complexity,
     calculate_nesting_depth,
+    cap_effort_hours,
     count_lines,
     detect_duplicates,
+    effort_hours_from_cyclomatic_complexity,
+    effort_hours_from_duplicated_lines,
 )
+from tech_debt_scanner.utils.remediation_suggestions import suggest_extractions
 
 if TYPE_CHECKING:
     pass
@@ -63,7 +71,6 @@ class CodeDebtScanner(BaseScanner):
             return findings
 
         # Aggregate by file pair to avoid flooding
-        total_dup_lines = sum(d["lines"] for d in dup_blocks)
         affected_files: set[str] = set()
         for d in dup_blocks:
             affected_files.add(d["file_a"])
@@ -123,7 +130,7 @@ class CodeDebtScanner(BaseScanner):
                         f"Start with the largest block ({blocks[0]['lines']} lines in "
                         f"{Path(blocks[0]['file_a']).name}:{blocks[0]['line_a']})."
                     ),
-                    effort_hours=round(lines_dup * 0.1, 1),
+                    effort_hours=effort_hours_from_duplicated_lines(float(lines_dup)),
                     rule="duplication",
                     confidence=0.85,
                     evidence=[
@@ -170,7 +177,7 @@ class CodeDebtScanner(BaseScanner):
                             f"Split {file_path.name} into focused modules by responsibility. "
                             f"Start by identifying distinct concerns within the file."
                         ),
-                        effort_hours=round(line_count["total"] * 0.02, 1),
+                        effort_hours=cap_effort_hours(line_count["total"] * 0.02),
                         rule="oversized-file",
                         confidence=0.95,
                         evidence=[
@@ -191,6 +198,7 @@ class CodeDebtScanner(BaseScanner):
 
             # Flag high-complexity functions
             per_func = complexity.get("per_function", {})
+            per_func_lines = complexity.get("per_function_lines", {})
             for func_name, func_cc in per_func.items():
                 if func_cc > th.max_per_function:
                     severity = (
@@ -198,6 +206,26 @@ class CodeDebtScanner(BaseScanner):
                         if func_cc > 30
                         else Severity.HIGH if func_cc > 20 else Severity.MEDIUM
                     )
+                    line_info = per_func_lines.get(func_name, {})
+                    func_start = line_info.get("start_line")
+                    func_end = line_info.get("end_line")
+                    snippet = extract_code_snippet(
+                        lines, func_start, func_end, max_lines=15
+                    )
+                    suggestions = suggest_extractions(
+                        lines, func_name, func_start, func_end, max_suggestions=3
+                    )
+                    remediation = (
+                        f"Refactor {func_name}() by extracting sub-functions for each "
+                        f"branch of logic. Aim for CC <= {th.max_per_function}."
+                    )
+                    if suggestions:
+                        remediation += "\n\nSuggested extractions:\n"
+                        for s in suggestions:
+                            remediation += (
+                                f"  • {s['action']} lines {s['target_lines']} "
+                                f"into {s['new_name']}()\n"
+                            )
                     findings.append(
                         self._make_finding(
                             category=DebtCategory.CODE,
@@ -210,17 +238,19 @@ class CodeDebtScanner(BaseScanner):
                                 f"High complexity functions are error-prone and hard to test."
                             ),
                             file_path=str(file_path),
+                            line_start=func_start,
+                            line_end=func_end,
+                            code_snippet=snippet,
+                            suggested_changes=suggestions,
                             metrics={
                                 "cyclomatic_complexity": func_cc,
                                 "threshold": th.max_per_function,
                                 "function_name": func_name,
                             },
-                            remediation=(
-                                f"Refactor {func_name}() by extracting sub-functions for each "
-                                f"branch of logic. Aim for CC <= {th.max_per_function}. "
-                                f"Consider the Strategy or State pattern for complex branching."
+                            remediation=remediation,
+                            effort_hours=effort_hours_from_cyclomatic_complexity(
+                                float(func_cc)
                             ),
-                            effort_hours=round(func_cc * 0.5, 1),
                             rule="high-complexity",
                             symbol=func_name,
                             confidence=0.95,
@@ -256,7 +286,9 @@ class CodeDebtScanner(BaseScanner):
                             "Consider grouping related functions into separate files "
                             "by domain concern."
                         ),
-                        effort_hours=round(complexity["total_complexity"] * 0.1, 1),
+                        effort_hours=effort_hours_from_cyclomatic_complexity(
+                            float(complexity["total_complexity"])
+                        ),
                         rule="complex-file",
                         confidence=0.9,
                         evidence=[
@@ -290,7 +322,7 @@ class CodeDebtScanner(BaseScanner):
                             "extracting nested blocks into well-named functions, or "
                             "using pattern matching where available."
                         ),
-                        effort_hours=round(nesting * 0.5, 1),
+                        effort_hours=cap_effort_hours(nesting * 0.5),
                         rule="deep-nesting",
                         confidence=0.95,
                         evidence=[
@@ -353,7 +385,7 @@ class CodeDebtScanner(BaseScanner):
                             f"Split {file_path.name} into smaller files by responsibility. "
                             f"Look for logical groupings of functions/classes."
                         ),
-                        effort_hours=round(line_count["total"] * 0.01, 1),
+                        effort_hours=cap_effort_hours(line_count["total"] * 0.01),
                         rule="long-file",
                         confidence=0.95,
                         evidence=[
@@ -423,6 +455,9 @@ class CodeDebtScanner(BaseScanner):
                         file_path=str(file_path),
                         line_start=func["start_line"],
                         line_end=func["end_line"],
+                        code_snippet=extract_code_snippet(
+                            lines, func["start_line"], func["end_line"], max_lines=15
+                        ),
                         metrics={
                             "function_lines": func_lines,
                             "threshold": th.max_function_lines,
@@ -432,7 +467,7 @@ class CodeDebtScanner(BaseScanner):
                             f"Extract logical blocks from {func['name']}() into smaller, "
                             f"well-named helper functions. Each function should do one thing well."
                         ),
-                        effort_hours=round(func_lines * 0.05, 1),
+                        effort_hours=cap_effort_hours(func_lines * 0.05),
                         rule="long-method",
                         symbol=func["name"],
                         confidence=0.95,
@@ -494,6 +529,7 @@ class CodeDebtScanner(BaseScanner):
                     else Severity.HIGH if class_lines > 1000 else Severity.MEDIUM
                 )
                 start_line = text[:start_pos].count("\n") + 1
+                end_line = start_line + class_lines
                 findings.append(
                     self._make_finding(
                         category=DebtCategory.CODE,
@@ -507,7 +543,10 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         file_path=str(file_path),
                         line_start=start_line,
-                        line_end=start_line + class_lines,
+                        line_end=end_line,
+                        code_snippet=extract_code_snippet(
+                            lines, start_line, end_line, max_lines=15
+                        ),
                         metrics={
                             "class_lines": class_lines,
                             "method_count": len(methods),
@@ -521,7 +560,7 @@ class CodeDebtScanner(BaseScanner):
                             f"or implement a cohesive responsibility. Extract these into "
                             f"new classes with clear interfaces."
                         ),
-                        effort_hours=round(class_lines * 0.03, 1),
+                        effort_hours=cap_effort_hours(class_lines * 0.03),
                         rule="god-class",
                         symbol=class_name,
                         confidence=0.85,
@@ -581,7 +620,7 @@ class CodeDebtScanner(BaseScanner):
                             "Review each TODO/FIXME marker. Either address the issue, "
                             "create a ticket, or remove stale markers."
                         ),
-                        effort_hours=round(total_markers * 0.5, 1),
+                        effort_hours=cap_effort_hours(total_markers * 0.5),
                         rule="many-markers",
                         confidence=0.7,
                         evidence=[
