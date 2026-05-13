@@ -22,25 +22,25 @@ last_reviewed: 2026-05-13
   proof_level: B
   status: validated
   validated_on: 2026-05-13
-  proof: .github/workflows/ci.yml
+  proof: ".github/workflows/ci.yml + https://github.com/DallasCrilleyMarTech/tech-debt-scanner/actions/runs/25829600608 (success, head 2874460)"
 
 - id: clean-install
   feature: Clean clone installs and runs without hidden dependencies
   test: Fresh clone → pip install -e . → tech-debt-scan produces output
   proof_required: Manual verification on clean environment
   proof_level: B
-  status: blocking
-  validated_on: null
-  proof: null
+  status: validated
+  validated_on: 2026-05-13
+  proof: "python3.12 -m venv /tmp/tds-clean-install; /tmp/tds-clean-install/bin/pip install -e \".[dev]\" from repo root; tech-debt-scan --help OK; tech-debt-scan --project-root <repo> --format json --output-dir /tmp/tds-scan-out wrote debt_report_*.json (verified 2026-05-13, main @ 2874460)."
 
 - id: release-tag
   feature: First semantic version tag exists
   test: git tag v1.0.0 exists and points to a commit on main
   proof_required: Tag visible on GitHub
   proof_level: B
-  status: blocking
-  validated_on: null
-  proof: null
+  status: validated
+  validated_on: 2026-05-13
+  proof: "git tag v1.0.0 → 996ae269d7cf4d74a6bdc1e21bf7935b8761578f (ancestor of main @ 2874460)"
 
 ## P1 — Launch-week polish (ship without, but ship soon after)
 
@@ -58,18 +58,18 @@ last_reviewed: 2026-05-13
   test: README or docs include a .pre-commit-config.yaml example
   proof_required: Documentation merged
   proof_level: C
-  status: blocking
-  validated_on: null
-  proof: null
+  status: validated
+  validated_on: 2026-05-13
+  proof: README.md (Precommit Mode + example .pre-commit-config.yaml)
 
 - id: baseline-docs
   feature: Baseline workflow is documented
   test: README explains --baseline-create, --baseline, --baseline-update
   proof_required: Documentation merged
   proof_level: C
-  status: blocking
-  validated_on: null
-  proof: null
+  status: validated
+  validated_on: 2026-05-13
+  proof: README.md (Baseline Management section with CLI examples)
 
 ## P2 — Fast-follow (post-launch)
 
