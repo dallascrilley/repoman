@@ -184,6 +184,7 @@ class SuppressionManager:
         result = SuppressionResult()
         filtered: list[DebtFinding] = []
         updated_entries = dict(file_entries)
+        dirty = False
 
         for finding in findings:
             fp = finding.fingerprint
@@ -202,12 +203,14 @@ class SuppressionManager:
                         owner="inline",
                     )
                     updated_entries[fp] = entry
+                    dirty = True
                     result.inline_matches.append(fp)
 
             if entry:
                 # Update last_seen
                 entry.last_seen = datetime.now().isoformat()
                 updated_entries[fp] = entry
+                dirty = True
 
                 if entry.is_expired:
                     result.expired.append(entry)
@@ -222,7 +225,7 @@ class SuppressionManager:
                 filtered.append(finding)
 
         # Persist updated last_seen timestamps
-        if updated_entries != file_entries:
+        if dirty:
             self.save(updated_entries)
 
         return filtered, result

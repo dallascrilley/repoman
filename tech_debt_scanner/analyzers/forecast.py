@@ -247,20 +247,21 @@ class ForecastAnalyzer:
 
         # If worsening, calculate how many findings to fix per period to reverse
         if avg_delta < 0:
-            delta_per_month = abs(avg_delta) * 3  # ~3 scans/quarter, so ~1/month
-            findings_to_fix_per_month = delta_per_month / avg_weight
-            monthly_hours = findings_to_fix_per_month * avg_effort
+            # avg_delta is per scan; ~3 scans/quarter → quarterly delta
+            delta_per_quarter = abs(avg_delta) * 3
+            findings_to_fix_per_quarter = delta_per_quarter / avg_weight
+            quarterly_hours = findings_to_fix_per_quarter * avg_effort
 
             # Add churn buffer: more churn = more capacity needed
             churn_multiplier = 1.0 + (churn.get("commits_per_month", 0) / 100)
-            monthly_hours *= churn_multiplier
+            quarterly_hours *= churn_multiplier
         else:
             # Stable or improving — maintenance capacity only
-            monthly_hours = len(findings) * avg_effort * 0.05  # 5% of total backlog
+            quarterly_hours = len(findings) * avg_effort * 0.15  # 5% per month
 
         return {
-            "weekly": monthly_hours / 4,
-            "monthly": monthly_hours,
-            "quarterly": monthly_hours * 3,
+            "weekly": quarterly_hours / 12,
+            "monthly": quarterly_hours / 3,
+            "quarterly": quarterly_hours,
             "avg_effort": avg_effort,
         }
