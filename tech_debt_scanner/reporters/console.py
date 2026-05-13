@@ -67,6 +67,19 @@ class ConsoleReporter:
         )
         console.print(score_panel)
 
+        if result.duplicates_consolidated:
+            console.print(
+                Panel(
+                    Text(
+                        f"{result.duplicates_consolidated} duplicate detector hit(s) "
+                        "consolidated by fingerprint (highest severity kept).",
+                        justify="center",
+                    ),
+                    title="🔗 Dedup",
+                    border_style="dim",
+                )
+            )
+
         # Baseline diff summary (td-e33b03)
         if result.baseline_diff is not None:
             diff = result.baseline_diff
@@ -305,6 +318,11 @@ class ConsoleReporter:
         print("=" * 60)
         print()
         print(f"  DEBT SCORE: {score.total} / 1000 [{score.grade}] — {score.level}")
+        if result.duplicates_consolidated:
+            print(
+                f"  🔗 {result.duplicates_consolidated} duplicate detector hit(s) "
+                "consolidated by fingerprint"
+            )
         print()
 
         # Baseline diff summary (plain)
