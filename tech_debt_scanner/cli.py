@@ -45,7 +45,7 @@ Examples:
     parser.add_argument(
         "--format",
         "-f",
-        choices=["console", "json", "markdown", "ndjson"],
+        choices=["console", "json", "markdown", "ndjson", "pr-review"],
         action="append",
         dest="formats",
         help="Output format(s). Can be specified multiple times.",
@@ -114,6 +114,14 @@ Examples:
         choices=["staged", "unstaged", "all"],
         default="staged",
         help="Which changed files to scan in precommit mode (default: staged)",
+    )
+    parser.add_argument(
+        "--pr-review",
+        action="store_true",
+        help=(
+            "PR review mode: scan changed files, diff against baseline, "
+            "and output a concise Markdown comment for GitHub"
+        ),
     )
     parser.add_argument(
         "--show-suppressed",
@@ -195,6 +203,12 @@ Examples:
         config.suppressions_file = str(args.suppressions_file)
     if args.show_suppressed:
         config.show_suppressed = True
+    if args.pr_review:
+        config.precommit_mode = True
+        config.precommit_scope = "all"
+        config.history_enabled = False
+        if not args.formats:
+            config.output_formats = ["pr-review"]
 
     # Handle suppression management commands (no scan needed)
     if args.suppress:
@@ -232,7 +246,7 @@ Examples:
 
     # Determine baseline mode from CLI flags
     baseline_mode = None
-    if args.baseline:
+    if args.baseline or args.pr_review:
         baseline_mode = "diff"
     elif args.baseline_create:
         baseline_mode = "create"

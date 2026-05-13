@@ -16,6 +16,7 @@ from tech_debt_scanner.reporters.console import ConsoleReporter
 from tech_debt_scanner.reporters.json_reporter import JSONReporter
 from tech_debt_scanner.reporters.markdown import MarkdownReporter
 from tech_debt_scanner.reporters.ndjson_reporter import NDJSONReporter
+from tech_debt_scanner.reporters.pr_review import PRReviewReporter
 from tech_debt_scanner.scanners.agent_native_debt import AgentNativeDebtScanner
 from tech_debt_scanner.scanners.architecture_debt import ArchitectureDebtScanner
 from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
@@ -63,6 +64,7 @@ class TechDebtScanner:
         self.json_reporter = JSONReporter()
         self.markdown_reporter = MarkdownReporter()
         self.ndjson_reporter = NDJSONReporter()
+        self.pr_review_reporter = PRReviewReporter()
 
     def run(self, baseline_mode: str | None = None) -> ScanResult:
         """Execute the full tech debt scanning pipeline.
@@ -193,6 +195,10 @@ class TechDebtScanner:
                 ndjson_path = output_dir / f"debt_report_{timestamp}.ndjson"
                 self.ndjson_reporter.report(result, ndjson_path)
                 print(f"  📄 NDJSON report saved to: {ndjson_path}")
+
+            elif fmt == "pr-review":
+                comment = self.pr_review_reporter.report(result)
+                print(comment)
 
     def check_gates(self, result: ScanResult) -> tuple[bool, list[str]]:
         """Check if the result passes configured quality gates.
