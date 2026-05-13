@@ -15,7 +15,6 @@ from tech_debt_scanner.models import (
     compute_fingerprint,
 )
 
-
 # ── Test Helpers ───────────────────────────────────────────────────────
 
 _counter = 0

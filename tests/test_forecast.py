@@ -15,7 +15,6 @@ from tech_debt_scanner.models import (
     Severity,
 )
 
-
 # ── Helpers ────────────────────────────────────────────────────────────
 
 

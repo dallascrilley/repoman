@@ -17,7 +17,6 @@ from tech_debt_scanner.models import (
 from tech_debt_scanner.reporters.ndjson_reporter import NDJSONReporter
 from tech_debt_scanner.utils.file_utils import FileCollector
 
-
 # ── Helpers ────────────────────────────────────────────────────────────
 
 
