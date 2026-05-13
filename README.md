@@ -21,7 +21,7 @@
 
 ## Installation
 
-Install from source (PyPI package name reserved for a future release):
+Install from source:
 
 ```bash
 git clone https://github.com/DallasCrilleyMarTech/tech-debt-scanner.git
@@ -251,7 +251,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install tech-debt-scanner
+      - run: pip install -e ".[dev]"
       - run: tech-debt-scan --ci --fail-on-critical
 ```
 
