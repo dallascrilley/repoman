@@ -366,6 +366,16 @@ def _print_explanation(finding, result) -> None:
     print("  Impact & Cost:")
     print(f"    Impact Score:   {finding.impact_score:.1f}")
     print(f"    Annual Cost:    ${finding.annual_cost:,.0f}")
+    basis = getattr(finding, "cost_basis", None) or "severity_heuristic"
+    basis_note = {
+        "churn_evidence": "git commit churn in scan window (see evidence)",
+        "severity_heuristic": "severity-tier default (no / weak churn signal)",
+        "manual_estimate": "estimated_waste_hours_per_month in metrics",
+    }.get(basis, basis)
+    print(f"    Cost basis:     {basis} — {basis_note}")
+    est = getattr(finding, "estimated_annual_cost", None)
+    if est is not None and abs(float(est) - float(finding.annual_cost)) > 0.01:
+        print(f"    Est. annual $:  ${float(est):,.0f}")
     print(f"    Effort:         {finding.effort_hours:.1f} hours")
     print(f"    ROI:            {finding.roi_months:.1f} months")
     print(f"    Confidence:     {finding.confidence:.0%} ({finding.confidence_label})")

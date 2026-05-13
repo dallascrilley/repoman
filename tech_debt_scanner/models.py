@@ -141,6 +141,10 @@ class DebtFinding:
     # Calculated during impact analysis
     impact_score: float = 0.0
     annual_cost: float = 0.0
+    # Same currency as annual_cost; explicit alias for reports (td-85fc6e)
+    estimated_annual_cost: float = 0.0
+    # churn_evidence | severity_heuristic | manual_estimate
+    cost_basis: str = "severity_heuristic"
     roi_months: float = 0.0
 
     # Metadata
@@ -646,6 +650,8 @@ class ScanResult:
             "effort_hours": finding.effort_hours,
             "impact_score": finding.impact_score,
             "annual_cost": finding.annual_cost,
+            "estimated_annual_cost": finding.estimated_annual_cost,
+            "cost_basis": finding.cost_basis,
             "roi_months": finding.roi_months,
             "confidence": finding.confidence,
             "evidence": finding.evidence,
