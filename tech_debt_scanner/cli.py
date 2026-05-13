@@ -357,6 +357,12 @@ def _print_explanation(finding, result) -> None:
             print(f"    • {key}: {val}")
         print()
 
+    if finding.code_snippet:
+        print("  Code Context:")
+        for line in finding.code_snippet.split("\n"):
+            print(f"    {line}")
+        print()
+
     print("  Impact & Cost:")
     print(f"    Impact Score:   {finding.impact_score:.1f}")
     print(f"    Annual Cost:    ${finding.annual_cost:,.0f}")
@@ -365,9 +371,19 @@ def _print_explanation(finding, result) -> None:
     print(f"    Confidence:     {finding.confidence:.0%} ({finding.confidence_label})")
     print()
 
+    if finding.suggested_changes:
+        print("  Suggested Changes:")
+        for s in finding.suggested_changes:
+            print(
+                f"    • [{s['action'].upper()}] lines {s['target_lines']} → {s['new_name']}()"
+            )
+            print(f"      {s['rationale']}")
+        print()
+
     if finding.remediation:
         print("  Remediation:")
-        print(f"    {finding.remediation}")
+        for line in finding.remediation.split("\n"):
+            print(f"    {line}")
         print()
 
     print("  Verification Steps:")

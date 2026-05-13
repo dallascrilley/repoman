@@ -302,7 +302,6 @@ def calculate_debt_score(
     """
     import math
 
-
     if isinstance(findings, list) and findings and hasattr(findings[0], "severity"):
         # findings are DebtFinding objects
         deductions = sum(f.severity.weight for f in findings)

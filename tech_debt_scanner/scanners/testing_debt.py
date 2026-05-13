@@ -432,7 +432,9 @@ class TestingDebtScanner(BaseScanner):
                             "Increase test coverage by writing tests for untested modules. "
                             "Aim for at least 1 test file per source module."
                         ),
-                        effort_hours=cap_effort_hours((source_count - test_count) * 1.0),
+                        effort_hours=cap_effort_hours(
+                            (source_count - test_count) * 1.0
+                        ),
                     )
                 )
 
