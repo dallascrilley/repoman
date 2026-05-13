@@ -29,7 +29,7 @@ cd tech-debt-scanner
 pip install -e ".[dev]"
 ```
 
-Requires Python 3.10+.
+Requires Python 3.10+. Release history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quick Start
 
