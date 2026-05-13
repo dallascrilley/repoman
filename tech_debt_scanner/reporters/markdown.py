@@ -58,6 +58,11 @@ class MarkdownReporter:
             f"| **Debt Score** | {score.total} / 1000 ({score.grade}) — {score.level} |"
         )
         lines.append(f"| **Total Findings** | {result.total_findings} |")
+        if result.duplicates_consolidated:
+            lines.append(
+                f"| **Duplicates consolidated** | {result.duplicates_consolidated} "
+                "(same fingerprint) |"
+            )
         lines.append(f"| **Critical Items** | {result.critical_count} |")
         lines.append(f"| **High Priority** | {result.high_count} |")
         lines.append(f"| **Quick Wins** | {len(result.quick_wins)} |")

@@ -37,6 +37,10 @@ class NDJSONReporter:
         lines: list[str] = []
 
         # Summary record
+        dup_raw = getattr(result, "duplicates_consolidated", 0)
+        dup_n = (
+            dup_raw if isinstance(dup_raw, int) and not isinstance(dup_raw, bool) else 0
+        )
         summary = {
             "type": "summary",
             "project": result.project_name,
@@ -50,6 +54,7 @@ class NDJSONReporter:
             "score": result.score.total,
             "grade": result.score.grade,
             "files_scanned": result.total_files_scanned,
+            "duplicates_consolidated": dup_n,
         }
         lines.append(json.dumps(summary, ensure_ascii=False))
 

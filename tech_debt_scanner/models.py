@@ -150,6 +150,9 @@ class DebtFinding:
     rule: str = ""  # Detection rule id (e.g. "high-complexity")
     fingerprint: str = ""  # Cross-scan stable fingerprint (v1:...)
 
+    # Fingerprint dedupe (td-814a9f) — other finding ids merged into this row
+    merged_from_finding_ids: list[str] = field(default_factory=list)
+
     # Confidence and evidence (td-f7e4a9)
     confidence: float = 1.0  # 0.0–1.0; 1.0 = certain, 0.0 = heuristic guess
     evidence: list[str] = field(default_factory=list)  # Supporting evidence strings
@@ -520,6 +523,9 @@ class ScanResult:
     expired_suppressions: list[SuppressionEntry] = field(default_factory=list)
     suppressed_findings: list[DebtFinding] = field(default_factory=list)
 
+    # Fingerprint dedupe (td-814a9f)
+    duplicates_consolidated: int = 0
+
     @property
     def critical_count(self) -> int:
         return sum(1 for f in self.findings if f.severity == Severity.CRITICAL)
@@ -571,6 +577,7 @@ class ScanResult:
                 "high": self.high_count,
                 "medium": self.medium_count,
                 "low": self.low_count,
+                "duplicates_consolidated": self.duplicates_consolidated,
             },
             "categories": {
                 cat.value: {
@@ -642,6 +649,11 @@ class ScanResult:
             "roi_months": finding.roi_months,
             "confidence": finding.confidence,
             "evidence": finding.evidence,
+            **(
+                {"merged_from_finding_ids": finding.merged_from_finding_ids}
+                if finding.merged_from_finding_ids
+                else {}
+            ),
         }
 
 

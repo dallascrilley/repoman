@@ -11,6 +11,7 @@ from tech_debt_scanner.analyzers.forecast import ForecastAnalyzer
 from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
 from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.dedupe import deduplicate_findings_by_fingerprint
 from tech_debt_scanner.models import ScanResult
 from tech_debt_scanner.suppressions import SuppressionManager
 from tech_debt_scanner.reporters.console import ConsoleReporter
@@ -111,6 +112,11 @@ class TechDebtScanner:
                 import sys
 
                 print(f"Warning: scanner '{scanner.name}' failed: {e}", file=sys.stderr)
+
+        # Step 3a: Deduplicate identical fingerprints (td-814a9f)
+        deduped, dup_n = deduplicate_findings_by_fingerprint(result.findings)
+        result.findings = deduped
+        result.duplicates_consolidated = dup_n
 
         # Step 3b: Apply suppressions (td-f7eb39)
         if self.config.suppressions_enabled:
