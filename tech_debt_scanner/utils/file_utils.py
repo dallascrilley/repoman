@@ -76,6 +76,8 @@ class FileCollector:
 
     def __init__(self, config: "ScannerConfig"):
         self.config = config
+        #: Populated after :meth:`collect` — diagnostics (e.g. root fallback).
+        self.collection_notes: list[str] = []
 
     def collect_changed(self, scope: str = "staged") -> list[Path]:
         """Collect only changed/staged source files for pre-commit scans.
@@ -86,6 +88,8 @@ class FileCollector:
         Returns:
             A sorted list of changed Path objects that match inclusion rules.
         """
+        self.collection_notes = []
+
         from tech_debt_scanner.utils.git_utils import GitAnalyzer
 
         git = GitAnalyzer(self.config.project_root)
@@ -105,24 +109,75 @@ class FileCollector:
     def collect(self) -> list[Path]:
         """Collect all source files matching the configuration.
 
+        If every configured ``include_dirs`` entry is missing or yields no
+        matching files, and the project root was not already included, falls
+        back to scanning ``project_root`` once (same extension / exclude
+        rules). Notes are stored in :attr:`collection_notes`.
+
         Returns:
             A sorted list of Path objects.
         """
-        files: list[Path] = []
+        self.collection_notes = []
         root = self.config.project_root
 
+        collected: list[Path] = []
         for inc_dir in self.config.include_dirs:
-            dir_path = root / inc_dir
-            if not dir_path.exists():
-                continue
+            collected.extend(self._collect_tree(root / inc_dir))
 
-            for file_path in dir_path.rglob("*"):
-                if file_path.is_file() and self._should_include(file_path):
-                    files.append(file_path)
+        unique = self._dedupe_sorted_paths(collected)
 
-        # Sort for deterministic output
-        files.sort()
-        return files
+        root_resolved = root.resolve()
+        root_was_covered = False
+        for inc_dir in self.config.include_dirs:
+            candidate = root / inc_dir
+            if candidate.exists() and candidate.resolve() == root_resolved:
+                root_was_covered = True
+                break
+
+        if unique:
+            return unique
+
+        if not root_was_covered:
+            fallback = self._dedupe_sorted_paths(self._collect_tree(root))
+            if fallback:
+                self.collection_notes.append(
+                    f"No source files under configured include_dirs "
+                    f"{self.config.include_dirs!r}; scanned the project root instead. "
+                    "Narrow scope with target.include_dirs in config.yaml or --include-dirs."
+                )
+                return fallback
+            self.collection_notes.append(
+                f"No source files under include_dirs {self.config.include_dirs!r} or under "
+                "the project root with current include_extensions and exclude_dirs."
+            )
+            return []
+
+        self.collection_notes.append(
+            "No source files matched include_extensions under configured paths."
+        )
+        return []
+
+    def _collect_tree(self, dir_path: Path) -> list[Path]:
+        """Collect matching files under a single directory tree."""
+        out: list[Path] = []
+        if not dir_path.exists() or not dir_path.is_dir():
+            return out
+        for file_path in dir_path.rglob("*"):
+            if file_path.is_file() and self._should_include(file_path):
+                out.append(file_path)
+        return out
+
+    @staticmethod
+    def _dedupe_sorted_paths(paths: list[Path]) -> list[Path]:
+        """Stable, deterministic ordering; one path per resolved file."""
+        by_resolved: dict[Path, Path] = {}
+        for p in paths:
+            try:
+                key = p.resolve()
+            except OSError:
+                key = p
+            by_resolved.setdefault(key, p)
+        return sorted(by_resolved.values(), key=lambda x: str(x))
 
     def _should_include(self, path: Path) -> bool:
         """Check if a file should be included in the scan."""

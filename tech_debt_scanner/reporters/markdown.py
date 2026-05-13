@@ -52,6 +52,12 @@ class MarkdownReporter:
         lines.append(f"**Lines Analyzed:** {result.total_lines_scanned:,}")
         lines.append(f"**Scan Duration:** {result.scan_duration_seconds:.1f}s")
         lines.append("")
+        if result.scan_notes:
+            lines.append("## Scan scope")
+            lines.append("")
+            for note in result.scan_notes:
+                lines.append(f"- {note}")
+            lines.append("")
 
         # Executive Summary
         lines.append("## Executive Summary")

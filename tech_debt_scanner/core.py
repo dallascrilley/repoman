@@ -97,6 +97,7 @@ class TechDebtScanner:
             files = collector.collect_changed(scope=self.config.precommit_scope)
         else:
             files = collector.collect()
+        result.scan_notes.extend(collector.collection_notes)
         result.total_files_scanned = len(files)
 
         # Step 2: Count total lines

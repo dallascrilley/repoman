@@ -530,6 +530,9 @@ class ScanResult:
     # Fingerprint dedupe (td-814a9f)
     duplicates_consolidated: int = 0
 
+    # Collection diagnostics (e.g. include_dirs vs project-root fallback)
+    scan_notes: list[str] = field(default_factory=list)
+
     @property
     def critical_count(self) -> int:
         return sum(1 for f in self.findings if f.severity == Severity.CRITICAL)
@@ -596,6 +599,7 @@ class ScanResult:
             },
             "files_scanned": self.total_files_scanned,
             "lines_scanned": self.total_lines_scanned,
+            "scan_notes": list(self.scan_notes),
             "quick_wins": len(self.quick_wins),
             "findings": [self._finding_dict(f) for f in self.findings],
             "roadmap": self.roadmap,
