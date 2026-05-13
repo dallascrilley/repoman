@@ -372,6 +372,80 @@ Set in `config.yaml` under `suppressions.behavior`.
 - **Last seen**: Updated automatically on every scan that matches the fingerprint
 - **Inline vs file**: Inline comments are extracted during scanning and treated the same as file-based suppressions
 
+## PR Review Mode (td-75d93a)
+
+Scan changed files in a pull request, diff against baseline, and emit a concise Markdown comment suitable for GitHub.
+
+### Usage
+
+```bash
+# Run in PR review mode — outputs a GitHub-ready Markdown comment
+tech-debt-scan --pr-review
+
+# Pipe into GitHub CLI
+tech-debt-scan --pr-review | gh pr comment --body-file -
+```
+
+### What it does
+
+1. Scans all changed files (staged + unstaged)
+2. Runs baseline diff — only **new** findings are reported
+3. Outputs a concise Markdown comment to stdout
+4. Exit code is non-zero if new critical/high findings exist
+
+### Output format
+
+```markdown
+## 🔍 Tech Debt Scan — PR Review
+
+⚠️ **3 new finding(s)** detected in changed files.
+
+- 🔴 **1** critical
+- 🟠 **2** high
+
+### Actionable Findings
+**[CRITICAL]** High complexity: process() has CC=25
+- **Location:** `src/main.py:42`
+- **Rule:** `high-complexity`
+- **Remediation:** Extract helper functions to reduce cyclomatic complexity
+- **Fingerprint:** `v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8`
+
+---
+*If a finding is a false positive or intentionally accepted, suppress it with:*
+```bash
+tech-debt-scan --suppress <fingerprint> --reason 'Why this is OK'
+```
+*Or add an inline comment on the finding's line:* `# tds-suppress: reason`
+```
+
+### GitHub Actions Example
+
+```yaml
+name: Tech Debt PR Review
+on: [pull_request]
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e .
+      - run: tech-debt-scan --pr-review >> comment.md
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('comment.md', 'utf8');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
+```
+
 ## Important Notes
 
 - Scanners are designed to be resilient — one failing scanner logs a warning but doesn't block the pipeline
