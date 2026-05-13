@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from tech_debt_scanner.models import (
     DebtCategory,
@@ -15,6 +16,47 @@ if TYPE_CHECKING:
     from tech_debt_scanner.config import ScannerConfig
 
 
+def _relative_file_path(project_root: Path, file_path: str | None) -> str | None:
+    """Normalize finding path to repo-relative POSIX path for git lookups."""
+    if not file_path:
+        return None
+    root = project_root.resolve()
+    p = Path(file_path)
+    if p.is_absolute():
+        try:
+            rel = p.resolve().relative_to(root)
+        except ValueError:
+            rel = p
+    else:
+        rel = p
+    return str(rel).replace("\\", "/").lstrip("./")
+
+
+def _severity_hours_per_month(severity_value: str) -> float:
+    """Conservative monthly waste hours when git churn is unavailable."""
+    severity_hours_map = {
+        "critical": 20,
+        "high": 10,
+        "medium": 4,
+        "low": 0.2,
+    }
+    return float(severity_hours_map.get(severity_value, 2))
+
+
+def _monthly_hours_from_churn(churn: dict[str, Any], severity_value: str) -> float:
+    """Map commit churn to estimated monthly rework/review hours (bounded)."""
+    cpm = float(churn.get("commits_per_month") or 0.0)
+    # Touch frequency → time sink; cap so single noisy file does not dominate.
+    base = min(35.0, cpm * 0.4)
+    mult = {"critical": 1.25, "high": 1.12, "medium": 1.0, "low": 0.85}.get(
+        severity_value, 1.0
+    )
+    avg_gap = churn.get("avg_days_between_commits")
+    if isinstance(avg_gap, (int, float)) and avg_gap < 5.0:
+        base *= 1.15
+    return base * mult
+
+
 class ImpactAnalyzer:
     """Calculates the real cost and impact of each debt finding.
 
@@ -25,6 +67,9 @@ class ImpactAnalyzer:
     - Priority-ordered remediation roadmap
     """
 
+    _CHURN_EVIDENCE_PREFIX = "Git churn (cost evidence):"
+    _COST_NOTE_PREFIX = "Cost estimate:"
+
     def __init__(self, config: "ScannerConfig"):
         self.config = config
         self.hourly_rate = config.impact.developer_hourly_rate
@@ -33,13 +78,17 @@ class ImpactAnalyzer:
         """Enrich all findings in a ScanResult with impact data.
 
         Modifies the ScanResult in place:
-        - Sets impact_score, annual_cost, roi_months on each finding
+        - Sets impact_score, annual_cost, estimated_annual_cost, cost_basis, roi_months
         - Populates quick_wins (advisory findings excluded)
         - Builds the remediation roadmap (with advisory section)
         - Calculates the overall debt score (advisory findings excluded)
         """
+        churn_by_file = self._build_churn_index(result.findings)
+
         for finding in result.findings:
-            self._calculate_impact(finding)
+            rel = _relative_file_path(self.config.project_root, finding.file_path)
+            churn = churn_by_file.get(rel) if rel else None
+            self._calculate_impact(finding, churn)
 
         # Sort by impact score descending
         result.findings.sort(key=lambda f: f.impact_score, reverse=True)
@@ -62,6 +111,38 @@ class ImpactAnalyzer:
 
         # Calculate debt score from scored findings only
         result.score = self._calculate_score(result, scored)
+
+    def _build_churn_index(
+        self, findings: list[DebtFinding]
+    ) -> dict[str, dict[str, Any]]:
+        """Collect per-file churn once per scan (skipped in precommit for speed)."""
+        if self.config.precommit_mode:
+            return {}
+
+        from tech_debt_scanner.utils.git_utils import GitAnalyzer
+
+        git = GitAnalyzer(self.config.project_root)
+        if not git.available:
+            return {}
+
+        months = self.config.impact.churn_window_months
+        paths: set[str] = set()
+        for f in findings:
+            rel = _relative_file_path(self.config.project_root, f.file_path)
+            if rel:
+                paths.add(rel)
+
+        return {rel: git.get_file_churn(rel, months=months) for rel in paths}
+
+    def _strip_computed_cost_annotations(self, finding: DebtFinding) -> None:
+        """Remove prior run's churn/cost lines so re-analysis (e.g. baseline) does not duplicate."""
+        finding.evidence = [
+            e
+            for e in finding.evidence
+            if not e.startswith(self._CHURN_EVIDENCE_PREFIX)
+            and not e.startswith(self._COST_NOTE_PREFIX)
+        ]
+        finding.metrics.pop("churn", None)
 
     def _find_quick_wins(self, findings: list[DebtFinding], qw) -> list[DebtFinding]:
         """Identify quick wins: low effort AND (high impact OR high cost OR fast ROI).
@@ -92,8 +173,12 @@ class ImpactAnalyzer:
         )
         return quick_wins
 
-    def _calculate_impact(self, finding: DebtFinding) -> None:
+    def _calculate_impact(
+        self, finding: DebtFinding, churn: dict[str, Any] | None
+    ) -> None:
         """Calculate impact metrics for a single finding."""
+        self._strip_computed_cost_annotations(finding)
+
         sev_weight = self.config.impact.severity_weights.get(finding.severity.value, 20)
 
         # Frequency factor: how many places/sites are affected
@@ -106,20 +191,44 @@ class ImpactAnalyzer:
             sev_weight * freq * self.config.impact.frequency_multiplier / 10, 1
         )
 
-        # Annual cost estimate
-        # Assume: the finding causes wasted dev time proportional to its impact
-        monthly_hours_wasted = finding.metrics.get("estimated_waste_hours_per_month", 0)
-        if monthly_hours_wasted == 0:
-            # Estimate from severity and effort
-            severity_hours_map = {
-                "critical": 20,
-                "high": 10,
-                "medium": 4,
-                "low": 0.2,
-            }
-            monthly_hours_wasted = severity_hours_map.get(finding.severity.value, 2)
+        sev_val = finding.severity.value
+        manual_hours = finding.metrics.get("estimated_waste_hours_per_month", 0)
+        if isinstance(manual_hours, (int, float)) and manual_hours > 0:
+            monthly_hours_wasted = float(manual_hours)
+            finding.cost_basis = "manual_estimate"
+        else:
+            churn = churn or {}
+            commits = int(churn.get("commits_in_window", 0) or 0)
+            sufficient = bool(churn.get("history_sufficient"))
+            if commits > 0 and sufficient:
+                monthly_hours_wasted = _monthly_hours_from_churn(churn, sev_val)
+                finding.cost_basis = "churn_evidence"
+            else:
+                monthly_hours_wasted = _severity_hours_per_month(sev_val)
+                finding.cost_basis = "severity_heuristic"
+
+            if commits > 0:
+                window_m = churn.get("window_months", self.config.impact.churn_window_months)
+                avg_gap = churn.get("avg_days_between_commits")
+                gap_txt = (
+                    f"{avg_gap} days between touches"
+                    if isinstance(avg_gap, (int, float))
+                    else "n/a (single touch)"
+                )
+                finding.evidence.append(
+                    f"{self._CHURN_EVIDENCE_PREFIX} file appeared in {commits} commit(s) "
+                    f"over last {window_m} month(s); avg {gap_txt}."
+                )
+                if not sufficient:
+                    finding.evidence.append(
+                        f"{self._COST_NOTE_PREFIX} low_confidence — git window or touch "
+                        "count too small for churn-only costing; using severity heuristic."
+                    )
+
+        finding.metrics["churn"] = churn or {}
 
         finding.annual_cost = round(monthly_hours_wasted * 12 * self.hourly_rate, 2)
+        finding.estimated_annual_cost = finding.annual_cost
 
         # ROI: months to break even on remediation investment
         if finding.effort_hours > 0 and monthly_hours_wasted > 0:
@@ -170,6 +279,7 @@ class ImpactAnalyzer:
                 "impact_score": f.impact_score,
                 "effort_hours": f.effort_hours,
                 "annual_cost": f.annual_cost,
+                "cost_basis": f.cost_basis,
                 "roi_months": f.roi_months,
                 "remediation": f.remediation,
                 "file_path": f.file_path,
@@ -195,6 +305,7 @@ class ImpactAnalyzer:
                     "impact_score": f.impact_score,
                     "effort_hours": f.effort_hours,
                     "annual_cost": f.annual_cost,
+                    "cost_basis": f.cost_basis,
                     "roi_months": f.roi_months,
                     "remediation": f.remediation,
                     "file_path": f.file_path,

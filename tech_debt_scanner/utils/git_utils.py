@@ -117,6 +117,85 @@ class GitAnalyzer:
         except Exception:
             return {}
 
+    def get_file_churn(self, rel_path: str, months: int = 12) -> dict[str, Any]:
+        """Per-file commit churn for impact costing (git evidence).
+
+        Returns empty dict when git is unavailable, path is empty, or lookup fails.
+
+        Keys when data exists:
+        - commits_in_window: commits touching ``rel_path`` in the lookback window
+        - window_months: same as ``months``
+        - span_days: calendar days between oldest and newest qualifying commit
+        - avg_days_between_commits: mean gap between consecutive touches (chronological)
+        - commits_per_month: commits_in_window / window_months
+        - history_sufficient: True when span ≥90 days or (≥5 touches and span ≥30 days)
+        """
+        if not self.available or not rel_path:
+            return {}
+
+        norm = str(rel_path).replace("\\", "/").lstrip("./")
+
+        try:
+            import git
+
+            repo = git.Repo(self.repo_path, search_parent_directories=True)
+            since = f"{months} months ago"
+            commits = list(repo.iter_commits(paths=norm, since=since))
+            if not commits:
+                return {
+                    "commits_in_window": 0,
+                    "window_months": months,
+                    "span_days": 0,
+                    "avg_days_between_commits": None,
+                    "commits_per_month": 0.0,
+                    "history_sufficient": False,
+                }
+
+            dates = sorted(
+                c.committed_datetime for c in commits if c.committed_datetime
+            )
+            if not dates:
+                return {
+                    "commits_in_window": len(commits),
+                    "window_months": months,
+                    "span_days": 0,
+                    "avg_days_between_commits": None,
+                    "commits_per_month": round(len(commits) / max(months, 1), 3),
+                    "history_sufficient": False,
+                }
+
+            span_days = (dates[-1] - dates[0]).days
+            if len(dates) >= 2:
+                gaps = [
+                    (dates[i + 1] - dates[i]).total_seconds() / 86400.0
+                    for i in range(len(dates) - 1)
+                ]
+                avg_gap = sum(gaps) / len(gaps)
+            else:
+                avg_gap = None
+
+            commits_in_window = len(commits)
+            commits_per_month = commits_in_window / max(months, 1)
+            history_sufficient = span_days >= 90 or (
+                commits_in_window >= 5 and span_days >= 30
+            )
+
+            return {
+                "commits_in_window": commits_in_window,
+                "window_months": months,
+                "span_days": span_days,
+                "avg_days_between_commits": (
+                    round(avg_gap, 2) if avg_gap is not None else None
+                ),
+                "commits_per_month": round(commits_per_month, 3),
+                "history_sufficient": history_sufficient,
+            }
+
+        except ImportError:
+            return {}
+        except Exception:
+            return {}
+
     def get_changed_files(self, scope: str = "staged") -> list[str]:
         """Get paths of changed files from the working tree or index.
 

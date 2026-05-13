@@ -111,5 +111,7 @@ def test_print_explanation_includes_all_fields(capsys):
     assert "CC=25 detected by radon" in captured.out
     assert "nested_depth" in captured.out
     assert "$5,000" in captured.out or "5000" in captured.out
+    assert "Cost basis:" in captured.out
+    assert "severity_heuristic" in captured.out or "churn_evidence" in captured.out
     assert "Extract helper functions" in captured.out
     assert "--suppress" in captured.out

@@ -98,6 +98,8 @@ class ImpactConfig:
     confidence_threshold: float = 0.6  # Findings below this are advisory-only
     quick_win: QuickWinConfig = field(default_factory=QuickWinConfig)
     roadmap: RoadmapConfig = field(default_factory=RoadmapConfig)
+    # Git lookback for per-file churn used in cost estimates (td-85fc6e)
+    churn_window_months: int = 12
 
 
 @dataclass

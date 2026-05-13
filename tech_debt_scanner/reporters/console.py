@@ -7,7 +7,36 @@ from typing import TYPE_CHECKING
 from tech_debt_scanner.models import DebtCategory, Severity
 
 if TYPE_CHECKING:
-    from tech_debt_scanner.models import ScanResult
+    from tech_debt_scanner.models import DebtFinding, ScanResult
+
+
+def _cost_basis_counts(findings: list["DebtFinding"]) -> dict[str, int]:
+    """Count findings by impact cost_basis (td-85fc6e)."""
+    counts: dict[str, int] = {}
+    for finding in findings:
+        basis = getattr(finding, "cost_basis", None) or "severity_heuristic"
+        counts[basis] = counts.get(basis, 0) + 1
+    return counts
+
+
+def _format_cost_basis_summary(counts: dict[str, int]) -> str:
+    """Single-line summary for console panels."""
+    labels = (
+        ("churn_evidence", "Git churn (evidence)"),
+        ("severity_heuristic", "Severity heuristic"),
+        ("manual_estimate", "Manual estimate"),
+    )
+    known = {key for key, _ in labels}
+    parts: list[str] = []
+    for key, label in labels:
+        n = counts.get(key, 0)
+        if n:
+            parts.append(f"{label}: {n}")
+    for key in sorted(k for k in counts if k not in known):
+        n = counts[key]
+        if n:
+            parts.append(f"{key}: {n}")
+    return " · ".join(parts) if parts else "—"
 
 
 class ConsoleReporter:
@@ -169,6 +198,20 @@ class ConsoleReporter:
             style="bold",
         )
         console.print(cat_table)
+
+        if result.findings:
+            cb_counts = _cost_basis_counts(result.findings)
+            cost_basis_panel = Panel(
+                Text(
+                    "Annual $ estimates mix severity, optional manual metrics, and "
+                    "git touch frequency when history is sufficient.\n"
+                    + _format_cost_basis_summary(cb_counts),
+                    justify="left",
+                ),
+                title="Cost estimate basis",
+                border_style="dim",
+            )
+            console.print(cost_basis_panel)
 
         # Critical findings
         if result.critical_count > 0:
@@ -375,6 +418,11 @@ class ConsoleReporter:
             f"{result.high_count:>6} {result.medium_count:>6} {result.low_count:>6}"
         )
         print()
+
+        if result.findings:
+            print("  COST ESTIMATE BASIS (annual $ mix):")
+            print(f"    {_format_cost_basis_summary(_cost_basis_counts(result.findings))}")
+            print()
 
         if result.critical_count > 0:
             print("  CRITICAL FINDINGS:")
