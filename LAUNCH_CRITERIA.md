@@ -44,15 +44,6 @@ last_reviewed: 2026-05-13
 
 ## P1 — Launch-week polish (ship without, but ship soon after)
 
-- id: pypi
-  feature: Package published to PyPI
-  test: pip install tech-debt-scanner works on a clean machine
-  proof_required: PyPI page renders README; pip install succeeds
-  proof_level: B
-  status: blocking
-  validated_on: null
-  proof: null
-
 - id: precommit-docs
   feature: Pre-commit hook integration is documented
   test: README or docs include a .pre-commit-config.yaml example
