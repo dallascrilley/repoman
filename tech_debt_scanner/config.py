@@ -133,6 +133,9 @@ class ScannerConfig:
             ".next",
             "coverage",
             "migrations",
+            # Agent / hub caches and copied skill trees (e.g. ~/.hub/artifacts)
+            "artifacts",
+            ".cache",
         ]
     )
     include_extensions: list[str] = field(

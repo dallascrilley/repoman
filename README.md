@@ -207,6 +207,12 @@ tech-debt-scan --diff report_a.json report_b.json
 
 Create a `config.yaml` in your project root (see [`config.yaml`](config.yaml) for the full default):
 
+Directory segments listed under `target.exclude_dirs` are skipped anywhere in the tree (not only at the top level). Defaults include `artifacts` and `.cache` so agent hubs (for example `~/.hub`) do not score duplicated skill copies. Override in YAML or merge more from the CLI:
+
+```bash
+tech-debt-scan --exclude-dirs intake_staging backup
+```
+
 ```yaml
 target:
   include_dirs:
