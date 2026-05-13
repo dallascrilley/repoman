@@ -9,6 +9,7 @@ from pathlib import Path
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.core import TechDebtScanner
 from tech_debt_scanner.report_differ import ReportDiffer
+from tech_debt_scanner.suppressions import SuppressionManager
 
 
 def main() -> None:
@@ -115,6 +116,38 @@ Examples:
         help="Which changed files to scan in precommit mode (default: staged)",
     )
     parser.add_argument(
+        "--show-suppressed",
+        action="store_true",
+        help="Include suppressed findings in reports (normally hidden)",
+    )
+    parser.add_argument(
+        "--suppress",
+        metavar="FINGERPRINT",
+        help="Suppress a finding by fingerprint (use with --reason and --owner)",
+    )
+    parser.add_argument(
+        "--unsuppress",
+        metavar="FINGERPRINT",
+        help="Remove a suppression by fingerprint",
+    )
+    parser.add_argument(
+        "--suppressions-file",
+        type=Path,
+        help="Path to suppressions JSON file (default: .tds-suppressions.json)",
+    )
+    parser.add_argument(
+        "--reason",
+        help="Reason for suppression (used with --suppress)",
+    )
+    parser.add_argument(
+        "--owner",
+        help="Owner of the suppression (used with --suppress)",
+    )
+    parser.add_argument(
+        "--expiry",
+        help="Expiry date for suppression, ISO8601 (used with --suppress)",
+    )
+    parser.add_argument(
         "--diff",
         "-d",
         nargs=2,
@@ -158,6 +191,36 @@ Examples:
         if not args.formats:
             # Default precommit output to ndjson for agent consumption
             config.output_formats = ["ndjson"]
+    if args.suppressions_file:
+        config.suppressions_file = str(args.suppressions_file)
+    if args.show_suppressed:
+        config.show_suppressed = True
+
+    # Handle suppression management commands (no scan needed)
+    if args.suppress:
+        mgr = SuppressionManager(config.project_root, config, args.suppressions_file)
+        entry = mgr.add(
+            args.suppress,
+            reason=args.reason or "",
+            owner=args.owner or "",
+            expiry=args.expiry,
+        )
+        print(f"Suppressed: {entry.fingerprint}")
+        if entry.reason:
+            print(f"  Reason: {entry.reason}")
+        if entry.owner:
+            print(f"  Owner: {entry.owner}")
+        if entry.expiry:
+            print(f"  Expires: {entry.expiry}")
+        sys.exit(0)
+
+    if args.unsuppress:
+        mgr = SuppressionManager(config.project_root, config, args.suppressions_file)
+        if mgr.remove(args.unsuppress):
+            print(f"Removed suppression: {args.unsuppress}")
+        else:
+            print(f"Suppression not found: {args.unsuppress}")
+        sys.exit(0)
 
     # Handle --diff mode (no scan needed)
     if args.diff:

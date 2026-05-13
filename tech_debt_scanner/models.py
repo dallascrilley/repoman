@@ -233,6 +233,125 @@ class DebtScore:
         else:
             return "F"
 
+
+# ── Suppressions ────────────────────────────────────────────────────────
+# Design record: td-f7eb39 — Suppression Lifecycle with Owners and Expiry
+#
+# Suppressions provide accountable, time-bounded exceptions for individual
+# findings. They are keyed by fingerprint and carry metadata (reason, owner,
+# expiry) so teams cannot silently ignore debt.
+#
+# Format (JSON file, default .tds-suppressions.json):
+#   {
+#     "format": "tds-suppressions",
+#     "version": 1,
+#     "suppressions": {
+#       "<fingerprint>": {
+#         "reason": "Legacy code, will be replaced in Q3",
+#         "owner": "team-platform",
+#         "expiry": "2026-09-01T00:00:00Z",
+#         "created_at": "2026-05-01T00:00:00Z",
+#         "last_seen": "2026-05-13T00:00:00Z",
+#         "review_status": "accepted"
+#       }
+#     }
+#   }
+#
+# Behavior modes:
+#   omit      — suppressed findings are removed from results entirely
+#   downgrade — suppressed findings become advisory (low confidence)
+#
+# Inline suppressions:
+#   # tds-suppress: reason   (Python, Shell, YAML)
+#   // tds-suppress: reason  (JS, TS, Java, Go, etc.)
+#   <!-- tds-suppress: reason --> (HTML, XML)
+
+
+@dataclass
+class SuppressionEntry:
+    """A single suppression record for a finding."""
+
+    fingerprint: str
+    reason: str = ""
+    owner: str = ""
+    expiry: str | None = None  # ISO8601 datetime or None for no expiry
+    created_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    last_seen: str = field(default_factory=lambda: datetime.now().isoformat())
+    review_status: str = "accepted"  # accepted, pending, rejected
+
+    @property
+    def is_expired(self) -> bool:
+        """True if the suppression has passed its expiry date."""
+        if not self.expiry:
+            return False
+        try:
+            from datetime import datetime as _dt
+
+            return _dt.now() > _dt.fromisoformat(self.expiry)
+        except Exception:
+            return False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "reason": self.reason,
+            "owner": self.owner,
+            "expiry": self.expiry,
+            "created_at": self.created_at,
+            "last_seen": self.last_seen,
+            "review_status": self.review_status,
+        }
+
+    @classmethod
+    def from_dict(cls, fingerprint: str, data: dict[str, Any]) -> "SuppressionEntry":
+        return cls(
+            fingerprint=fingerprint,
+            reason=data.get("reason", ""),
+            owner=data.get("owner", ""),
+            expiry=data.get("expiry"),
+            created_at=data.get("created_at", datetime.now().isoformat()),
+            last_seen=data.get("last_seen", datetime.now().isoformat()),
+            review_status=data.get("review_status", "accepted"),
+        )
+
+
+@dataclass
+class SuppressionResult:
+    """Result of applying suppressions to a scan."""
+
+    active: list[SuppressionEntry] = field(default_factory=list)
+    expired: list[SuppressionEntry] = field(default_factory=list)
+    inline_matches: list[str] = field(default_factory=list)  # fingerprints
+
+    @property
+    def total_suppressed(self) -> int:
+        return len(self.active)
+
+    @property
+    def stale_count(self) -> int:
+        """Suppressions whose last_seen is older than 90 days."""
+        from datetime import datetime as _dt, timedelta
+
+        cutoff = _dt.now() - timedelta(days=90)
+        return sum(
+            1
+            for s in self.active
+            if not s.is_expired and _dt.fromisoformat(s.last_seen) < cutoff
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "total_suppressed": self.total_suppressed,
+            "expired": len(self.expired),
+            "stale": self.stale_count,
+            "inline_matches": len(self.inline_matches),
+            "active": [
+                {"fingerprint": s.fingerprint, **s.to_dict()} for s in self.active
+            ],
+            "expired_entries": [
+                {"fingerprint": s.fingerprint, **s.to_dict()} for s in self.expired
+            ],
+        }
+
     @property
     def level(self) -> str:
         """Human-readable debt level."""
@@ -389,6 +508,12 @@ class ScanResult:
     # Work packets (td-c3dc78) — agent-ready remediation packets
     work_packets: WorkPacketResult = field(default_factory=WorkPacketResult)
 
+    # Suppressions (td-f7eb39) — accountability-driven exception tracking
+    suppressions: SuppressionResult = field(default_factory=SuppressionResult)
+    suppressed_count: int = 0
+    expired_suppressions: list[SuppressionEntry] = field(default_factory=list)
+    suppressed_findings: list[DebtFinding] = field(default_factory=list)
+
     @property
     def critical_count(self) -> int:
         return sum(1 for f in self.findings if f.severity == Severity.CRITICAL)
@@ -462,6 +587,12 @@ class ScanResult:
             "work_packets": (
                 self.work_packets.to_dict() if self.work_packets.packets else None
             ),
+            "suppressions": (
+                self.suppressions.to_dict()
+                if self.suppressions.total_suppressed
+                else None
+            ),
+            "suppressed_count": self.suppressed_count,
         }
 
     def _baseline_diff_dict(self) -> dict[str, Any] | None:

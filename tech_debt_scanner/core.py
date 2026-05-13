@@ -11,6 +11,7 @@ from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
 from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.models import ScanResult
+from tech_debt_scanner.suppressions import SuppressionManager
 from tech_debt_scanner.reporters.console import ConsoleReporter
 from tech_debt_scanner.reporters.json_reporter import JSONReporter
 from tech_debt_scanner.reporters.markdown import MarkdownReporter
@@ -106,6 +107,22 @@ class TechDebtScanner:
                 import sys
 
                 print(f"Warning: scanner '{scanner.name}' failed: {e}", file=sys.stderr)
+
+        # Step 3b: Apply suppressions (td-f7eb39)
+        if self.config.suppressions_enabled:
+            sup_mgr = SuppressionManager(
+                self.config.project_root,
+                self.config,
+            )
+            active_findings, result.suppressions = sup_mgr.apply(result.findings, files)
+            # Track suppressed findings for optional display
+            suppressed_fps = {s.fingerprint for s in result.suppressions.active}
+            result.suppressed_findings = [
+                f for f in result.findings if f.fingerprint in suppressed_fps
+            ]
+            result.findings = active_findings
+            result.suppressed_count = result.suppressions.total_suppressed
+            result.expired_suppressions = result.suppressions.expired
 
         # Step 4: Load historical data (skip in precommit for speed)
         if self.config.history_enabled and not self.config.precommit_mode:

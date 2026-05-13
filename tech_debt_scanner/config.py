@@ -187,6 +187,14 @@ class ScannerConfig:
     precommit_mode: bool = False
     precommit_scope: str = "staged"  # staged, unstaged, all
 
+    # Suppressions
+    suppressions_enabled: bool = True
+    suppressions_file: str = ".tds-suppressions.json"
+    suppressions_behavior: str = "omit"  # omit or downgrade
+    suppressions_default_expiry_days: int | None = None
+    suppressions_enable_inline: bool = True
+    show_suppressed: bool = False
+
     # Gates
     gates: GatesConfig = field(default_factory=GatesConfig)
 
@@ -249,6 +257,20 @@ class ScannerConfig:
                 config.trend_window_months = rep["trend"].get(
                     "window_months", config.trend_window_months
                 )
+
+        # Parse suppressions
+        if "suppressions" in data:
+            sup = data["suppressions"]
+            if "enabled" in sup:
+                config.suppressions_enabled = sup["enabled"]
+            if "file" in sup:
+                config.suppressions_file = sup["file"]
+            if "behavior" in sup:
+                config.suppressions_behavior = sup["behavior"]
+            if "default_expiry_days" in sup:
+                config.suppressions_default_expiry_days = sup["default_expiry_days"]
+            if "enable_inline" in sup:
+                config.suppressions_enable_inline = sup["enable_inline"]
 
         # Parse gates
         if "gates" in data:
