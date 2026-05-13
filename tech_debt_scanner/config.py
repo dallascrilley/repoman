@@ -122,6 +122,16 @@ class RulePacksConfig:
 
 
 @dataclass
+class PortfolioConfig:
+    """Cross-repo portfolio scoring normalization configuration."""
+
+    enabled: bool = False
+    strategy: str = "hybrid_v1"
+    min_repos: int = 3
+    advisory_only: bool = True
+
+
+@dataclass
 class ScannerConfig:
     """Master configuration for the tech debt scanner."""
 
@@ -190,6 +200,9 @@ class ScannerConfig:
 
     # Language/framework rule packs
     rule_packs: RulePacksConfig = field(default_factory=RulePacksConfig)
+
+    # Portfolio normalization
+    portfolio: PortfolioConfig = field(default_factory=PortfolioConfig)
 
     # Reporting
     output_dir: str = "tech_debt_reports"
@@ -264,6 +277,10 @@ class ScannerConfig:
         # Parse opt-in rule packs
         if "rule_packs" in data:
             _deep_update_dataclass(config.rule_packs, data["rule_packs"])
+
+        # Parse portfolio normalization
+        if "portfolio" in data:
+            _deep_update_dataclass(config.portfolio, data["portfolio"])
 
         # Parse reporting
         if "reporting" in data:

@@ -147,6 +147,14 @@ rule_packs:
   advisory_only: []
   fail_on_unknown: false
 
+# Cross-repo portfolio normalization (td-2136e0)
+# Reserved for future multi-repo reporting; current single-repo scores are unchanged.
+portfolio:
+  enabled: false
+  strategy: "hybrid_v1"
+  min_repos: 3
+  advisory_only: true
+
 # Reporting
 reporting:
   output_dir: "tech_debt_reports"
