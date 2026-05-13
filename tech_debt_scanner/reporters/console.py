@@ -160,11 +160,20 @@ class ConsoleReporter:
         # Critical findings
         if result.critical_count > 0:
             console.print()
-            crit_panel = Panel(
-                "\n".join(
+            crit_lines = []
+            for f in result.findings_by_severity(Severity.CRITICAL)[:10]:
+                crit_lines.append(
                     f"  {Severity.CRITICAL.emoji} [{f.severity.value.upper()}] {f.title}"
-                    for f in result.findings_by_severity(Severity.CRITICAL)[:10]
-                ),
+                )
+                if f.code_snippet:
+                    snippet_preview = f.code_snippet.split("\n")[:4]
+                    for line in snippet_preview:
+                        crit_lines.append(f"      {line}")
+                    if len(f.code_snippet.split("\n")) > 4:
+                        crit_lines.append("      ...")
+                    crit_lines.append("")
+            crit_panel = Panel(
+                "\n".join(crit_lines),
                 title="🔥 CRITICAL FINDINGS",
                 border_style="red",
             )
@@ -353,6 +362,12 @@ class ConsoleReporter:
             print("  CRITICAL FINDINGS:")
             for f in result.findings_by_severity(Severity.CRITICAL)[:5]:
                 print(f"    🔴 [{f.subcategory.value}] {f.title}")
+                if f.code_snippet:
+                    for line in f.code_snippet.split("\n")[:5]:
+                        print(f"       {line}")
+                    if len(f.code_snippet.split("\n")) > 5:
+                        print("       ...")
+                    print()
             print()
 
         if result.quick_wins:

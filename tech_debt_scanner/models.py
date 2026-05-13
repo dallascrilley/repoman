@@ -125,6 +125,12 @@ class DebtFinding:
     line_start: int | None = None
     line_end: int | None = None
 
+    # Code context for actionable findings
+    code_snippet: str | None = None
+
+    # Concrete remediation suggestions (td-b116ee)
+    suggested_changes: list[dict[str, Any]] = field(default_factory=list)
+
     # Quantifiable metrics
     metrics: dict[str, Any] = field(default_factory=dict)
 
@@ -232,6 +238,22 @@ class DebtScore:
             return "D"
         else:
             return "F"
+
+    @property
+    def level(self) -> str:
+        """Human-readable debt level."""
+        if self.total >= 900:
+            return "Excellent"
+        elif self.total >= 800:
+            return "Good"
+        elif self.total >= 700:
+            return "Moderate"
+        elif self.total >= 600:
+            return "High"
+        elif self.total >= 400:
+            return "Critical"
+        else:
+            return "Severe"
 
 
 # ── Suppressions ────────────────────────────────────────────────────────
@@ -610,6 +632,8 @@ class ScanResult:
             "file_path": finding.file_path,
             "line_start": finding.line_start,
             "line_end": finding.line_end,
+            "code_snippet": finding.code_snippet,
+            "suggested_changes": finding.suggested_changes,
             "metrics": finding.metrics,
             "remediation": finding.remediation,
             "effort_hours": finding.effort_hours,
