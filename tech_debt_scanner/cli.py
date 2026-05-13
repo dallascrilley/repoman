@@ -116,6 +116,11 @@ Examples:
         help="Which changed files to scan in precommit mode (default: staged)",
     )
     parser.add_argument(
+        "--explain",
+        metavar="FINDING_ID",
+        help="Print detailed evidence, remediation, risk, and verification for one finding",
+    )
+    parser.add_argument(
         "--pr-review",
         action="store_true",
         help=(
@@ -210,6 +215,39 @@ Examples:
         if not args.formats:
             config.output_formats = ["pr-review"]
 
+    # Handle --explain (scan then lookup one finding)
+    if args.explain:
+        scanner = TechDebtScanner(config)
+        try:
+            result = scanner.run()
+        except Exception as e:
+            print(f"Error during scan: {e}", file=sys.stderr)
+            sys.exit(1)
+
+        target = args.explain
+        finding = None
+        for f in result.findings:
+            if f.id == target or f.fingerprint == target:
+                finding = f
+                break
+
+        if finding is None:
+            # Also check suppressed findings
+            for f in result.suppressed_findings:
+                if f.id == target or f.fingerprint == target:
+                    finding = f
+                    break
+
+        if finding is None:
+            print(f"Finding not found: {target}")
+            print(
+                "Run a full scan to see available findings and their IDs/fingerprints."
+            )
+            sys.exit(1)
+
+        _print_explanation(finding, result)
+        sys.exit(0)
+
     # Handle suppression management commands (no scan needed)
     if args.suppress:
         mgr = SuppressionManager(config.project_root, config, args.suppressions_file)
@@ -284,6 +322,66 @@ Examples:
         sys.exit(1)
 
     sys.exit(0)
+
+
+def _print_explanation(finding, result) -> None:
+    """Print detailed explanation for a single finding."""
+    print("=" * 60)
+    print("  FINDING EXPLANATION")
+    print("=" * 60)
+    print()
+    print(f"  ID:          {finding.id}")
+    print(f"  Fingerprint: {finding.fingerprint}")
+    print(f"  Title:       {finding.title}")
+    print(f"  Severity:    {finding.severity.value.upper()}")
+    print(f"  Category:    {finding.category.value}")
+    print(f"  Subcategory: {finding.subcategory.value}")
+    print(f"  Rule:        {finding.rule}")
+    if finding.file_path:
+        loc = f"{finding.file_path}:{finding.line_start or ''}"
+        print(f"  Location:    {loc}")
+    print()
+    print("  Description:")
+    print(f"    {finding.description}")
+    print()
+
+    if finding.evidence:
+        print("  Evidence:")
+        for ev in finding.evidence:
+            print(f"    • {ev}")
+        print()
+
+    if finding.metrics:
+        print("  Metrics:")
+        for key, val in finding.metrics.items():
+            print(f"    • {key}: {val}")
+        print()
+
+    print("  Impact & Cost:")
+    print(f"    Impact Score:   {finding.impact_score:.1f}")
+    print(f"    Annual Cost:    ${finding.annual_cost:,.0f}")
+    print(f"    Effort:         {finding.effort_hours:.1f} hours")
+    print(f"    ROI:            {finding.roi_months:.1f} months")
+    print(f"    Confidence:     {finding.confidence:.0%} ({finding.confidence_label})")
+    print()
+
+    if finding.remediation:
+        print("  Remediation:")
+        print(f"    {finding.remediation}")
+        print()
+
+    print("  Verification Steps:")
+    print("    1. Re-run the scanner after applying the fix")
+    print("    2. Confirm the finding no longer appears in the report")
+    print("    3. Run existing tests to ensure no regressions")
+    if finding.file_path:
+        print(f"    4. Review {finding.file_path} for similar patterns")
+    print()
+
+    print("  Suppress (if false positive):")
+    print(f"    tech-debt-scan --suppress {finding.fingerprint}")
+    print("      --reason 'Why this is acceptable'")
+    print()
 
 
 def _run_diff(path_a: str, path_b: str, formats: list[str]) -> None:
