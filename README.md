@@ -46,8 +46,11 @@ tech-debt-scan --format json
 # Export issue-ready Markdown packets from the current scan
 tech-debt-scan --format github-issues
 
-# Run in CI mode with quality gates
-tech-debt-scan --ci --fail-on-critical
+# Run in CI mode with quality gates (see "CI policy profiles" below)
+tech-debt-scan --ci
+
+# Standalone: fail if any critical findings (not combined with --ci; see docs)
+tech-debt-scan --fail-on-critical
 ```
 
 ### Example Output
@@ -98,19 +101,75 @@ tech-debt-scan --output-dir ./reports
 
 ### CI Mode
 
-Run with `--ci` to enforce quality gates configured in your `config.yaml`:
+Run with `--ci` to enforce quality gates from `config.yaml` under `gates:` (debt score floor, max critical, max high):
 
 ```bash
-tech-debt-scan --ci --fail-on-critical
+tech-debt-scan --ci
 ```
 
-Exits with code `1` if gates fail (debt score too high, too many critical findings, etc.).
+**`--ci` and `--fail-on-critical`:** Do not rely on both together. After a scan, `--ci` runs first and calls `sys.exit(0)` when gates pass or `sys.exit(1)` when they fail, so `--fail-on-critical` is never evaluated in the same invocation. For “zero critical” in CI, set `gates.max_critical_items: 0` (and tune `max_high_items` / `max_debt_score`). Use `tech-debt-scan --fail-on-critical` **without** `--ci` when you only want a simple “any critical → exit 1” check and are not using YAML gates.
 
-Use `--fail-on-low-signal` to also exit non-zero when the scan itself is low-signal (e.g., zero files scanned or source coverage below the configured threshold). The thresholds live under `scan_quality` in `config.yaml`.
+Use `--fail-on-low-signal` to also exit non-zero when `scan_quality` is `low` (e.g., zero files scanned or source coverage below `scan_quality.*` in `config.yaml`). Evaluation order: low-signal runs **before** CI gates.
 
 ```bash
 tech-debt-scan --ci --fail-on-low-signal
 ```
+
+#### Exit codes
+
+| Code | When |
+|------|------|
+| `0` | Success: scan finished and no enabled check failed (including CI gates passing when `--ci` is set). |
+| `1` | Scan error, low-signal failure (`--fail-on-low-signal`), CI gate failure (`--ci`), or any critical findings (`--fail-on-critical` without `--ci`). |
+| `130` | Interrupted (Ctrl+C / `KeyboardInterrupt`). |
+
+#### CI policy profiles
+
+Pick one profile and tune `gates:` to match team expectations.
+
+**1 — Strict (greenfield / high bar)**
+
+- **Intent:** CI must fail if the scan is weak *or* gates fail.
+- **Command:**
+
+```bash
+tech-debt-scan --ci --fail-on-low-signal
+```
+
+- **Gates (example):** require a high score floor and no critical items.
+
+```yaml
+gates:
+  max_debt_score: 800   # total score must be >= this value
+  max_critical_items: 0
+  max_high_items: 5
+```
+
+**2 — Balanced (default-style gates)**
+
+- **Intent:** Trust file collection and coverage; enforce only numeric gates.
+- **Command:**
+
+```bash
+tech-debt-scan --ci
+```
+
+- **Gates:** Adjust `max_debt_score`, `max_critical_items`, and `max_high_items` to your baseline (see root [`config.yaml`](config.yaml) defaults).
+
+**3 — Baseline-backed (legacy / brownfield)**
+
+- **Intent:** Known debt is recorded; CI blocks **new** violations only. With `--baseline`, gate counts apply to the diff result (new findings), not the full raw scan.
+- **Command:**
+
+```bash
+tech-debt-scan --baseline --ci
+# optional: also fail on empty / low-coverage scans
+tech-debt-scan --baseline --ci --fail-on-low-signal
+```
+
+- **Setup:** Commit `.tds-baseline.json` from `tech-debt-scan --baseline-create` after review.
+
+Copy-paste blocks above use the same CLI as local install; with `uv` from a checkout: `uv run tech-debt-scan ...`.
 
 ### Precommit Mode
 
@@ -282,7 +341,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      - run: tech-debt-scan --ci --fail-on-critical
+      # --fail-on-critical is not evaluated when --ci is set; use gates.max_critical_items in config.yaml
+      - run: tech-debt-scan --ci
 ```
 
 ### Pre-commit Hook

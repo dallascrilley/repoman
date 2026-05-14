@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Docs and CI workflow: `--fail-on-critical` is not applied when `--ci` is used; document exit order, gates, and CI policy profiles in `README.md` / `AGENTS.md`.
+
 ## [1.0.0] — 2026-05-13
 
 ### Added
@@ -14,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stable finding fingerprints, baselines (`.tds-baseline.json`), suppressions, and PR review mode
 - Precommit mode with NDJSON output for hooks and agents
 - JSON and Markdown reporters, debt history and forecast sections in reports
-- GitHub Actions CI: lint (ruff), format (black 26.x), pytest, self-scan with `--ci --fail-on-critical`
+- GitHub Actions CI: lint (ruff), format (black 26.x), pytest, self-scan with `--ci`
 
 ### Changed
 
