@@ -132,6 +132,15 @@ class PortfolioConfig:
 
 
 @dataclass
+class ScanQualityConfig:
+    """Scan signal quality thresholds and heuristics."""
+
+    coverage_medium_pct: int = 60
+    coverage_low_pct: int = 30
+    min_candidate_files_for_coverage: int = 10
+
+
+@dataclass
 class ScannerConfig:
     """Master configuration for the tech debt scanner."""
 
@@ -203,6 +212,7 @@ class ScannerConfig:
 
     # Portfolio normalization
     portfolio: PortfolioConfig = field(default_factory=PortfolioConfig)
+    scan_quality: ScanQualityConfig = field(default_factory=ScanQualityConfig)
 
     # Reporting
     output_dir: str = "tech_debt_reports"
@@ -281,6 +291,8 @@ class ScannerConfig:
         # Parse portfolio normalization
         if "portfolio" in data:
             _deep_update_dataclass(config.portfolio, data["portfolio"])
+        if "scan_quality" in data:
+            _deep_update_dataclass(config.scan_quality, data["scan_quality"])
 
         # Parse reporting
         if "reporting" in data:

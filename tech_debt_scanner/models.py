@@ -512,6 +512,8 @@ class ScanResult:
     # Summary counts
     total_files_scanned: int = 0
     total_lines_scanned: int = 0
+    candidate_source_files: int = 0
+    source_coverage_pct: float = 0.0
 
     # Quick wins (high impact, low effort)
     quick_wins: list[DebtFinding] = field(default_factory=list)
@@ -614,6 +616,8 @@ class ScanResult:
                 for cat in DebtCategory
             },
             "files_scanned": self.total_files_scanned,
+            "candidate_source_files": self.candidate_source_files,
+            "source_coverage_pct": round(self.source_coverage_pct, 1),
             "lines_scanned": self.total_lines_scanned,
             "scan_notes": list(self.scan_notes),
             "scan_quality": self.scan_quality,

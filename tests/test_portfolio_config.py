@@ -17,6 +17,10 @@ portfolio:
   strategy: hybrid_v1
   min_repos: 5
   advisory_only: false
+scan_quality:
+  coverage_medium_pct: 70
+  coverage_low_pct: 35
+  min_candidate_files_for_coverage: 5
 """.strip()
         + "\n",
         encoding="utf-8",
@@ -28,6 +32,9 @@ portfolio:
     assert cfg.portfolio.strategy == "hybrid_v1"
     assert cfg.portfolio.min_repos == 5
     assert cfg.portfolio.advisory_only is False
+    assert cfg.scan_quality.coverage_medium_pct == 70
+    assert cfg.scan_quality.coverage_low_pct == 35
+    assert cfg.scan_quality.min_candidate_files_for_coverage == 5
 
 
 def test_portfolio_config_defaults_are_safe() -> None:
@@ -81,3 +88,25 @@ def test_inferred_scope_scan_quality_is_medium(tmp_path: Path) -> None:
 
     assert result.scan_quality == "medium"
     assert any("inferred workspace roots" in note.lower() for note in result.scan_notes)
+
+
+def test_scan_quality_includes_coverage_reason_for_partial_scope(tmp_path: Path) -> None:
+    (tmp_path / "apps" / "web").mkdir(parents=True)
+    (tmp_path / "apps" / "web" / "main.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "scripts").mkdir(parents=True)
+    (tmp_path / "scripts" / "tool.py").write_text("x = 1\n", encoding="utf-8")
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    cfg.scan_quality.coverage_medium_pct = 80
+    cfg.scan_quality.coverage_low_pct = 40
+    cfg.scan_quality.min_candidate_files_for_coverage = 1
+    scanner = TechDebtScanner(cfg)
+
+    result = scanner.run()
+
+    assert result.candidate_source_files >= result.total_files_scanned
+    assert result.source_coverage_pct < 100.0
+    assert any("coverage" in reason.lower() for reason in result.scan_quality_reasons)

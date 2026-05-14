@@ -49,6 +49,8 @@ class MarkdownReporter:
         lines.append(f"**Project:** {result.project_name}")
         lines.append(f"**Date:** {result.scan_timestamp}")
         lines.append(f"**Files Scanned:** {result.total_files_scanned}")
+        lines.append(f"**Candidate Source Files:** {result.candidate_source_files}")
+        lines.append(f"**Source Coverage:** {result.source_coverage_pct:.1f}%")
         lines.append(f"**Lines Analyzed:** {result.total_lines_scanned:,}")
         lines.append(f"**Scan Duration:** {result.scan_duration_seconds:.1f}s")
         lines.append(f"**Scan Quality:** {result.scan_quality.upper()}")
@@ -73,6 +75,10 @@ class MarkdownReporter:
             f"| **Debt Score** | {score.total} / 1000 ({score.grade}) — {score.level} |"
         )
         lines.append(f"| **Total Findings** | {result.total_findings} |")
+        lines.append(
+            f"| **Source Coverage** | {result.total_files_scanned}/{result.candidate_source_files} "
+            f"({result.source_coverage_pct:.1f}%) |"
+        )
         lines.append(f"| **Scan Quality** | {result.scan_quality.upper()} |")
         if result.duplicates_consolidated:
             lines.append(

@@ -61,6 +61,8 @@ def test_ndjson_outputs_summary_and_findings():
     result.score.total = 850
     result.score.grade = "B"
     result.total_files_scanned = 3
+    result.candidate_source_files = 3
+    result.source_coverage_pct = 100.0
     result.scan_quality = "high"
     result.scan_quality_reasons = ["Configured include_dirs matched source files directly."]
 
@@ -78,6 +80,8 @@ def test_ndjson_outputs_summary_and_findings():
     assert summary["type"] == "summary"
     assert summary["findings"] == 2
     assert summary["scan_quality"] == "high"
+    assert summary["candidate_source_files"] == 3
+    assert summary["source_coverage_pct"] == 100.0
 
     finding = json.loads(lines[1])
     assert finding["type"] == "finding"
@@ -101,6 +105,8 @@ def test_ndjson_writes_file(tmp_path: Path):
     result.score.total = 1000
     result.score.grade = "A"
     result.total_files_scanned = 0
+    result.candidate_source_files = 0
+    result.source_coverage_pct = 0.0
     result.scan_quality = "low"
     result.scan_quality_reasons = ["No files were scanned."]
     result.findings = []
