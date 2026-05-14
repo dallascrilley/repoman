@@ -125,3 +125,31 @@ jobs:
 
     assert all(f.rule != "ci-no-tests" for f in findings)
     assert all(f.rule != "ci-no-lint" for f in findings)
+
+
+def test_build_status_workflow_with_status_probe_still_requires_tests(
+    tmp_path: Path,
+) -> None:
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "build-status.yml").write_text(
+        """
+name: Build Status
+on:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -I https://example.com/status
+      - run: pnpm build
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path)
+
+    findings = InfrastructureDebtScanner(cfg).scan([])
+
+    assert any(f.rule == "ci-no-tests" for f in findings)

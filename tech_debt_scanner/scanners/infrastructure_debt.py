@@ -49,13 +49,12 @@ class InfrastructureDebtScanner(BaseScanner):
     )
     _PROBE_NAME_PATTERNS: tuple[str, ...] = (
         "uptime",
-        "health",
         "probe",
         "ping",
-        "monitor",
         "heartbeat",
-        "status",
         "smoke",
+        "health-check",
+        "healthcheck",
     )
     _PROBE_COMMAND_PATTERNS: tuple[str, ...] = (
         "curl ",
@@ -86,6 +85,18 @@ class InfrastructureDebtScanner(BaseScanner):
         "rsync ",
         "scp ",
         "ssh ",
+    )
+    _CI_ACTIVITY_PATTERNS: tuple[str, ...] = (
+        " pnpm build",
+        " npm run build",
+        " yarn build",
+        " cargo build",
+        " go build",
+        "gradle build",
+        " xcodebuild",
+        " compile",
+        " webpack",
+        " vite build",
     )
 
     def scan(self, files: list[Path]) -> list[DebtFinding]:
@@ -240,11 +251,13 @@ class InfrastructureDebtScanner(BaseScanner):
     def _is_probe_workflow(cls, wf_file: Path, content: str) -> bool:
         """Return True for probe/uptime workflows that should skip app CI expectations."""
         normalized = f"{wf_file.name}\n{content}".lower()
-        has_probe_name = any(token in normalized for token in cls._PROBE_NAME_PATTERNS)
+        title = cls._workflow_title(wf_file, content)
+        has_probe_name = any(token in title for token in cls._PROBE_NAME_PATTERNS)
         has_probe_command = any(
             token in normalized for token in cls._PROBE_COMMAND_PATTERNS
         )
-        return has_probe_name and has_probe_command
+        has_ci_activity = any(token in normalized for token in cls._CI_ACTIVITY_PATTERNS)
+        return has_probe_name and has_probe_command and not has_ci_activity
 
     @classmethod
     def _is_deploy_workflow(cls, wf_file: Path, content: str) -> bool:
@@ -255,6 +268,14 @@ class InfrastructureDebtScanner(BaseScanner):
             token in normalized for token in cls._DEPLOY_COMMAND_PATTERNS
         )
         return has_deploy_name and has_deploy_command
+
+    @staticmethod
+    def _workflow_title(wf_file: Path, content: str) -> str:
+        """Return a narrow name/title string for workflow intent checks."""
+        match = re.search(r"^\s*name:\s*(.+)$", content, re.MULTILINE)
+        declared = match.group(1).strip().strip("'\"").lower() if match else ""
+        stem = wf_file.stem.lower().replace("_", "-")
+        return f"{stem}\n{declared}"
 
     # ── Deployment Analysis ────────────────────────────────────────────
 
