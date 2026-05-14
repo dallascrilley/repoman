@@ -253,6 +253,38 @@ def _check_agent_accessibility(
     }
 
 
+def _count_swallowed_go_errors(text: str) -> int:
+    """Count only Go error branches that appear to ignore the error value.
+
+    We intentionally avoid flagging every `if err != nil { ... }` branch because
+    many such blocks properly handle/propagate errors. This scanner should only
+    count likely-swallowed branches such as empty blocks or explicit `_ = err`.
+
+    Limitation: matching uses a regex that ends each branch at the first ``}``,
+    so some nested-brace shapes can be misclassified; treat counts as heuristic.
+    """
+    count = 0
+    pattern = re.compile(
+        r"if\s+(?:[^;{}]+;\s*)?err\s*!=\s*nil\s*\{(?P<body>[^}]*)\}",
+        re.MULTILINE | re.DOTALL,
+    )
+    for match in pattern.finditer(text):
+        body = match.group("body").strip()
+        if not body:
+            count += 1
+            continue
+
+        body_wo_comments = re.sub(r"//.*", "", body).strip()
+        if not body_wo_comments:
+            count += 1
+            continue
+
+        if re.search(r"\b_\s*=\s*err\b", body_wo_comments):
+            count += 1
+
+    return count
+
+
 class AgentNativeDebtScanner(BaseScanner):
     """Scans for agent-native debt: patterns that make software hostile to AI agents.
 
@@ -524,9 +556,6 @@ class AgentNativeDebtScanner(BaseScanner):
             "typescript": [
                 r"catch\s*\([^)]*\)\s*\{\s*\}",
             ],
-            "go": [
-                r"if\s+err\s*!=\s*nil\s*\{[^}]*\}",
-            ],
         }
 
         for fp in source_files:
@@ -535,10 +564,13 @@ class AgentNativeDebtScanner(BaseScanner):
                 continue
             text = "".join(lines)
             language = LanguageDetector.detect(fp)
-            patterns = error_swallow_patterns.get(language, [])
             file_swallows = 0
-            for pattern in patterns:
-                file_swallows += len(re.findall(pattern, text, re.MULTILINE))
+            if language == "go":
+                file_swallows = _count_swallowed_go_errors(text)
+            else:
+                patterns = error_swallow_patterns.get(language, [])
+                for pattern in patterns:
+                    file_swallows += len(re.findall(pattern, text, re.MULTILINE))
             if file_swallows > 0:
                 swallowed_count += file_swallows
                 swallowed_files.append(str(fp))
@@ -557,9 +589,11 @@ class AgentNativeDebtScanner(BaseScanner):
                     severity=severity,
                     title=f"Swallowed errors: {swallowed_count} silenced exceptions",
                     description=(
-                        f"Found {swallowed_count} instances of swallowed errors "
-                        f"across {len(swallowed_files)} files. Agents cannot see "
-                        f"failures when errors are caught and discarded silently."
+                        f"Found {swallowed_count} likely-discarded error checks "
+                        f"across {len(swallowed_files)} files (empty `if err != nil` "
+                        f"bodies, `_ = err`, or regex-matched empty catches in "
+                        f"other languages). Agents cannot see failures when errors "
+                        f"are silenced."
                     ),
                     metrics={
                         "swallowed_count": swallowed_count,
@@ -574,7 +608,9 @@ class AgentNativeDebtScanner(BaseScanner):
                     effort_hours=cap_effort_hours(swallowed_count * 0.5),
                     confidence=0.7,
                     evidence=[
-                        "Regex patterns match bare except: pass, empty catch blocks per language"
+                        "Heuristic: Python/TS/JS use regex for empty/bare catches; "
+                        "Go counts `if err != nil {` bodies that are empty or only `_ = err` "
+                        "(see _count_swallowed_go_errors docstring for brace limits)."
                     ],
                 )
             )
@@ -1712,7 +1748,15 @@ class AgentNativeDebtScanner(BaseScanner):
 
         if not self._has_any(
             normalized,
-            ("backgroundtask", "beginbackgroundtask", "workmanager", "bgapprefresh", "checkpoint", "save_state", "resume"),
+            (
+                "backgroundtask",
+                "beginbackgroundtask",
+                "workmanager",
+                "bgapprefresh",
+                "checkpoint",
+                "save_state",
+                "resume",
+            ),
         ):
             findings.append(
                 self._make_finding(
@@ -1739,7 +1783,15 @@ class AgentNativeDebtScanner(BaseScanner):
                 )
             )
 
-        if self._has_any(normalized, ("permission", "permissionsandroid", "requestauthorization", "requestpermission")) and not self._has_any(
+        if self._has_any(
+            normalized,
+            (
+                "permission",
+                "permissionsandroid",
+                "requestauthorization",
+                "requestpermission",
+            ),
+        ) and not self._has_any(
             normalized, ("--json", "tool", "bridge", "command", "intent")
         ):
             findings.append(
@@ -1767,7 +1819,10 @@ class AgentNativeDebtScanner(BaseScanner):
                 )
             )
 
-        if self._has_any(normalized, ("fetch(", "urlsession", "okhttp", "retrofit", "axios", "supabase")) and not self._has_any(
+        if self._has_any(
+            normalized,
+            ("fetch(", "urlsession", "okhttp", "retrofit", "axios", "supabase"),
+        ) and not self._has_any(
             normalized, ("offline", "cache", "reachability", "netinfo", "nwpathmonitor")
         ):
             findings.append(
@@ -1794,7 +1849,10 @@ class AgentNativeDebtScanner(BaseScanner):
                 )
             )
 
-        if self._has_any(normalized, ("sync", "upload", "download", "fetch(", "urlsession", "retrofit")) and not self._has_any(
+        if self._has_any(
+            normalized,
+            ("sync", "upload", "download", "fetch(", "urlsession", "retrofit"),
+        ) and not self._has_any(
             normalized, ("batch", "chunk", "debounce", "backoff", "retry")
         ):
             findings.append(
@@ -1837,7 +1895,10 @@ class AgentNativeDebtScanner(BaseScanner):
     def _has_mobile_markers(self, files: list[Path]) -> bool:
         """Return True when the repo appears to contain mobile code/artifacts."""
         root = self.config.project_root
-        if any((root / name).exists() for name in ("ios", "android", "app.json", "expo.json")):
+        if any(
+            (root / name).exists()
+            for name in ("ios", "android", "app.json", "expo.json")
+        ):
             return True
 
         if any(fp.suffix in {".swift", ".kt"} for fp in files):
@@ -1849,7 +1910,10 @@ class AgentNativeDebtScanner(BaseScanner):
                 package_text = package_json.read_text(encoding="utf-8").lower()
             except Exception:
                 package_text = ""
-            if any(marker in package_text for marker in ("react-native", "\"expo\"", "@expo/")):
+            if any(
+                marker in package_text
+                for marker in ("react-native", '"expo"', "@expo/")
+            ):
                 return True
 
         return False

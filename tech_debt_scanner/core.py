@@ -28,7 +28,11 @@ from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
 from tech_debt_scanner.scanners.documentation_debt import DocumentationDebtScanner
 from tech_debt_scanner.scanners.infrastructure_debt import InfrastructureDebtScanner
 from tech_debt_scanner.scanners.testing_debt import TestingDebtScanner
-from tech_debt_scanner.utils.file_utils import FileCollector, read_file_lines
+from tech_debt_scanner.utils.file_utils import (
+    FileCollector,
+    format_include_dirs_hint,
+    read_file_lines,
+)
 from tech_debt_scanner.work_packets import WorkPacketGenerator
 
 
@@ -115,10 +119,9 @@ class TechDebtScanner:
                 "Zero files were scanned. Results may be low-signal until include_dirs/include_extensions match real source paths."
             )
             if collector.suggested_include_dirs:
-                joined = " ".join(collector.suggested_include_dirs)
                 result.scan_notes.append(
                     "Suggested scope fix: "
-                    f"`tech-debt-scan --include-dirs {joined}`"
+                    + format_include_dirs_hint(list(collector.suggested_include_dirs))
                 )
 
         inferred_scope_used = any(
@@ -151,6 +154,11 @@ class TechDebtScanner:
         elif coverage_reason and result.source_coverage_pct < coverage_low:
             result.scan_quality = "low"
             result.scan_quality_reasons = [coverage_reason]
+            if inferred_scope_used:
+                result.scan_quality_reasons.append(
+                    "Scan relied on inferred workspace roots because configured "
+                    "include_dirs had no matches."
+                )
         elif inferred_scope_used:
             result.scan_quality = "medium"
             result.scan_quality_reasons = [
@@ -189,6 +197,7 @@ class TechDebtScanner:
         deduped, dup_n = deduplicate_findings_by_fingerprint(result.findings)
         result.findings = deduped
         result.duplicates_consolidated = dup_n
+        self._apply_confidence_tiers(result)
 
         # Step 3b: Apply suppressions (td-f7eb39)
         if self.config.suppressions_enabled:
@@ -242,6 +251,41 @@ class TechDebtScanner:
         result.scan_duration_seconds = round(time.time() - start_time, 2)
 
         return result
+
+    def _apply_confidence_tiers(self, result: ScanResult) -> None:
+        """Adjust broad heuristic findings when scan signal is weak.
+
+        Detector families that infer repository-wide capability from sparse file
+        presence checks are downgraded to advisory confidence in low-signal runs.
+        """
+        if result.scan_quality != "low":
+            return
+
+        downgraded_rules = {
+            "no-monitoring",
+            "no-dep-updates",
+            "missing-contributing",
+            "missing-readme",
+            "missing-env-example",
+            "missing-agent-context",
+            "missing-agent-instructions",
+        }
+        downgraded_count = 0
+        for finding in result.findings:
+            if finding.rule not in downgraded_rules:
+                continue
+            finding.confidence = min(finding.confidence, 0.55)
+            finding.evidence.append(
+                "Downgraded in low-signal scan: repo-wide presence heuristic requires broader source coverage."
+            )
+            downgraded_count += 1
+
+        if downgraded_count:
+            result.scan_notes.append(
+                "Low-signal confidence tiering: downgraded "
+                f"{downgraded_count} repo-wide heuristic finding(s) to advisory confidence. "
+                "Rerun with corrected include_dirs before opening remediation tasks."
+            )
 
     def report(self, result: ScanResult, formats: list[str] | None = None) -> None:
         """Generate reports in the requested formats.

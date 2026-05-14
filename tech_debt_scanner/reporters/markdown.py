@@ -6,7 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tech_debt_scanner.models import DebtCategory, Severity
+from tech_debt_scanner.models import (
+    DebtCategory,
+    Severity,
+    complexity_scope_breakdown_counts,
+)
 from tech_debt_scanner.reporters.cost_basis_text import (
     cost_basis_counts,
     format_cost_basis_summary,
@@ -62,6 +66,14 @@ class MarkdownReporter:
         if result.scan_notes:
             lines.append("## Scan scope")
             lines.append("")
+            if result.scan_quality == "low" or (
+                result.scan_quality == "medium" and result.used_inferred_workspace_roots
+            ):
+                lines.append(
+                    "> **Scope signal:** Scan quality is reduced or roots were inferred. "
+                    "Review hints below."
+                )
+                lines.append("")
             for note in result.scan_notes:
                 lines.append(f"- {note}")
             lines.append("")
@@ -490,31 +502,26 @@ class MarkdownReporter:
     def _append_complexity_scope_breakdown(
         self, lines: list[str], result: "ScanResult"
     ) -> None:
-        counts = {
-            "production": {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0},
-            "test": {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0},
-        }
-        for finding in result.findings:
-            if finding.rule != "high-complexity":
-                continue
-            scope = finding.complexity_scope
-            if scope not in counts:
-                continue
-            sev = finding.severity.value
-            counts[scope][sev] += 1
-            counts[scope]["total"] += 1
+        counts = complexity_scope_breakdown_counts(result.findings)
 
-        if counts["production"]["total"] == 0 and counts["test"]["total"] == 0:
+        if (
+            counts["production"]["total"] == 0
+            and counts["test"]["total"] == 0
+            and counts["unknown"]["total"] == 0
+        ):
             return
 
         lines.append("## Complexity Scope Breakdown")
         lines.append("")
         lines.append("| Scope | Total | Critical | High | Medium | Low |")
         lines.append("|-------|-------|----------|------|--------|-----|")
-        for scope in ("production", "test"):
+        for scope in ("production", "test", "unknown"):
             row = counts[scope]
+            if row["total"] == 0 and scope == "unknown":
+                continue
+            label = "Unknown scope" if scope == "unknown" else scope.title()
             lines.append(
-                f"| {scope.title()} | {row['total']} | {row['critical']} | "
+                f"| {label} | {row['total']} | {row['critical']} | "
                 f"{row['high']} | {row['medium']} | {row['low']} |"
             )
         lines.append("")
