@@ -59,6 +59,15 @@ def _merge_into(target: DebtFinding, other: DebtFinding) -> None:
         target.title = other.title
 
 
+def _normalized_project_title(title: str) -> str:
+    return " ".join((title or "").strip().split()).lower()
+
+
+def _finding_is_project_wide(f: DebtFinding) -> bool:
+    """True when finding has no actionable file path (repo-wide heuristic)."""
+    return not (f.file_path or "").strip()
+
+
 def deduplicate_findings_by_fingerprint(
     findings: list[DebtFinding],
 ) -> tuple[list[DebtFinding], int]:
@@ -108,6 +117,77 @@ def deduplicate_findings_by_fingerprint(
                 continue
             _merge_into(keeper, x)
         keeper.merged_from_finding_ids = merged_ids
+        out.append(keeper)
+
+    return out, removed
+
+
+def deduplicate_project_scope_by_rule_title(
+    findings: list[DebtFinding],
+) -> tuple[list[DebtFinding], int]:
+    """Merge project-wide findings sharing rule + normalized title despite fingerprint drift.
+
+    Project scope means ``file_path`` is absent or whitespace-only — **never** merges
+    file-level findings.
+
+    Ordering: merged keeper replaces the group's **earliest** original finding in the stream.
+    """
+    if not findings:
+        return [], 0
+
+    buckets: dict[tuple[str, str], list[DebtFinding]] = {}
+    key_order: list[tuple[str, str]] = []
+    first_index: dict[tuple[str, str], int] = {}
+
+    for idx, finding in enumerate(findings):
+        if not _finding_is_project_wide(finding):
+            continue
+        rk = ((finding.rule or "").strip(), _normalized_project_title(finding.title))
+        if rk not in buckets:
+            key_order.append(rk)
+            first_index[rk] = idx
+        buckets.setdefault(rk, []).append(finding)
+
+    merged_by_key: dict[tuple[str, str], DebtFinding] = {}
+    removed = 0
+
+    for key in key_order:
+        bucket = buckets[key]
+        if len(bucket) == 1:
+            merged_by_key[key] = bucket[0]
+            continue
+
+        removed += len(bucket) - 1
+        keeper = max(
+            bucket,
+            key=lambda x: (
+                x.severity.weight,
+                _richness(x),
+                x.confidence,
+                len(x.title or ""),
+                x.id,
+            ),
+        )
+        merged_ids = [x.id for x in bucket if x.id != keeper.id]
+        for other in bucket:
+            if other is keeper:
+                continue
+            _merge_into(keeper, other)
+        keeper.merged_from_finding_ids = merged_ids
+        merged_by_key[key] = keeper
+
+    out: list[DebtFinding] = []
+
+    for idx, finding in enumerate(findings):
+        if not _finding_is_project_wide(finding):
+            out.append(finding)
+            continue
+
+        rk = ((finding.rule or "").strip(), _normalized_project_title(finding.title))
+        if first_index[rk] != idx:
+            continue
+
+        keeper = merged_by_key[rk]
         out.append(keeper)
 
     return out, removed

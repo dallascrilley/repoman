@@ -302,25 +302,51 @@ class FileCollector:
         if not root_was_covered:
             project_candidates = self._dedupe_sorted_paths(self._collect_tree(root))
             self.candidate_source_files_count = len(project_candidates)
+
+            py_roots = self._discover_python_src_layout_roots(root)
             inferred_roots = self._discover_workspace_roots(root)
+
+            # Union Python flat-layout roots with broader workspace inference (td-fade4b).
+            combined_roots: list[Path] = []
+            seen_root: set[Path] = set()
+            for candidate in py_roots + inferred_roots:
+                try:
+                    key = candidate.resolve()
+                except OSError:
+                    key = candidate
+                if key in seen_root:
+                    continue
+                seen_root.add(key)
+                combined_roots.append(candidate)
+
             self.suggested_include_dirs = [
-                str(path.relative_to(root)) for path in inferred_roots[:6]
+                str(path.relative_to(root)) for path in combined_roots[:6]
             ]
-            if inferred_roots:
+            if combined_roots:
                 inferred = self._dedupe_sorted_paths(
                     [
                         file_path
-                        for inferred_root in inferred_roots
+                        for inferred_root in combined_roots
                         for file_path in self._collect_tree(inferred_root)
                     ]
                 )
                 if inferred:
-                    rel_roots = [str(path.relative_to(root)) for path in inferred_roots]
+                    rel_roots = [str(path.relative_to(root)) for path in combined_roots]
                     hint = self._scope_hint_from_dirs(rel_roots)
+                    if py_roots and inferred_roots:
+                        detail = (
+                            "merged discovered Python package director(ies) with "
+                            "inferred workspace roots"
+                        )
+                    elif py_roots:
+                        detail = "scanned discovered Python package director(ies)"
+                    else:
+                        detail = (
+                            "scanned inferred workspace roots instead of the full project root"
+                        )
                     self.collection_notes.append(
                         f"No source files under configured include_dirs "
-                        f"{self.config.include_dirs!r}; scanned inferred workspace roots "
-                        f"{rel_roots!r} instead of the full project root. {hint}"
+                        f"{self.config.include_dirs!r}; {detail} {rel_roots!r}. {hint}"
                     )
                     return inferred
 
@@ -514,6 +540,9 @@ class FileCollector:
 
     def _should_fallback_to_root(self, root: Path) -> bool:
         """Return True only for small/simple layouts where full-root fallback is safe."""
+        if getattr(self.config, "allow_full_project_root", False):
+            return True
+
         if any((root / marker).exists() for marker in WORKSPACE_MARKER_FILES):
             return False
 
