@@ -227,6 +227,8 @@ class DebtScore:
 
     total: int = 1000  # 1000 = clean, 0 = maximum debt
     categories: dict[str, int] = field(default_factory=dict)
+    critical_items: int = 0
+    high_items: int = 0
 
     # Trend data
     previous_score: int | None = None
@@ -236,29 +238,40 @@ class DebtScore:
     def grade(self) -> str:
         """Letter grade for the debt score."""
         if self.total >= 900:
-            return "A"
+            raw = "A"
         elif self.total >= 800:
-            return "B"
+            raw = "B"
         elif self.total >= 700:
-            return "C"
+            raw = "C"
         elif self.total >= 600:
-            return "D"
+            raw = "D"
         else:
-            return "F"
+            raw = "F"
+
+        order = ["A", "B", "C", "D", "F"]
+        raw_idx = order.index(raw)
+
+        if self.critical_items >= 5:
+            raw_idx = max(raw_idx, order.index("D"))
+        elif self.critical_items >= 1:
+            raw_idx = max(raw_idx, order.index("C"))
+        elif self.high_items >= 10:
+            raw_idx = max(raw_idx, order.index("B"))
+
+        return order[raw_idx]
 
     @property
     def level(self) -> str:
         """Human-readable debt level."""
-        if self.total >= 900:
+        grade = self.grade
+        if grade == "A":
             return "Excellent"
-        elif self.total >= 800:
+        elif grade == "B":
             return "Good"
-        elif self.total >= 700:
+        elif grade == "C":
             return "Moderate"
-        elif self.total >= 600:
+        elif grade == "D":
             return "High"
-        elif self.total >= 400:
-            return "Critical"
         else:
             return "Severe"
 

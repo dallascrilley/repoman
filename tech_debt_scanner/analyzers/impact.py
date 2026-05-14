@@ -10,6 +10,7 @@ from tech_debt_scanner.models import (
     DebtFinding,
     DebtScore,
     ScanResult,
+    Severity,
 )
 
 if TYPE_CHECKING:
@@ -373,4 +374,6 @@ class ImpactAnalyzer:
         return DebtScore(
             total=score,
             categories=category_scores,
+            critical_items=sum(1 for f in scored if f.severity == Severity.CRITICAL),
+            high_items=sum(1 for f in scored if f.severity == Severity.HIGH),
         )
