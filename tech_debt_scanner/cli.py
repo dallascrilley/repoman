@@ -6,6 +6,10 @@ import argparse
 import sys
 from pathlib import Path
 
+from tech_debt_scanner.analyzers.impact import (
+    effective_severity_gate_counts,
+    normalize_test_path_weighting_mode,
+)
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.core import TechDebtScanner
 from tech_debt_scanner.report_differ import ReportDiffer
@@ -105,6 +109,15 @@ Examples:
         "--fail-on-critical",
         action="store_true",
         help="Exit with error if any critical findings are detected",
+    )
+    parser.add_argument(
+        "--test-path-weighting",
+        choices=["default", "lenient", "strict"],
+        default=None,
+        help=(
+            "Override impact.test_path_weighting.mode: how test-scoped complexity "
+            "findings affect score and CI severity gate counts (default|lenient|strict)"
+        ),
     )
     parser.add_argument(
         "--fail-on-low-signal",
@@ -247,6 +260,8 @@ Examples:
         config.issue_targets = args.issue_targets
         if not args.formats:
             config.output_formats = ["github-issues"]
+    if args.test_path_weighting:
+        config.impact.test_path_weighting.mode = args.test_path_weighting
     if args.no_history:
         config.history_enabled = False
     if args.precommit:
@@ -375,9 +390,14 @@ Examples:
             print("\n✅ All quality gates passed.")
             sys.exit(0)
 
-    if args.fail_on_critical and result.critical_count > 0:
-        print(f"\n❌ {result.critical_count} critical findings detected.")
-        sys.exit(1)
+    if args.fail_on_critical:
+        tw = normalize_test_path_weighting_mode(config.impact.test_path_weighting.mode)
+        eff_crit, _ = effective_severity_gate_counts(result.findings, tw)
+        if eff_crit > 0:
+            print(
+                f"\n❌ {eff_crit} critical findings detected (after test-path weighting)."
+            )
+            sys.exit(1)
 
     sys.exit(0)
 

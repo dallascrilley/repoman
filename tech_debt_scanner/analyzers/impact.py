@@ -16,6 +16,61 @@ from tech_debt_scanner.models import (
 if TYPE_CHECKING:
     from tech_debt_scanner.config import ScannerConfig
 
+_TEST_PATH_WEIGHTING_MODES = frozenset({"default", "lenient", "strict"})
+
+
+def normalize_test_path_weighting_mode(mode: str | None) -> str:
+    """Return a supported test-path weighting mode; unknown values → ``default``."""
+    raw = (mode or "default").strip().lower()
+    return raw if raw in _TEST_PATH_WEIGHTING_MODES else "default"
+
+
+def scope_score_multiplier(complexity_scope: str | None, mode: str) -> float:
+    """Multiplier applied to severity *weight* when accumulating score deductions."""
+    m = normalize_test_path_weighting_mode(mode)
+    if complexity_scope != "test":
+        return 1.0
+    if m == "lenient":
+        return 0.5
+    if m == "strict":
+        return 1.25
+    return 1.0
+
+
+def finding_counts_toward_severity_gates(finding: DebtFinding, mode: str) -> bool:
+    """Whether a finding increments CI critical/high gate counters."""
+    m = normalize_test_path_weighting_mode(mode)
+    if m == "lenient" and finding.complexity_scope == "test":
+        return False
+    return True
+
+
+def weighted_severity_deduction_points(
+    severity_weight: int, finding: DebtFinding, mode: str
+) -> int:
+    """Severity weight after test-path multiplier (rounded to int)."""
+    mult = scope_score_multiplier(finding.complexity_scope, mode)
+    return int(round(severity_weight * mult))
+
+
+def effective_severity_gate_counts(
+    findings: list[DebtFinding], mode: str
+) -> tuple[int, int]:
+    """Critical and high counts for gates, respecting ``lenient`` test-path exclusion."""
+    m = normalize_test_path_weighting_mode(mode)
+    crit = sum(
+        1
+        for f in findings
+        if f.severity == Severity.CRITICAL
+        and finding_counts_toward_severity_gates(f, m)
+    )
+    high = sum(
+        1
+        for f in findings
+        if f.severity == Severity.HIGH and finding_counts_toward_severity_gates(f, m)
+    )
+    return crit, high
+
 
 def _relative_file_path(project_root: Path, file_path: str | None) -> str | None:
     """Normalize finding path to repo-relative POSIX path for git lookups."""
@@ -341,17 +396,22 @@ class ImpactAnalyzer:
         """
         import math
 
+        tw_mode = normalize_test_path_weighting_mode(
+            self.config.impact.test_path_weighting.mode
+        )
+
         total_deduction = 0
         category_deductions: dict[str, int] = {}
 
         for f in scored:
             sev_weight = f.severity.weight
-            total_deduction += sev_weight
+            w = weighted_severity_deduction_points(sev_weight, f, tw_mode)
+            total_deduction += w
 
             cat = f.category.value
             if cat not in category_deductions:
                 category_deductions[cat] = 0
-            category_deductions[cat] += sev_weight
+            category_deductions[cat] += w
 
         # Normalize by project size — use a graduated scale
         # Size factor: larger projects get more deduction budget
@@ -374,6 +434,16 @@ class ImpactAnalyzer:
         return DebtScore(
             total=score,
             categories=category_scores,
-            critical_items=sum(1 for f in scored if f.severity == Severity.CRITICAL),
-            high_items=sum(1 for f in scored if f.severity == Severity.HIGH),
+            critical_items=sum(
+                1
+                for f in scored
+                if f.severity == Severity.CRITICAL
+                and finding_counts_toward_severity_gates(f, tw_mode)
+            ),
+            high_items=sum(
+                1
+                for f in scored
+                if f.severity == Severity.HIGH
+                and finding_counts_toward_severity_gates(f, tw_mode)
+            ),
         )

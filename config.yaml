@@ -124,6 +124,13 @@ impact:
   # (shown in reports but excluded from debt score, quick wins, and gates)
   confidence_threshold: 0.6
 
+  # Test-path weighting (complexity_scope == test): score deductions and CI gate counts
+  # default — same as production (backward compatible)
+  # lenient — half deduction weight; test findings omitted from critical/high gate counts
+  # strict — 1.25× deduction weight for test; gate counts unchanged
+  test_path_weighting:
+    mode: default
+
   # Quick-win identification — a finding qualifies when:
   #   effort <= max_effort_hours AND (impact >= min_impact_score
   #   OR annual_cost >= min_annual_cost OR roi <= max_roi_months)
