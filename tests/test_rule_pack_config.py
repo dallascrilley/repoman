@@ -18,8 +18,7 @@ rule_packs:
   advisory_only:
     - github-actions
   fail_on_unknown: true
-""".strip()
-        + "\n",
+""".strip() + "\n",
         encoding="utf-8",
     )
 

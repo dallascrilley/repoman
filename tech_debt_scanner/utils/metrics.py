@@ -389,9 +389,7 @@ def _calculate_brace_nesting_depth(lines: list[str]) -> int:
             continue
 
         same_line_controls = len(control_pattern.findall(line))
-        pending_blocks = carry_pending + (
-            same_line_controls if "{" in line else 0
-        )
+        pending_blocks = carry_pending + (same_line_controls if "{" in line else 0)
         carry_pending = 0
         for char in line:
             if char == "}":

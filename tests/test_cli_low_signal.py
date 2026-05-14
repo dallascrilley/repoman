@@ -33,7 +33,9 @@ def test_cli_ci_with_fail_on_low_signal_exits_on_low_before_gates() -> None:
 
         with patch("sys.argv", ["tds", "--ci", "--fail-on-low-signal"]):
             with patch.object(mock_scanner_cls.return_value, "report"):
-                with patch.object(mock_scanner_cls.return_value, "check_gates") as gates:
+                with patch.object(
+                    mock_scanner_cls.return_value, "check_gates"
+                ) as gates:
                     try:
                         main()
                     except SystemExit as exc:

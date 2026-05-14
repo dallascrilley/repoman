@@ -256,14 +256,18 @@ class InfrastructureDebtScanner(BaseScanner):
         has_probe_command = any(
             token in normalized for token in cls._PROBE_COMMAND_PATTERNS
         )
-        has_ci_activity = any(token in normalized for token in cls._CI_ACTIVITY_PATTERNS)
+        has_ci_activity = any(
+            token in normalized for token in cls._CI_ACTIVITY_PATTERNS
+        )
         return has_probe_name and has_probe_command and not has_ci_activity
 
     @classmethod
     def _is_deploy_workflow(cls, wf_file: Path, content: str) -> bool:
         """Return True for deploy-only workflows that are not expected to run app tests."""
         normalized = f"{wf_file.name}\n{content}".lower()
-        has_deploy_name = any(token in normalized for token in cls._DEPLOY_NAME_PATTERNS)
+        has_deploy_name = any(
+            token in normalized for token in cls._DEPLOY_NAME_PATTERNS
+        )
         has_deploy_command = any(
             token in normalized for token in cls._DEPLOY_COMMAND_PATTERNS
         )

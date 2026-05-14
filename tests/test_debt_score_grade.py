@@ -19,7 +19,9 @@ def test_grade_is_capped_at_d_when_many_critical_findings_exist() -> None:
     assert score.level == "High"
 
 
-def test_grade_is_capped_at_b_when_high_findings_are_extreme_without_criticals() -> None:
+def test_grade_is_capped_at_b_when_high_findings_are_extreme_without_criticals() -> (
+    None
+):
     score = DebtScore(total=930, categories={}, critical_items=0, high_items=12)
 
     assert score.grade == "B"

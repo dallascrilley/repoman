@@ -28,7 +28,9 @@ def test_report_and_history_default_to_project_root(tmp_path: Path) -> None:
     scanner.report(result, formats=["json"])
     scanner._save_history(result)
 
-    report_path = project_root / "tech_debt_reports" / "debt_report_2026-05-13_19-04-25.json"
+    report_path = (
+        project_root / "tech_debt_reports" / "debt_report_2026-05-13_19-04-25.json"
+    )
     history_path = project_root / "tech_debt_reports" / "debt_history.json"
 
     assert report_path.exists()
