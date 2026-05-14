@@ -60,11 +60,19 @@ def _packet(*, finding: DebtFinding) -> WorkPacket:
         combined_roi_months=2.0,
         blast_radius=["CLI parsing path", "report generation path"],
         behavior_lock="Scanner output for the existing input fixture stays semantically identical.",
-        suggested_tests=["Run pytest for the affected module", "Re-run tech-debt-scan on fixture repo"],
-        acceptance_criteria=["No exported findings remain for the targeted fingerprint"],
+        suggested_tests=[
+            "Run pytest for the affected module",
+            "Re-run tech-debt-scan on fixture repo",
+        ],
+        acceptance_criteria=[
+            "No exported findings remain for the targeted fingerprint"
+        ],
         dependency_notes=["Take this after scanner/model changes are stable."],
         confidence=0.92,
-        evidence_summary=["CC=18 on process()", "Repeated branching in report formatter"],
+        evidence_summary=[
+            "CC=18 on process()",
+            "Repeated branching in report formatter",
+        ],
     )
 
 
@@ -162,7 +170,9 @@ def test_issue_packets_mix_real_packets_with_finding_fallbacks():
         file_path="src/other.py",
         severity=Severity.MEDIUM,
     )
-    result = _result(findings=[finding_a, finding_b], packets=[_packet(finding=finding_a)])
+    result = _result(
+        findings=[finding_a, finding_b], packets=[_packet(finding=finding_a)]
+    )
 
     out = reporter.report(result, issue_targets=["fp-1", "fp-2"])
 

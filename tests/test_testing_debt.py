@@ -25,7 +25,9 @@ def test_setup_support_files_are_not_flagged_as_no_assertion_tests(
         encoding="utf-8",
     )
     component = src / "button.tsx"
-    component.write_text("export function Button() { return null; }\n", encoding="utf-8")
+    component.write_text(
+        "export function Button() { return null; }\n", encoding="utf-8"
+    )
     component_test = src / "button.test.tsx"
     component_test.write_text(
         "import { test, expect } from 'vitest';\n"
@@ -157,7 +159,9 @@ def test_missing_tests_still_match_centralized_tests_for_unique_route_names(
 def test_workspace_like_repo_downgrades_missing_tests_to_advisory(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "pnpm-workspace.yaml").write_text("packages:\n  - apps/*\n", encoding="utf-8")
+    (tmp_path / "pnpm-workspace.yaml").write_text(
+        "packages:\n  - apps/*\n", encoding="utf-8"
+    )
     app_dir = tmp_path / "apps" / "web"
     pkg_dir = tmp_path / "packages" / "ui"
     app_dir.mkdir(parents=True)
@@ -181,7 +185,9 @@ def test_workspace_like_repo_downgrades_missing_tests_to_advisory(
 def test_workspace_like_repo_downgrades_low_test_ratio_to_advisory(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "pnpm-workspace.yaml").write_text("packages:\n  - apps/*\n", encoding="utf-8")
+    (tmp_path / "pnpm-workspace.yaml").write_text(
+        "packages:\n  - apps/*\n", encoding="utf-8"
+    )
     app_dir = tmp_path / "apps" / "web"
     pkg_dir = tmp_path / "packages" / "ui"
     app_dir.mkdir(parents=True)

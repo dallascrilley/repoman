@@ -75,7 +75,9 @@ class GitHubIssuePacketsReporter:
         )
 
         for idx, packet in enumerate(export_packets, 1):
-            packet_findings = self._packet_findings(packet, finding_map, fingerprint_map)
+            packet_findings = self._packet_findings(
+                packet, finding_map, fingerprint_map
+            )
             lines.extend(self._packet_markdown(idx, packet, packet_findings))
 
         return "\n".join(lines).rstrip() + "\n"
@@ -221,7 +223,9 @@ class GitHubIssuePacketsReporter:
         ]
 
         if packet.files:
-            lines.extend(["### Files In Scope", *[f"- `{file}`" for file in packet.files], ""])
+            lines.extend(
+                ["### Files In Scope", *[f"- `{file}`" for file in packet.files], ""]
+            )
 
         if packet.blast_radius:
             lines.extend(
@@ -238,7 +242,11 @@ class GitHubIssuePacketsReporter:
 
         if packet.evidence_summary:
             lines.extend(
-                ["### Packet Evidence", *[f"- {item}" for item in packet.evidence_summary], ""]
+                [
+                    "### Packet Evidence",
+                    *[f"- {item}" for item in packet.evidence_summary],
+                    "",
+                ]
             )
 
         if packet.acceptance_criteria:
@@ -252,9 +260,15 @@ class GitHubIssuePacketsReporter:
 
         verification_items = list(packet.suggested_tests)
         if not verification_items:
-            verification_items = ["Re-run the scanner and confirm the exported findings no longer appear."]
+            verification_items = [
+                "Re-run the scanner and confirm the exported findings no longer appear."
+            ]
         lines.extend(
-            ["### Verification Checklist", *[f"- [ ] {item}" for item in verification_items], ""]
+            [
+                "### Verification Checklist",
+                *[f"- [ ] {item}" for item in verification_items],
+                "",
+            ]
         )
 
         if packet.dependency_notes:
@@ -277,7 +291,11 @@ class GitHubIssuePacketsReporter:
             f"#### {finding.severity.emoji} {finding.title}",
             f"- Location: `{location}`",
             f"- Rule: `{finding.rule}`",
-            f"- Fingerprint: `{finding.fingerprint}`" if finding.fingerprint else "- Fingerprint: n/a",
+            (
+                f"- Fingerprint: `{finding.fingerprint}`"
+                if finding.fingerprint
+                else "- Fingerprint: n/a"
+            ),
             f"- Remediation: {finding.remediation or 'Not specified'}",
             f"- Effort: {finding.effort_hours:.1f}h",
             (
@@ -294,11 +312,18 @@ class GitHubIssuePacketsReporter:
         ]
 
         if finding.evidence:
-            lines.extend([*["- Evidence: " + finding.evidence[0]], *[f"  - {item}" for item in finding.evidence[1:]]])
+            lines.extend(
+                [
+                    *["- Evidence: " + finding.evidence[0]],
+                    *[f"  - {item}" for item in finding.evidence[1:]],
+                ]
+            )
         if finding.suggested_changes:
             lines.append("- Suggested changes:")
             for change in finding.suggested_changes:
-                summary = change.get("summary") or change.get("description") or str(change)
+                summary = (
+                    change.get("summary") or change.get("description") or str(change)
+                )
                 lines.append(f"  - {summary}")
         lines.append("")
         return lines

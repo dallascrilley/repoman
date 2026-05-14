@@ -28,8 +28,7 @@ func publish() error {
     }
     return nil
 }
-""".strip()
-        + "\n",
+""".strip() + "\n",
         encoding="utf-8",
     )
     cfg = ScannerConfig(project_root=tmp_path, include_dirs=["internal"])
@@ -54,8 +53,7 @@ func publish() {
         _ = err
     }
 }
-""".strip()
-        + "\n",
+""".strip() + "\n",
         encoding="utf-8",
     )
     cfg = ScannerConfig(project_root=tmp_path, include_dirs=["internal"])

@@ -262,7 +262,9 @@ class TestingDebtScanner(BaseScanner):
 
         source_files = [fp for fp in files if not self._is_test_related_file(fp)]
         test_files = [fp for fp in files if self._is_real_test_file(fp)]
-        test_targets = {candidate for tf in test_files for candidate in self._test_candidates(tf)}
+        test_targets = {
+            candidate for tf in test_files for candidate in self._test_candidates(tf)
+        }
         stem_counts: dict[str, int] = {}
         for source_file in source_files:
             stem = source_file.stem.lower()
@@ -455,9 +457,9 @@ class TestingDebtScanner(BaseScanner):
     def _is_test_related_file(self, path: Path) -> bool:
         """Return True for test-case files and test support files."""
         file_name = path.name
-        return any(re.search(pattern, file_name) for pattern in self.TEST_FILE_PATTERNS) or any(
-            part in self.TEST_DIRS for part in path.parts
-        )
+        return any(
+            re.search(pattern, file_name) for pattern in self.TEST_FILE_PATTERNS
+        ) or any(part in self.TEST_DIRS for part in path.parts)
 
     def _is_real_test_file(self, path: Path) -> bool:
         """Return True only for files that likely contain executable test cases."""
