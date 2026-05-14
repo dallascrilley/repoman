@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -70,6 +71,73 @@ def effective_severity_gate_counts(
         if f.severity == Severity.HIGH and finding_counts_toward_severity_gates(f, m)
     )
     return crit, high
+
+
+def churn_commits_for_action_rank(finding: DebtFinding) -> int:
+    """Commits-in-window from impact metrics (after analyze), for ranking."""
+    churn = finding.metrics.get("churn")
+    if not isinstance(churn, dict):
+        return 0
+    raw = churn.get("commits_in_window", 0)
+    try:
+        return max(0, int(raw))
+    except (TypeError, ValueError):
+        return 0
+
+
+def action_priority_tuple(
+    impact_score: float,
+    effort_hours: float,
+    confidence: float,
+    churn_commits: int,
+    fingerprint: str,
+    stable_id: str,
+) -> tuple[float | int | str, ...]:
+    """Lexicographic tuple for descending sort (larger = higher operator priority).
+
+    Composite favors impact × confidence × churn signal / effort; tie-breakers are
+    deterministic (commits, confidence, lower effort, impact, fingerprint, id).
+    """
+    effort = max(float(effort_hours), 0.1)
+    conf = max(0.0, min(1.0, float(confidence)))
+    c = max(0, int(churn_commits))
+    churn_factor = 1.0 + math.log1p(c)
+    composite = (float(impact_score) * conf * churn_factor) / effort
+    return (
+        round(composite, 6),
+        c,
+        round(conf, 6),
+        round(-effort, 4),
+        round(float(impact_score), 4),
+        fingerprint,
+        stable_id,
+    )
+
+
+def action_priority_sort_key(finding: DebtFinding) -> tuple[float | int | str, ...]:
+    """Sort key for findings — use ``sorted(..., key=action_priority_sort_key, reverse=True)``."""
+    return action_priority_tuple(
+        finding.impact_score,
+        finding.effort_hours,
+        finding.confidence,
+        churn_commits_for_action_rank(finding),
+        finding.fingerprint or "",
+        finding.id,
+    )
+
+
+def roadmap_item_action_priority_key(
+    item: dict[str, Any],
+) -> tuple[float | int | str, ...]:
+    """Same ranking as :func:`action_priority_sort_key` for roadmap JSON dict rows."""
+    return action_priority_tuple(
+        float(item.get("impact_score") or 0.0),
+        float(item.get("effort_hours") or 0.1),
+        float(item.get("confidence") or 1.0),
+        int(item.get("churn_commits") or 0),
+        str(item.get("fingerprint") or ""),
+        str(item.get("id") or ""),
+    )
 
 
 def _relative_file_path(project_root: Path, file_path: str | None) -> str | None:
@@ -167,8 +235,8 @@ class ImpactAnalyzer:
             churn = churn_by_file.get(rel) if rel else None
             self._calculate_impact(finding, churn)
 
-        # Sort by impact score descending
-        result.findings.sort(key=lambda f: f.impact_score, reverse=True)
+        # Rank by composite action priority (impact × confidence × churn signal / effort)
+        result.findings.sort(key=action_priority_sort_key, reverse=True)
 
         # Split scored vs advisory findings (td-f7e4a9)
         scored = [f for f in result.findings if not f.is_advisory]
@@ -276,7 +344,8 @@ class ImpactAnalyzer:
           - annual_cost >= min_annual_cost
           - roi_months <= max_roi_months (and roi_months > 0)
 
-        Returns findings sorted by impact/effort ratio descending.
+        Returns qualifying findings sorted by :func:`action_priority_sort_key`
+        (impact × confidence × churn signal / effort, with deterministic ties).
         """
         quick_wins = []
         for f in findings:
@@ -289,11 +358,7 @@ class ImpactAnalyzer:
             elif f.roi_months > 0 and f.roi_months <= qw.max_roi_months:
                 quick_wins.append(f)
 
-        quick_wins.sort(
-            key=lambda f: f.impact_score / max(f.effort_hours, 0.1),
-            reverse=True,
-        )
-        return quick_wins
+        return sorted(quick_wins, key=action_priority_sort_key, reverse=True)
 
     def _calculate_impact(
         self, finding: DebtFinding, churn: dict[str, Any] | None
@@ -409,6 +474,7 @@ class ImpactAnalyzer:
                 "file_path": f.file_path,
                 "confidence": f.confidence,
                 "confidence_label": f.confidence_label,
+                "churn_commits": churn_commits_for_action_rank(f),
             }
 
             if _is_quick_win(f):
@@ -436,13 +502,14 @@ class ImpactAnalyzer:
                     "confidence": f.confidence,
                     "confidence_label": f.confidence_label,
                     "evidence": f.evidence,
+                    "churn_commits": churn_commits_for_action_rank(f),
                 }
             )
 
-        # Sort each category by impact/effort ratio
+        # Sort each category by action-priority ranking (same as quick-wins / findings)
         for category in roadmap:
             roadmap[category].sort(
-                key=lambda x: x["impact_score"] / max(x["effort_hours"], 0.1),
+                key=roadmap_item_action_priority_key,
                 reverse=True,
             )
 
