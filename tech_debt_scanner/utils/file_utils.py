@@ -341,9 +341,7 @@ class FileCollector:
                     elif py_roots:
                         detail = "scanned discovered Python package directories (inferred scope)"
                     else:
-                        detail = (
-                            "scanned inferred workspace roots instead of the full project root"
-                        )
+                        detail = "scanned inferred workspace roots instead of the full project root"
                     self.collection_notes.append(
                         f"No source files under configured include_dirs "
                         f"{self.config.include_dirs!r}; {detail} {rel_roots!r}. {hint}"
@@ -505,7 +503,42 @@ class FileCollector:
                 picks.append(child)
 
         picks.sort(key=lambda p: p.name)
+        if picks:
+            resolved_picks: set[Path] = set()
+            for p in picks:
+                try:
+                    resolved_picks.add(p.resolve())
+                except OSError:
+                    resolved_picks.add(p)
+            for extra_name in ("tests", "test"):
+                cand = root / extra_name
+                if not cand.is_dir() or self._is_excluded_dir(cand):
+                    continue
+                try:
+                    cand_key = cand.resolve()
+                except OSError:
+                    cand_key = cand
+                if cand_key in resolved_picks:
+                    continue
+                if not self._dir_has_matching_sources(cand):
+                    continue
+                picks.append(cand)
+                resolved_picks.add(cand_key)
+
+            picks.sort(key=lambda p: p.name)
         return picks
+
+    def _dir_has_matching_sources(self, dir_path: Path) -> bool:
+        """True when ``dir_path`` contains at least one file passing :meth:`_should_include`."""
+        if not dir_path.is_dir():
+            return False
+        try:
+            for file_path in dir_path.rglob("*"):
+                if file_path.is_file() and self._should_include(file_path):
+                    return True
+        except OSError:
+            return False
+        return False
 
     @staticmethod
     def _python_packaging_signals_at_root(root: Path) -> bool:
