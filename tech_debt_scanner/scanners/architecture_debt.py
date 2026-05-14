@@ -20,6 +20,61 @@ from tech_debt_scanner.utils.metrics import cap_effort_hours
 if TYPE_CHECKING:
     pass
 
+# Top-level stdlib-ish names often colliding with local ``logging.py``, ``socket.py``, … .
+_PYTHON_STDLIB_TOP_LEVEL_COLLISION_HINTS = frozenset(
+    {
+        "abc",
+        "argparse",
+        "asyncio",
+        "base64",
+        "collections",
+        "contextlib",
+        "copy",
+        "csv",
+        "ctypes",
+        "dataclasses",
+        "datetime",
+        "enum",
+        "functools",
+        "hashlib",
+        "importlib",
+        "io",
+        "itertools",
+        "json",
+        "logging",
+        "math",
+        "operator",
+        "os",
+        "pathlib",
+        "pickle",
+        "random",
+        "re",
+        "secrets",
+        "select",
+        "shlex",
+        "shutil",
+        "signal",
+        "socket",
+        "ssl",
+        "statistics",
+        "string",
+        "struct",
+        "subprocess",
+        "sys",
+        "tempfile",
+        "textwrap",
+        "threading",
+        "time",
+        "typing",
+        "urllib",
+        "uuid",
+        "warnings",
+        "weakref",
+        "xml",
+        "zipfile",
+    }
+)
+
 
 class ArchitectureDebtScanner(BaseScanner):
     """Scans for architecture-level debt: dependency issues, design flaws, technology debt."""
@@ -472,37 +527,77 @@ class ArchitectureDebtScanner(BaseScanner):
                     imported.add(mod.split(".")[0])
             imports[str(fp)] = imported
 
-        # Detect potential circular dependency indicators
-        # A simple heuristic: if module A imports B and B imports anything from A's namespace
-        for file_a, imports_a in imports.items():
-            base_a = Path(file_a).stem
+        dedupe_pairs: set[tuple[str, str, str]] = set()
+
+        def _normalize_path(pth: Path) -> str:
+            try:
+                return str(pth.resolve())
+            except OSError:
+                return str(pth)
+
+        # Detect potential circular dependency indicators — two distinct Python files where
+        # A imports a top chunk matching B's stem while B pulls from A's namespace.
+        for file_a_str, imports_a in imports.items():
+            path_a = Path(file_a_str)
+            base_a = path_a.stem
             for imp in imports_a:
-                for file_b, imports_b in imports.items():
-                    if Path(file_b).stem == imp and base_a in imports_b:
-                        findings.append(
-                            self._make_finding(
-                                rule="circular-deps",
-                                category=DebtCategory.ARCHITECTURE,
-                                subcategory=DebtSubcategory.DESIGN_FLAWS,
-                                severity=Severity.HIGH,
-                                title=f"Potential circular dependency: {Path(file_a).name} ↔ {Path(file_b).name}",
-                                description=(
-                                    f"{Path(file_a).name} imports from {imp}, "
-                                    f"and {Path(file_b).name} imports from {base_a}. "
-                                    f"This suggests a circular dependency."
-                                ),
-                                file_path=str(file_a),
-                                metrics={
-                                    "file_a": Path(file_a).name,
-                                    "file_b": Path(file_b).name,
-                                },
-                                remediation=(
-                                    "Break the circular dependency by extracting shared "
-                                    "interfaces into a separate module, using dependency "
-                                    "inversion, or merging the interdependent modules."
-                                ),
-                                effort_hours=4.0,
-                            )
+                if imp in _PYTHON_STDLIB_TOP_LEVEL_COLLISION_HINTS and base_a == imp:
+                    continue
+
+                for file_b_str, imports_b_other in imports.items():
+                    path_b = Path(file_b_str)
+                    if _normalize_path(path_a) == _normalize_path(path_b):
+                        continue
+                    if path_b.stem != imp:
+                        continue
+                    if (
+                        imp in _PYTHON_STDLIB_TOP_LEVEL_COLLISION_HINTS
+                        and path_b.stem == imp
+                    ):
+                        continue
+                    if base_a not in imports_b_other:
+                        continue
+                    # Client imports ``logging`` (stdlib token) while this repo names a module
+                    # ``logging.py`` — symmetrical false positive versus stdlib-named file stems.
+                    if (
+                        path_a.stem in _PYTHON_STDLIB_TOP_LEVEL_COLLISION_HINTS
+                        and path_a.stem in imports_b_other
+                    ):
+                        continue
+
+                    key = tuple(
+                        sorted((_normalize_path(path_a), _normalize_path(path_b)))
+                    ) + (imp,)
+                    if key in dedupe_pairs:
+                        continue
+                    dedupe_pairs.add(key)
+
+                    findings.append(
+                        self._make_finding(
+                            rule="circular-deps",
+                            category=DebtCategory.ARCHITECTURE,
+                            subcategory=DebtSubcategory.DESIGN_FLAWS,
+                            severity=Severity.HIGH,
+                            title=(
+                                f"Potential circular dependency: {path_a.name} ↔ {path_b.name}"
+                            ),
+                            description=(
+                                f"{path_a.name} imports from {imp}, "
+                                f"and {path_b.name} imports from {base_a}. "
+                                f"This suggests a circular dependency."
+                            ),
+                            file_path=str(path_a),
+                            metrics={
+                                "file_a": path_a.name,
+                                "file_b": path_b.name,
+                            },
+                            remediation=(
+                                "Break the circular dependency by extracting shared "
+                                "interfaces into a separate module, using dependency "
+                                "inversion, or merging the interdependent modules."
+                            ),
+                            effort_hours=4.0,
                         )
+                    )
 
         return findings

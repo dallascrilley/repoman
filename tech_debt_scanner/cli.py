@@ -10,7 +10,7 @@ from tech_debt_scanner.analyzers.impact import (
     effective_severity_gate_counts,
     normalize_test_path_weighting_mode,
 )
-from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.config import ScannerConfig, format_init_config_yaml
 from tech_debt_scanner.core import TechDebtScanner
 from tech_debt_scanner.report_differ import ReportDiffer
 from tech_debt_scanner.utils.file_utils import FileCollector
@@ -153,6 +153,28 @@ Examples:
         ),
     )
     parser.add_argument(
+        "--trust-low-signal-findings",
+        action="store_true",
+        help=(
+            "When scan_quality is LOW, keep full confidence on file-backed findings "
+            "(default: cap them advisory). Mirrors YAML ``trust_low_signal_findings``."
+        ),
+    )
+    parser.add_argument(
+        "--init-config",
+        action="store_true",
+        help=(
+            "Probe project markers (Go, SPM/Xcode Swift, Python, …) and print a YAML "
+            "snippet with suggested target.include_dirs; then exit (no scan)."
+        ),
+    )
+    parser.add_argument(
+        "--write-init-config",
+        type=Path,
+        metavar="FILE",
+        help="With --init-config: write snippet to FILE instead of stdout.",
+    )
+    parser.add_argument(
         "--no-history",
         action="store_true",
         help="Disable historical trend tracking",
@@ -263,6 +285,16 @@ Examples:
 
     args = parser.parse_args()
 
+    if args.init_config:
+        snippet = format_init_config_yaml(args.project_root)
+        if args.write_init_config:
+            args.write_init_config.parent.mkdir(parents=True, exist_ok=True)
+            args.write_init_config.write_text(snippet, encoding="utf-8")
+            print(f"Wrote init-config snippet to {args.write_init_config}")
+        else:
+            print(snippet.rstrip("\n"))
+        sys.exit(0)
+
     # Load configuration
     if args.config:
         config = ScannerConfig.from_yaml(args.config)
@@ -292,6 +324,8 @@ Examples:
             config.output_formats = ["github-issues"]
     if args.test_path_weighting:
         config.impact.test_path_weighting.mode = args.test_path_weighting
+    if args.trust_low_signal_findings:
+        config.trust_low_signal_findings = True
     if args.no_history:
         config.history_enabled = False
     if args.precommit:

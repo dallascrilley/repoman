@@ -47,13 +47,23 @@ class ConsoleReporter:
 
         # Header
         score = result.score
-        score_color = (
-            "green" if score.total >= 800 else "yellow" if score.total >= 600 else "red"
-        )
+        if result.score_status == "not_applicable":
+            score_color = "dim"
+        else:
+            score_color = (
+                "green"
+                if score.total >= 800
+                else "yellow" if score.total >= 600 else "red"
+            )
+
+        banner_prefix = ""
+        if result.scan_scope_banner:
+            banner_prefix = f"{result.scan_scope_banner}\n"
 
         header = Panel(
             Text(
                 f"Tech Debt Scanner — Analysis Report\n"
+                f"{banner_prefix}"
                 f"Project: {result.project_name}\n"
                 f"Scanned: {result.total_files_scanned} files, "
                 f"Candidates: {result.candidate_source_files} files, "
@@ -83,9 +93,7 @@ class ConsoleReporter:
         health_border = (
             "green"
             if result.scan_quality == "high"
-            else "yellow"
-            if result.scan_quality == "medium"
-            else "red"
+            else "yellow" if result.scan_quality == "medium" else "red"
         )
         console.print(
             Panel(
@@ -130,7 +138,8 @@ class ConsoleReporter:
         # Score
         score_panel = Panel(
             Text(
-                f"DEBT SCORE: {score.total} / 1000  [{score.grade}] — {score.level}",
+                f"DEBT SCORE: {result.debt_total_display} / 1000  "
+                f"[{result.grade_display}] — {result.level_display}",
                 style=f"bold {score_color}",
                 justify="center",
             ),
@@ -236,7 +245,11 @@ class ConsoleReporter:
             str(totals["medium"]),
             str(totals["low"]),
             str(totals["advisory"]) if totals["advisory"] > 0 else "-",
-            f"{score.total}/1000",
+            (
+                f"{result.debt_total_display}/1000"
+                if result.score_status == "applicable"
+                else "—"
+            ),
             style="bold",
         )
         console.print(cat_table)
@@ -392,7 +405,6 @@ class ConsoleReporter:
 
     def _report_plain(self, result: "ScanResult") -> None:
         """Plain text fallback when rich is not available."""
-        score = result.score
         print("=" * 60)
         print("  TECH DEBT SCANNER — Analysis Report")
         print(f"  Project: {result.project_name}")
@@ -406,6 +418,8 @@ class ConsoleReporter:
             f"(coverage {result.source_coverage_pct:.1f}%)"
         )
         print(f"  Scan quality: {result.scan_quality.upper()}")
+        if getattr(result, "scan_scope_banner", ""):
+            print(f"  Scope / grading: {result.scan_scope_banner}")
 
         print("\n  SCAN HEALTH:")
         print(
@@ -435,7 +449,11 @@ class ConsoleReporter:
             for line in result.scan_notes:
                 print(f"    {line}")
         print()
-        print(f"  DEBT SCORE: {score.total} / 1000 [{score.grade}] — {score.level}")
+        print(
+            "  DEBT SCORE: "
+            f"{result.debt_total_display} / 1000 "
+            f"[{result.grade_display}] — {result.level_display}"
+        )
         if result.duplicates_consolidated:
             print(
                 f"  🔗 {result.duplicates_consolidated} duplicate detector hit(s) "

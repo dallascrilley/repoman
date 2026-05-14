@@ -41,7 +41,9 @@ def _finding(
 
 
 def _result(findings: list[DebtFinding], lines: int = 1024) -> ScanResult:
-    return ScanResult(project_name="p", findings=findings, total_lines_scanned=lines)
+    r = ScanResult(project_name="p", findings=findings, total_lines_scanned=lines)
+    r.total_files_scanned = 1 if findings else 0
+    return r
 
 
 def test_normalize_unknown_mode_falls_back_to_default() -> None:
