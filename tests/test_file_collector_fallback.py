@@ -8,7 +8,10 @@ import pytest
 
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
-from tech_debt_scanner.utils.file_utils import FileCollector, collection_notes_indicate_inferred_scope
+from tech_debt_scanner.utils.file_utils import (
+    FileCollector,
+    collection_notes_indicate_inferred_scope,
+)
 
 
 def test_collect_falls_back_to_project_root_when_include_dirs_missing(
@@ -307,6 +310,37 @@ def test_collect_infers_flat_python_pkg_matching_pyproject_name(tmp_path: Path) 
     assert files[0].name == "core.py"
 
 
+def test_collect_flat_python_layout_unions_sibling_tests_dir(tmp_path: Path) -> None:
+    """Sibling tests/ beside inferred package roots is in scope (coverage parity, td-1453d2)."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo-app"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    pkg = tmp_path / "demo_app"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text('"""app"""\n', encoding="utf-8")
+    (pkg / "main.py").write_text("def run() -> None: ...\n", encoding="utf-8")
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_main.py").write_text(
+        "def test_run() -> None: ...\n", encoding="utf-8"
+    )
+
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+    files = collector.collect()
+
+    rels = {str(p.relative_to(tmp_path)).replace("\\", "/") for p in files}
+    assert "demo_app/main.py" in rels
+    assert "tests/test_main.py" in rels
+    assert "demo_app/__init__.py" in rels
+
+
 def test_collect_infers_flat_python_pkg_with_top_level_init(tmp_path: Path) -> None:
     """Package dir carries __init__.py (no nested pyproject.toml required)."""
     (tmp_path / "pyproject.toml").write_text(
@@ -450,7 +484,7 @@ def test_collect_merges_python_package_roots_with_workspace_hints(
     )
     pkg = tmp_path / "demo"
     pkg.mkdir()
-    (pkg / "__init__.py").write_text("\"\"\"demo\"\"\"\n", encoding="utf-8")
+    (pkg / "__init__.py").write_text('"""demo"""\n', encoding="utf-8")
     (pkg / "api.py").write_text("API = True\n", encoding="utf-8")
 
     (tmp_path / "apps" / "web").mkdir(parents=True)
@@ -487,7 +521,7 @@ def test_collect_python_package_inference_triggers_inferred_scope_detection(
     )
     pkg = tmp_path / "demo"
     pkg.mkdir()
-    (pkg / "__init__.py").write_text("\"\"\"demo\"\"\"\n", encoding="utf-8")
+    (pkg / "__init__.py").write_text('"""demo"""\n', encoding="utf-8")
 
     cfg = ScannerConfig(
         project_root=tmp_path,
