@@ -14,9 +14,10 @@ Use `td usage -q` after first read.
 
 ## Overview
 
-**Tech Debt Scanner** is a CLI tool that scans codebases for technical debt across five categories:
-code, architecture, testing, documentation, and infrastructure. It produces a 1000-point debt
-score with letter grades, remediation roadmaps with ROI estimates, and historical trend tracking.
+**Tech Debt Scanner** is a CLI tool that scans codebases for technical debt across six categories:
+code, architecture, testing, documentation, infrastructure, and agent-native. It produces a
+1000-point debt score with letter grades, remediation roadmaps with ROI estimates, and historical
+trend tracking.
 
 ## Project Type: Python
 
@@ -40,23 +41,35 @@ tech_debt_scanner/
   config.py            # ScannerConfig dataclass + YAML loading
   core.py              # TechDebtScanner orchestrator — the pipeline
   models.py            # DebtFinding, DebtScore, ScanResult dataclasses
+  baseline.py          # Baseline file load/save and diff lifecycle
+  suppressions.py      # SuppressionManager + inline comment parsing
+  dedupe.py            # Cross-scanner finding deduplication
+  work_packets.py      # Group findings into actionable work packets
+  report_differ.py     # JSON report A/B diff classifier
   scanners/
     base.py            # Abstract BaseScanner (name, category, _next_id)
-    code_debt.py       # Duplication, complexity, structure, code smells
-    architecture_debt.py # Dependencies, design flaws, tech debt, imports
-    testing_debt.py    # Coverage, missing tests, test quality, test ratio
-    documentation_debt.py # Project docs, inline docs, API docs
-    infrastructure_debt.py # CI/CD, deployment, monitoring, security
+    code_debt.py             # Duplication, complexity, structure, code smells
+    architecture_debt.py     # Dependencies, design flaws, tech debt, imports
+    testing_debt.py          # Coverage, missing tests, test quality, test ratio
+    documentation_debt.py    # Project docs, inline docs, API docs
+    infrastructure_debt.py   # CI/CD, deployment, monitoring, security
+    agent_native_debt.py     # Agent-readiness, AI tooling, mobile checks
   analyzers/
     impact.py          # ImpactAnalyzer — scores, costs, ROI, roadmap, debt score
+    forecast.py        # Debt trajectory forecasting and remediation capacity
   reporters/
-    console.py         # Rich terminal output (tables, panels)
-    json_reporter.py   # Structured JSON output
-    markdown.py        # Full Markdown report
+    console.py             # Rich terminal output (tables, panels)
+    json_reporter.py       # Structured JSON output
+    markdown.py            # Full Markdown report
+    ndjson_reporter.py     # Streaming NDJSON for hooks/agents
+    pr_review.py           # Concise PR comment Markdown
+    github_issue_packets.py# Issue-ready Markdown packets
+    cost_basis_text.py     # Shared cost-basis explanations
   utils/
-    file_utils.py      # FileCollector, LanguageDetector, read_file_lines
-    git_utils.py       # GitAnalyzer (churn, blame, historical trends)
-    metrics.py         # Complexity, duplication, nesting, scoring
+    file_utils.py              # FileCollector, LanguageDetector, read_file_lines
+    git_utils.py               # GitAnalyzer (churn, blame, historical trends)
+    metrics.py                 # Complexity, duplication, nesting, scoring
+    remediation_suggestions.py # Suggested change generators
 ```
 
 ### Pipeline (in `core.py`)
@@ -75,7 +88,7 @@ tech_debt_scanner/
 
 - **`DebtFinding`** — one issue with category, subcategory, severity, location, metrics, remediation, cost/ROI
 - **`Severity`** — enum: critical (100), high (50), medium (20), low (5) — with weights and emoji
-- **`DebtCategory`** — enum: code, architecture, testing, documentation, infrastructure
+- **`DebtCategory`** — enum: code, architecture, testing, documentation, infrastructure, agent_native
 - **`DebtSubcategory`** — enum mapping to each category's sub-types
 - **`DebtScore`** — total 0-1000, per-category scores, delta from previous, letter grade (A-F)
 - **`ScanResult`** — project name, findings list, score, quick wins, roadmap, history, trend
@@ -100,7 +113,7 @@ They're registered in `TechDebtScanner.__init__` via `config.scanners_enabled` t
 
 - Starts at 1000 (clean), deducts severity-weighted points per finding
 - Normalized by `max(log2(total_lines), 1.0)` — larger projects get more deduction budget
-- Category scores max at 200 each (5 categories × 200 = 1000)
+- Per-category cap of 200 points (6 categories × 200 = 1200 max, but total is capped at 1000)
 - Letter grades: A ≥ 900, B ≥ 800, C ≥ 700, D ≥ 600, F < 600
 
 ## Guidelines
@@ -162,6 +175,8 @@ Run with `--ci --fail-on-critical` for gated CI:
 - Checks debt score, critical count, and high count against thresholds
 - Exits 0 on pass, 1 on failure
 - Configure gates in `config.yaml` under `gates:`
+- Add `--fail-on-low-signal` to also fail when scan_quality is `low`
+  (e.g., zero files scanned or source coverage below `scan_quality.*` thresholds)
 
 ## Finding Fingerprint Schema
 
