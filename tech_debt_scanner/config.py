@@ -435,6 +435,7 @@ def infer_recommended_include_dirs(root: Path | str) -> list[str]:
     """Best-effort include_dirs for repos without YAML (used by ``--init-config``)."""
     from tech_debt_scanner.utils.file_utils import (
         SKIP_PYTHON_SRC_ROOT_NAMES,
+        WORKSPACE_MARKER_FILES,
         _distribution_dir_aliases,
         _read_pyproject_distribution_name,
     )
@@ -446,6 +447,9 @@ def infer_recommended_include_dirs(root: Path | str) -> list[str]:
         for name in ("cmd", "internal", "pkg"):
             if (r / name).is_dir():
                 picks.append(name)
+
+    if (r / "Cargo.toml").is_file() and (r / "crates").is_dir():
+        picks.append("crates")
 
     if list(r.glob("*.xcodeproj")) or (r / "Package.swift").is_file():
         for child in sorted(p for p in r.iterdir() if p.is_dir()):
@@ -488,6 +492,11 @@ def infer_recommended_include_dirs(root: Path | str) -> list[str]:
             cand = extra_name if extra_name in subdirs else None
             if cand and cand not in picks:
                 picks.append(cand)
+
+    if any((r / m).is_file() for m in WORKSPACE_MARKER_FILES):
+        for name in ("apps", "packages", "services", "libs", "modules"):
+            if (r / name).is_dir():
+                picks.append(name)
 
     if not picks and (r / "src").is_dir():
         picks.append("src")

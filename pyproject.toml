@@ -48,6 +48,10 @@ Issues = "https://github.com/DallasCrilleyMarTech/tech-debt-scanner/issues"
 [tool.setuptools.packages.find]
 include = ["tech_debt_scanner*"]
 
+[tool.pytest.ini_options]
+# Prevents collecting sample trees under ``tests/fixtures`` as real tests.
+norecursedirs = ["fixtures"]
+
 [tool.black]
 line-length = 88
 target-version = ["py310", "py311", "py312"]
