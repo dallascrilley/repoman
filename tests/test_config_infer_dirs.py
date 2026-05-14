@@ -9,6 +9,7 @@ import yaml
 from tech_debt_scanner.config import (
     format_init_config_yaml,
     infer_recommended_include_dirs,
+    infer_suggested_exclude_dir_hints,
 )
 
 
@@ -21,6 +22,19 @@ def test_infer_go_module_prefers_existing_layout_roots(tmp_path: Path) -> None:
     assert "cmd" in dirs
     assert "internal" in dirs
     assert "other" not in dirs
+
+
+def test_infer_suggested_exclude_dir_hints_reports_only_present_unknown_dirs(
+    tmp_path: Path,
+) -> None:
+    assert infer_suggested_exclude_dir_hints(tmp_path) == []
+
+    noisy = tmp_path / "Pods"
+    noisy.mkdir()
+    assert infer_suggested_exclude_dir_hints(tmp_path) == ["Pods"]
+
+    (tmp_path / "node_modules").mkdir()
+    assert "node_modules" not in infer_suggested_exclude_dir_hints(tmp_path)
 
 
 def test_infer_swift_via_package_swift_and_swift_under_child(tmp_path: Path) -> None:
@@ -49,3 +63,10 @@ def test_format_init_config_yaml_parses_as_yaml(tmp_path: Path) -> None:
     ids = target.get("include_dirs")
     assert isinstance(ids, list)
     assert len(ids) >= 1
+
+
+def test_format_init_config_yaml_documents_exclude_hints(tmp_path: Path) -> None:
+    (tmp_path / "Pods").mkdir()
+    text = format_init_config_yaml(tmp_path)
+    assert "Pods" in text
+    assert "exclude_dirs" in text
