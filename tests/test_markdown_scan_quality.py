@@ -133,3 +133,9 @@ def test_scan_result_used_inferred_workspace_roots() -> None:
     assert r.used_inferred_workspace_roots is False
     r.scan_notes.append("scanned inferred workspace roots ['apps'] instead.")
     assert r.used_inferred_workspace_roots is True
+    r2 = ScanResult(project_name="p2")
+    r2.scan_notes.append(
+        "No source files under configured include_dirs ['src']; "
+        "scanned discovered Python package directories (inferred scope) ['demo']."
+    )
+    assert r2.used_inferred_workspace_roots is True

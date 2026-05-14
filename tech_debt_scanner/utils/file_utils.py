@@ -335,11 +335,11 @@ class FileCollector:
                     hint = self._scope_hint_from_dirs(rel_roots)
                     if py_roots and inferred_roots:
                         detail = (
-                            "merged discovered Python package director(ies) with "
+                            "merged discovered Python package directories with "
                             "inferred workspace roots"
                         )
                     elif py_roots:
-                        detail = "scanned discovered Python package director(ies)"
+                        detail = "scanned discovered Python package directories (inferred scope)"
                     else:
                         detail = (
                             "scanned inferred workspace roots instead of the full project root"
@@ -626,6 +626,24 @@ class FileCollector:
     def _scope_hint_from_dirs(self, dirs: list[str]) -> str:
         """Return a concise, copy-paste include-dirs hint."""
         return format_include_dirs_hint(dirs)
+
+
+def collection_notes_indicate_inferred_scope(collection_notes: list[str]) -> bool:
+    """True when :class:`FileCollector` used inferred roots or Python layout discovery.
+
+    Notes are matched conservatively so console/markdown scope styling and
+    ``scan_quality`` reasons stay aligned when ``include_dirs`` missed and the
+    collector substituted discovered directories.
+    """
+    for raw in collection_notes:
+        note = raw.lower()
+        if "inferred workspace roots" in note:
+            return True
+        if "discovered python package directories" in note:
+            return True
+        if "merged discovered python package" in note:
+            return True
+    return False
 
 
 def format_include_dirs_hint(dirs: list[str]) -> str:

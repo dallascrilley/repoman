@@ -76,7 +76,7 @@ class ConsoleReporter:
             ),
             (
                 "Signal: HIGH = configured include dirs matched scan paths directly; "
-                "MEDIUM/LOW suggests inferred roots, partial coverage, or empty scope "
+                "MEDIUM/LOW suggests inferred/discovered roots, partial coverage, or empty scope "
                 "(see scan quality panel)."
             ),
         ]
@@ -410,7 +410,7 @@ class ConsoleReporter:
         print("\n  SCAN HEALTH:")
         print(
             "    Interpretation: MED/HIGH verdicts summarize scope fidelity (include_dirs,"
-            " coverage, inferred workspace roots)."
+            " coverage, inferred or discovered source directories)."
         )
         print(
             f"    Files vs candidates: {result.total_files_scanned}/"
@@ -429,7 +429,7 @@ class ConsoleReporter:
             elif (
                 result.scan_quality == "medium" and result.used_inferred_workspace_roots
             ):
-                print("  SCAN SCOPE (inferred roots — review hints):")
+                print("  SCAN SCOPE (inferred/discovered roots — review hints):")
             else:
                 print("  SCAN SCOPE:")
             for line in result.scan_notes:

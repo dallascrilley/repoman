@@ -37,6 +37,7 @@ from tech_debt_scanner.scanners.infrastructure_debt import InfrastructureDebtSca
 from tech_debt_scanner.scanners.testing_debt import TestingDebtScanner
 from tech_debt_scanner.utils.file_utils import (
     FileCollector,
+    collection_notes_indicate_inferred_scope,
     format_include_dirs_hint,
     read_file_lines,
 )
@@ -131,9 +132,8 @@ class TechDebtScanner:
                     + format_include_dirs_hint(list(collector.suggested_include_dirs))
                 )
 
-        inferred_scope_used = any(
-            "scanned inferred workspace roots" in note.lower()
-            for note in collector.collection_notes
+        inferred_scope_used = collection_notes_indicate_inferred_scope(
+            collector.collection_notes
         )
         coverage_low = self.config.scan_quality.coverage_low_pct
         coverage_medium = self.config.scan_quality.coverage_medium_pct
@@ -163,13 +163,14 @@ class TechDebtScanner:
             result.scan_quality_reasons = [coverage_reason]
             if inferred_scope_used:
                 result.scan_quality_reasons.append(
-                    "Scan relied on inferred workspace roots because configured "
-                    "include_dirs had no matches."
+                    "Configured include_dirs had no matches; scan used inferred "
+                    "or discovered source directories."
                 )
         elif inferred_scope_used:
             result.scan_quality = "medium"
             result.scan_quality_reasons = [
-                "Scan relied on inferred workspace roots because configured include_dirs had no matches."
+                "Configured include_dirs had no matches; scan used inferred "
+                "or discovered source directories."
             ]
             if coverage_reason:
                 result.scan_quality_reasons.append(coverage_reason)
@@ -279,9 +280,13 @@ class TechDebtScanner:
         if result.scan_quality != "low":
             return
 
+        # Repo-wide presence heuristics only — same class as no-monitoring / missing-readme.
         downgraded_rules = {
             "no-monitoring",
             "no-dep-updates",
+            "no-ci",
+            "no-deploy",
+            "docker-no-orch",
             "missing-contributing",
             "missing-readme",
             "missing-env-example",

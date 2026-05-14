@@ -8,7 +8,7 @@ import pytest
 
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
-from tech_debt_scanner.utils.file_utils import FileCollector
+from tech_debt_scanner.utils.file_utils import FileCollector, collection_notes_indicate_inferred_scope
 
 
 def test_collect_falls_back_to_project_root_when_include_dirs_missing(
@@ -475,3 +475,29 @@ def test_collect_merges_python_package_roots_with_workspace_hints(
     merged_note = collector.collection_notes[0].lower()
     assert "merged discovered python package" in merged_note
     assert "inferred workspace roots" in merged_note
+
+
+def test_collect_python_package_inference_triggers_inferred_scope_detection(
+    tmp_path: Path,
+) -> None:
+    """Flat Python layout without workspace-manifest hints still counts as inferred scope."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    pkg = tmp_path / "demo"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("\"\"\"demo\"\"\"\n", encoding="utf-8")
+
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+    files = collector.collect()
+
+    assert len(files) >= 1
+    note_lower = collector.collection_notes[0].lower()
+    assert "discovered python package directories" in note_lower
+    assert collection_notes_indicate_inferred_scope(collector.collection_notes)

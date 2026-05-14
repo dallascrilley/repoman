@@ -37,10 +37,7 @@ class NDJSONReporter:
         lines: list[str] = []
 
         # Summary record
-        dup_raw = getattr(result, "duplicates_consolidated", 0)
-        dup_n = (
-            dup_raw if isinstance(dup_raw, int) and not isinstance(dup_raw, bool) else 0
-        )
+        dup_n = int(result.duplicates_consolidated)
         summary = {
             "type": "summary",
             "project": result.project_name,
@@ -73,6 +70,7 @@ class NDJSONReporter:
                 f.file_path or "",
                 f.line_start or 0,
                 f.severity.value,
+                f.id or "",
             ),
         )
 
