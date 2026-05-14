@@ -109,11 +109,15 @@ tech-debt-scan --ci
 
 **`--ci` and `--fail-on-critical`:** Do not rely on both together. After a scan, `--ci` runs first and calls `sys.exit(0)` when gates pass or `sys.exit(1)` when they fail, so `--fail-on-critical` is never evaluated in the same invocation. For “zero critical” in CI, set `gates.max_critical_items: 0` (and tune `max_high_items` / `max_debt_score`). Use `tech-debt-scan --fail-on-critical` **without** `--ci` when you only want a simple “any critical → exit 1” check and are not using YAML gates.
 
-Use `--fail-on-low-signal` to also exit non-zero when `scan_quality` is `low` (e.g., zero files scanned or source coverage below `scan_quality.*` in `config.yaml`). Evaluation order: low-signal runs **before** CI gates.
+Use `--fail-on-low-signal` when you want CI to **reject low-signal scans** (e.g. zero files scanned, or coverage below `scan_quality.*` in `config.yaml`). **That flag is independent of `--ci`: `--ci` evaluates YAML gates only; it does not exit on low `scan_quality` unless you also pass `--fail-on-low-signal`.** Evaluation order: low-signal check runs first, then YAML gates. See `docs/solutions/ci-semantics-low-signal-vs-ci.md`.
 
 ```bash
 tech-debt-scan --ci --fail-on-low-signal
 ```
+
+### Scan scope (`target.include_dirs`)
+
+Default `include_dirs` (`src`, `lib`, `app`) may not match flat Python packages, nested `cmd/internal` Go trees, or lone `src/` TypeScript apps. If nothing matches, the collector infers roots (Python packages, workspace hints, monorepo guardrails) and annotates `scan_notes`. **Declare real roots explicitly** for stable CI: set `target.include_dirs` in `config.yaml` or pass `--include-dirs`. Commented examples live in the root `config.yaml` under `target:` and `scan_quality:`. See [CONTRIBUTING.md](CONTRIBUTING.md) for default-behavior change notes.
 
 #### Exit codes
 
