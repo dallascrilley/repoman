@@ -162,6 +162,14 @@ portfolio:
   min_repos: 3
   advisory_only: true
 
+# Scan signal quality (td-70ba34 / td-af8a67). Drives scan_quality in reports and
+# --fail-on-low-signal when classification is ``low`` (e.g. few source files vs candidates).
+# Thresholds use source_coverage_pct vs candidate_source_files from the collector.
+scan_quality:
+  coverage_medium_pct: 60
+  coverage_low_pct: 30
+  min_candidate_files_for_coverage: 10
+
 # Reporting
 reporting:
   output_dir: "tech_debt_reports"
