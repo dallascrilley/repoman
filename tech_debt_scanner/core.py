@@ -8,7 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from tech_debt_scanner.analyzers.forecast import ForecastAnalyzer
-from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
+from tech_debt_scanner.analyzers.impact import (
+    ImpactAnalyzer,
+    effective_severity_gate_counts,
+    normalize_test_path_weighting_mode,
+)
 from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.dedupe import deduplicate_findings_by_fingerprint
@@ -347,15 +351,18 @@ class TechDebtScanner:
                 f"Debt score {result.score.total} below threshold {gates.max_debt_score}"
             )
 
-        if result.critical_count > gates.max_critical_items:
+        tw = normalize_test_path_weighting_mode(
+            self.config.impact.test_path_weighting.mode
+        )
+        eff_crit, eff_high = effective_severity_gate_counts(result.findings, tw)
+
+        if eff_crit > gates.max_critical_items:
             failures.append(
-                f"Critical items {result.critical_count} exceed max {gates.max_critical_items}"
+                f"Critical items {eff_crit} exceed max {gates.max_critical_items}"
             )
 
-        if result.high_count > gates.max_high_items:
-            failures.append(
-                f"High items {result.high_count} exceed max {gates.max_high_items}"
-            )
+        if eff_high > gates.max_high_items:
+            failures.append(f"High items {eff_high} exceed max {gates.max_high_items}")
 
         return len(failures) == 0, failures
 

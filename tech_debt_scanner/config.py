@@ -87,6 +87,20 @@ class RoadmapConfig:
 
 
 @dataclass
+class PathScopeWeightingConfig:
+    """How ``complexity_scope == test`` findings affect score and severity gates (td-490976).
+
+    Modes:
+    - ``default``: same weight as production (backward compatible).
+    - ``lenient``: half severity weight toward score; test-path findings excluded
+      from critical/high *counts* used for CI gates and letter-grade floors.
+    - ``strict``: 1.25× severity weight toward score for test-path only; gate counts unchanged.
+    """
+
+    mode: str = "default"  # default | lenient | strict
+
+
+@dataclass
 class ImpactConfig:
     """Impact calculation parameters."""
 
@@ -100,6 +114,9 @@ class ImpactConfig:
     roadmap: RoadmapConfig = field(default_factory=RoadmapConfig)
     # Git lookback for per-file churn used in cost estimates (td-85fc6e)
     churn_window_months: int = 12
+    test_path_weighting: PathScopeWeightingConfig = field(
+        default_factory=PathScopeWeightingConfig
+    )
 
 
 @dataclass
@@ -283,6 +300,10 @@ class ScannerConfig:
                 config.impact.confidence_threshold = imp["confidence_threshold"]
             if "roadmap" in imp:
                 _deep_update_dataclass(config.impact.roadmap, imp["roadmap"])
+            if "test_path_weighting" in imp:
+                _deep_update_dataclass(
+                    config.impact.test_path_weighting, imp["test_path_weighting"]
+                )
 
         # Parse opt-in rule packs
         if "rule_packs" in data:
