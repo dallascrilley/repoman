@@ -185,7 +185,7 @@ class TechDebtScanner:
                      Defaults to the config's output_formats.
         """
         formats = formats or self.config.output_formats
-        output_dir = Path(self.config.output_dir)
+        output_dir = self._resolve_output_dir()
         output_dir.mkdir(parents=True, exist_ok=True)
 
         timestamp = result.scan_timestamp.replace(":", "-").replace("T", "_")[:19]
@@ -250,7 +250,7 @@ class TechDebtScanner:
 
     def _load_history(self) -> list[dict[str, Any]]:
         """Load historical scan data for trend analysis."""
-        history_path = Path(self.config.output_dir) / self.config.history_file
+        history_path = self._resolve_history_path()
         if not history_path.exists():
             return []
 
@@ -262,7 +262,7 @@ class TechDebtScanner:
 
     def _save_history(self, result: ScanResult) -> None:
         """Save the current scan result to the history file."""
-        history_path = Path(self.config.output_dir) / self.config.history_file
+        history_path = self._resolve_history_path()
         history_path.parent.mkdir(parents=True, exist_ok=True)
 
         history = self._load_history()
@@ -299,6 +299,20 @@ class TechDebtScanner:
         history[:] = filtered
 
         history_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
+
+    def _resolve_output_dir(self) -> Path:
+        """Resolve output_dir relative to project_root unless already absolute."""
+        output_dir = Path(self.config.output_dir)
+        if output_dir.is_absolute():
+            return output_dir
+        return self.config.project_root / output_dir
+
+    def _resolve_history_path(self) -> Path:
+        """Resolve history file path relative to the resolved output directory."""
+        history_file = Path(self.config.history_file)
+        if history_file.is_absolute():
+            return history_file
+        return self._resolve_output_dir() / history_file
 
     def _handle_baseline(self, result: ScanResult, mode: str) -> ScanResult:
         """Handle baseline operations: diff, create, or update.
