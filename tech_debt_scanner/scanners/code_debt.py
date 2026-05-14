@@ -151,6 +151,9 @@ class CodeDebtScanner(BaseScanner):
         th = self.config.thresholds.complexity
 
         for file_path in files:
+            complexity_scope = (
+                "test" if self._is_test_related_file(file_path) else "production"
+            )
             lines = read_file_lines(file_path)
             if not lines:
                 continue
@@ -180,6 +183,7 @@ class CodeDebtScanner(BaseScanner):
                         effort_hours=cap_effort_hours(line_count["total"] * 0.02),
                         rule="oversized-file",
                         confidence=0.95,
+                        complexity_scope=complexity_scope,
                         evidence=[
                             f"File line count: {line_count['total']} (threshold: 5000)",
                         ],
@@ -206,6 +210,10 @@ class CodeDebtScanner(BaseScanner):
                         if func_cc > 30
                         else Severity.HIGH if func_cc > 20 else Severity.MEDIUM
                     )
+                    if self._is_test_related_file(file_path):
+                        # Test complexity is still signal, but not as urgent as
+                        # equivalent production-path complexity.
+                        severity = self._downgrade_severity(severity)
                     line_info = per_func_lines.get(func_name, {})
                     func_start = line_info.get("start_line")
                     func_end = line_info.get("end_line")
@@ -254,6 +262,7 @@ class CodeDebtScanner(BaseScanner):
                             rule="high-complexity",
                             symbol=func_name,
                             confidence=0.95,
+                            complexity_scope=complexity_scope,
                             evidence=[
                                 f"Cyclomatic complexity: {func_cc} (threshold: {th.max_per_function})",
                                 f"Function: {func_name}() in {file_path.name}",
@@ -290,6 +299,7 @@ class CodeDebtScanner(BaseScanner):
                             float(complexity["total_complexity"])
                         ),
                         rule="complex-file",
+                        complexity_scope=complexity_scope,
                         confidence=0.9,
                         evidence=[
                             f"Total CC: {complexity['total_complexity']} (threshold: {th.max_per_file})",
@@ -324,6 +334,7 @@ class CodeDebtScanner(BaseScanner):
                         ),
                         effort_hours=cap_effort_hours(nesting * 0.5),
                         rule="deep-nesting",
+                        complexity_scope=complexity_scope,
                         confidence=0.95,
                         evidence=[
                             f"Nesting depth: {nesting} (threshold: {th.nesting_depth_max})",
@@ -332,6 +343,30 @@ class CodeDebtScanner(BaseScanner):
                 )
 
         return findings
+
+    @staticmethod
+    def _is_test_related_file(path: Path) -> bool:
+        parts = {part.lower() for part in path.parts}
+        if parts.intersection({"tests", "test", "spec", "__tests__", "testing"}):
+            return True
+
+        stem = path.stem.lower()
+        name = path.name.lower()
+        return (
+            stem.startswith("test_")
+            or stem.endswith("_test")
+            or stem.endswith("_spec")
+            or ".test." in name
+            or ".spec." in name
+        )
+
+    @staticmethod
+    def _downgrade_severity(severity: Severity) -> Severity:
+        if severity == Severity.CRITICAL:
+            return Severity.HIGH
+        if severity == Severity.HIGH:
+            return Severity.MEDIUM
+        return severity
 
     # ── Structural Issues ──────────────────────────────────────────────
 

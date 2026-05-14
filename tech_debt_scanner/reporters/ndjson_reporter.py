@@ -56,6 +56,8 @@ class NDJSONReporter:
             "files_scanned": result.total_files_scanned,
             "duplicates_consolidated": dup_n,
             "scan_notes": list(result.scan_notes),
+            "scan_quality": result.scan_quality,
+            "scan_quality_reasons": list(result.scan_quality_reasons),
         }
         lines.append(json.dumps(summary, ensure_ascii=False))
 
@@ -70,6 +72,7 @@ class NDJSONReporter:
                 "title": finding.title,
                 "file": finding.file_path,
                 "line": finding.line_start,
+                "complexity_scope": finding.complexity_scope,
                 "remediation": finding.remediation,
                 "confidence": finding.confidence,
             }

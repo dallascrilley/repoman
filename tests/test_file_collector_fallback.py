@@ -227,6 +227,34 @@ def test_collect_prefers_inferred_workspace_roots_over_full_root_fallback(
     ]
     assert len(collector.collection_notes) == 1
     assert "inferred workspace roots" in collector.collection_notes[0]
+    assert "--include-dirs apps packages" in collector.collection_notes[0]
+
+
+def test_collect_infers_cmd_and_internal_roots(tmp_path: Path) -> None:
+    (tmp_path / "cmd" / "svc").mkdir(parents=True)
+    (tmp_path / "cmd" / "svc" / "main.go").write_text(
+        "package main\nfunc main() {}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "internal" / "api").mkdir(parents=True)
+    (tmp_path / "internal" / "api" / "handler.go").write_text(
+        "package api\nfunc Handle() {}\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".go"],
+    )
+    collector = FileCollector(cfg)
+
+    files = collector.collect()
+
+    assert [str(p.relative_to(tmp_path)) for p in files] == [
+        "cmd/svc/main.go",
+        "internal/api/handler.go",
+    ]
+    assert any("inferred workspace roots" in note for note in collector.collection_notes)
 
 
 def test_collect_skips_full_root_fallback_for_large_workspace_without_inferred_roots(
@@ -248,6 +276,7 @@ def test_collect_skips_full_root_fallback_for_large_workspace_without_inferred_r
     assert files == []
     assert len(collector.collection_notes) == 1
     assert "skipped full project-root fallback" in collector.collection_notes[0]
+    assert "--include-dirs" in collector.collection_notes[0]
 
 
 @pytest.mark.parametrize(

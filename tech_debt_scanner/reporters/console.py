@@ -53,12 +53,26 @@ class ConsoleReporter:
                 f"Project: {result.project_name}\n"
                 f"Scanned: {result.total_files_scanned} files, "
                 f"{result.total_lines_scanned:,} lines in "
-                f"{result.scan_duration_seconds:.1f}s",
+                f"{result.scan_duration_seconds:.1f}s\n"
+                f"Scan quality: {result.scan_quality.upper()}",
                 justify="center",
             ),
             border_style="blue",
         )
         console.print(header)
+
+        if result.scan_quality_reasons:
+            console.print(
+                Panel(
+                    Text("\n".join(result.scan_quality_reasons), justify="left"),
+                    title="🎯 Scan quality rationale",
+                    border_style=(
+                        "green"
+                        if result.scan_quality == "high"
+                        else "yellow" if result.scan_quality == "medium" else "red"
+                    ),
+                )
+            )
 
         if result.scan_notes:
             console.print(
@@ -182,6 +196,7 @@ class ConsoleReporter:
             style="bold",
         )
         console.print(cat_table)
+        self._print_complexity_scope_breakdown_rich(console, result)
 
         if result.findings:
             cb_counts = _cost_basis_counts(result.findings)
@@ -342,7 +357,12 @@ class ConsoleReporter:
             f"{result.total_lines_scanned:,} lines in "
             f"{result.scan_duration_seconds:.1f}s"
         )
+        print(f"  Scan quality: {result.scan_quality.upper()}")
         print("=" * 60)
+        if result.scan_quality_reasons:
+            print("  SCAN QUALITY RATIONALE:")
+            for reason in result.scan_quality_reasons:
+                print(f"    - {reason}")
         if result.scan_notes:
             print()
             print("  SCAN SCOPE:")
@@ -388,6 +408,7 @@ class ConsoleReporter:
         print(
             f"  {'Category':<20} {'Items':>6} {'Crit':>6} {'High':>6} {'Med':>6} {'Low':>6}"
         )
+        self._print_complexity_scope_breakdown_plain(result)
         print(f"  {'-'*55}")
 
         for cat in DebtCategory:
@@ -407,6 +428,64 @@ class ConsoleReporter:
             f"{result.high_count:>6} {result.medium_count:>6} {result.low_count:>6}"
         )
         print()
+
+    @staticmethod
+    def _complexity_scope_counts(result: "ScanResult") -> dict[str, dict[str, int]]:
+        counts: dict[str, dict[str, int]] = {
+            "production": {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0},
+            "test": {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0},
+        }
+        for finding in result.findings:
+            if finding.rule != "high-complexity":
+                continue
+            scope = finding.complexity_scope
+            if scope not in counts:
+                continue
+            sev = finding.severity.value
+            counts[scope][sev] += 1
+            counts[scope]["total"] += 1
+        return counts
+
+    def _print_complexity_scope_breakdown_rich(self, console, result: "ScanResult") -> None:
+        from rich.table import Table
+        from rich import box
+
+        counts = self._complexity_scope_counts(result)
+        if counts["production"]["total"] == 0 and counts["test"]["total"] == 0:
+            return
+
+        table = Table(title="Complexity Scope Breakdown", box=box.ROUNDED)
+        table.add_column("Scope", style="cyan")
+        table.add_column("Total", justify="right")
+        table.add_column("Critical", justify="right", style="red")
+        table.add_column("High", justify="right", style="yellow")
+        table.add_column("Medium", justify="right")
+        table.add_column("Low", justify="right", style="green")
+        for scope in ("production", "test"):
+            row = counts[scope]
+            table.add_row(
+                scope.title(),
+                str(row["total"]),
+                str(row["critical"]),
+                str(row["high"]),
+                str(row["medium"]),
+                str(row["low"]),
+            )
+        console.print(table)
+
+    def _print_complexity_scope_breakdown_plain(self, result: "ScanResult") -> None:
+        counts = self._complexity_scope_counts(result)
+        if counts["production"]["total"] == 0 and counts["test"]["total"] == 0:
+            return
+        print()
+        print("  COMPLEXITY SCOPE BREAKDOWN:")
+        for scope in ("production", "test"):
+            row = counts[scope]
+            print(
+                f"    {scope.title():<11} total={row['total']} "
+                f"crit={row['critical']} high={row['high']} "
+                f"med={row['medium']} low={row['low']}"
+            )
 
         if result.findings:
             print("  COST ESTIMATE BASIS (annual $ mix):")

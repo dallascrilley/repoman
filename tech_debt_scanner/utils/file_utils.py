@@ -72,6 +72,8 @@ COMMENT_SYNTAX: dict[str, tuple[str, str | None]] = {
 }
 
 WORKSPACE_ROOT_HINTS: tuple[str, ...] = (
+    "cmd",
+    "internal",
     "apps",
     "packages",
     "services",
@@ -85,6 +87,10 @@ WORKSPACE_ROOT_HINTS: tuple[str, ...] = (
     "frontend",
     "server",
     "client",
+    "sdk",
+    "crates",
+    "pkg",
+    "src-tauri",
     "conductor",
     "cloud_modal",
 )
@@ -138,6 +144,7 @@ class FileCollector:
         self.config = config
         #: Populated after :meth:`collect` — diagnostics (e.g. root fallback).
         self.collection_notes: list[str] = []
+        self.suggested_include_dirs: list[str] = []
 
     def collect_changed(self, scope: str = "staged") -> list[Path]:
         """Collect only changed/staged source files for pre-commit scans.
@@ -149,6 +156,7 @@ class FileCollector:
             A sorted list of changed Path objects that match inclusion rules.
         """
         self.collection_notes = []
+        self.suggested_include_dirs = []
 
         from tech_debt_scanner.utils.git_utils import GitAnalyzer
 
@@ -178,6 +186,7 @@ class FileCollector:
             A sorted list of Path objects.
         """
         self.collection_notes = []
+        self.suggested_include_dirs = []
         root = self.config.project_root
 
         collected: list[Path] = []
@@ -199,6 +208,9 @@ class FileCollector:
 
         if not root_was_covered:
             inferred_roots = self._discover_workspace_roots(root)
+            self.suggested_include_dirs = [
+                str(path.relative_to(root)) for path in inferred_roots[:6]
+            ]
             if inferred_roots:
                 inferred = self._dedupe_sorted_paths(
                     [
@@ -209,20 +221,20 @@ class FileCollector:
                 )
                 if inferred:
                     rel_roots = [str(path.relative_to(root)) for path in inferred_roots]
+                    hint = self._scope_hint_from_dirs(rel_roots)
                     self.collection_notes.append(
                         f"No source files under configured include_dirs "
                         f"{self.config.include_dirs!r}; scanned inferred workspace roots "
-                        f"{rel_roots!r} instead of the full project root. "
-                        "Narrow scope with target.include_dirs in config.yaml or --include-dirs."
+                        f"{rel_roots!r} instead of the full project root. {hint}"
                     )
                     return inferred
 
             if not self._should_fallback_to_root(root):
+                hint = self._scope_hint_from_dirs(self.suggested_include_dirs)
                 self.collection_notes.append(
                     f"No source files under configured include_dirs {self.config.include_dirs!r}; "
                     "skipped full project-root fallback because the target looks like a large "
-                    "workspace/monorepo. Set target.include_dirs in config.yaml or pass "
-                    "--include-dirs to choose scope explicitly."
+                    f"workspace/monorepo. {hint}"
                 )
                 return []
 
@@ -352,6 +364,21 @@ class FileCollector:
         except Exception:
             return False
         return any(marker in head for marker in GENERATED_SIGNATURE_MARKERS)
+
+    def _scope_hint_from_dirs(self, dirs: list[str]) -> str:
+        """Return a concise, copy-paste include-dirs hint."""
+        cleaned = [d for d in dirs if d and d not in {".", "./"}][:6]
+        if cleaned:
+            joined = " ".join(cleaned)
+            return (
+                "Try: "
+                f"`tech-debt-scan --include-dirs {joined}` or set "
+                f"`target.include_dirs: [{', '.join(repr(d) for d in cleaned)}]` in config.yaml."
+            )
+        return (
+            "Set target.include_dirs in config.yaml or pass --include-dirs "
+            "to choose scope explicitly."
+        )
 
 
 class LanguageDetector:

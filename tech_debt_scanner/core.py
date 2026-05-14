@@ -103,6 +103,36 @@ class TechDebtScanner:
             files = collector.collect()
         result.scan_notes.extend(collector.collection_notes)
         result.total_files_scanned = len(files)
+        if result.total_files_scanned == 0:
+            result.scan_notes.append(
+                "Zero files were scanned. Results may be low-signal until include_dirs/include_extensions match real source paths."
+            )
+            if collector.suggested_include_dirs:
+                joined = " ".join(collector.suggested_include_dirs)
+                result.scan_notes.append(
+                    "Suggested scope fix: "
+                    f"`tech-debt-scan --include-dirs {joined}`"
+                )
+
+        inferred_scope_used = any(
+            "scanned inferred workspace roots" in note.lower()
+            for note in collector.collection_notes
+        )
+        if result.total_files_scanned == 0:
+            result.scan_quality = "low"
+            result.scan_quality_reasons = [
+                "No files were scanned under current include_dirs/include_extensions."
+            ]
+        elif inferred_scope_used:
+            result.scan_quality = "medium"
+            result.scan_quality_reasons = [
+                "Scan relied on inferred workspace roots because configured include_dirs had no matches."
+            ]
+        else:
+            result.scan_quality = "high"
+            result.scan_quality_reasons = [
+                "Configured include_dirs matched source files directly."
+            ]
 
         # Step 2: Count total lines
         total_lines = 0
