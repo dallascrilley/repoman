@@ -126,6 +126,8 @@ tech-debt-scan --init-config --project-root .
 tech-debt-scan --init-config --project-root . --write-init-config tds-scope-hint.yaml
 ```
 
+**Brownfield migration:** Ordered rollout, rollback, and a recorded dry run for this repo are in [docs/migration-existing-repos.md](docs/migration-existing-repos.md).
+
 ### Scan scope (`target.include_dirs`)
 
 Default `include_dirs` (`src`, `lib`, `app`) may not match flat Python packages, nested `cmd/internal` Go trees, or lone `src/` TypeScript apps. If nothing matches, the collector infers roots (Python packages, workspace hints, monorepo guardrails) and annotates `scan_notes`. **Declare real roots explicitly** for stable CI: set `target.include_dirs` in `config.yaml` or pass `--include-dirs`. Commented examples live in the root `config.yaml` under `target:` and `scan_quality:`. See [CONTRIBUTING.md](CONTRIBUTING.md) for default-behavior change notes.
