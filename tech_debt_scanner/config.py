@@ -63,6 +63,30 @@ class ThresholdConfig:
 
 
 @dataclass
+class MicroRepoSeverityCapConfig:
+    """Cap selected rule severities when the scanned corpus is tiny (td-191b4a).
+
+    Helps micro-repos avoid outsized HIGH/CRITICAL noise from breadth heuristics
+    (coverage / complexity) relative to codebase size.
+
+    Applies when scanned file count ≤ max_files_inclusive, and optionally (when configured)
+    when total lines scanned ≤ max_lines_inclusive.
+    """
+
+    enabled: bool = True
+    max_files_inclusive: int = 40
+    max_lines_inclusive: int | None = None  # None → do not gate on lines scanned
+    ceiling_severity: str = "medium"  # low | medium | high | critical — max allowed severity
+    capped_rules: tuple[str, ...] = (
+        "missing-tests",
+        "high-complexity",
+        "complex-file",
+        "long-method",
+        "critical-coverage-gaps",
+    )
+
+
+@dataclass
 class QuickWinConfig:
     """Thresholds for quick-win identification.
 
@@ -117,6 +141,9 @@ class ImpactConfig:
     test_path_weighting: PathScopeWeightingConfig = field(
         default_factory=PathScopeWeightingConfig
     )
+    micro_repo_severity_caps: MicroRepoSeverityCapConfig = field(
+        default_factory=MicroRepoSeverityCapConfig
+    )
 
 
 @dataclass
@@ -163,6 +190,7 @@ class ScannerConfig:
 
     # Target configuration
     project_root: Path = field(default_factory=Path.cwd)
+    allow_full_project_root: bool = False
     include_dirs: list[str] = field(default_factory=lambda: ["src", "lib", "app"])
     exclude_dirs: list[str] = field(
         default_factory=lambda: [
@@ -267,6 +295,10 @@ class ScannerConfig:
         # Parse target section
         if "target" in data:
             t = data["target"]
+            if "allow_full_project_root" in t:
+                config.allow_full_project_root = bool(
+                    t["allow_full_project_root"]
+                )
             if "include_dirs" in t:
                 config.include_dirs = t["include_dirs"]
             if "exclude_dirs" in t:
@@ -304,6 +336,18 @@ class ScannerConfig:
                 _deep_update_dataclass(
                     config.impact.test_path_weighting, imp["test_path_weighting"]
                 )
+            if "micro_repo_severity_caps" in imp:
+                mr_in = imp["micro_repo_severity_caps"]
+                if isinstance(mr_in, dict):
+                    mr = dict(mr_in)
+                    if "capped_rules" in mr and isinstance(mr["capped_rules"], list):
+                        mr["capped_rules"] = tuple(
+                            str(x) for x in mr["capped_rules"]
+                        )
+                    _deep_update_dataclass(
+                        config.impact.micro_repo_severity_caps,
+                        mr,
+                    )
 
         # Parse opt-in rule packs
         if "rule_packs" in data:
