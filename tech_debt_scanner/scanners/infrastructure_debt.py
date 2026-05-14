@@ -65,6 +65,28 @@ class InfrastructureDebtScanner(BaseScanner):
         "/health",
         "/status",
     )
+    _DEPLOY_NAME_PATTERNS: tuple[str, ...] = (
+        "deploy",
+        "dokploy",
+        "publish-image",
+        "ship",
+        "rollout",
+    )
+    _DEPLOY_COMMAND_PATTERNS: tuple[str, ...] = (
+        "dokploy",
+        "fly deploy",
+        "vercel deploy",
+        "netlify deploy",
+        "heroku",
+        "docker/build-push-action",
+        "docker push",
+        "gh release",
+        "kubectl apply",
+        "helm upgrade",
+        "rsync ",
+        "scp ",
+        "ssh ",
+    )
 
     def scan(self, files: list[Path]) -> list[DebtFinding]:
         findings: list[DebtFinding] = []
@@ -155,12 +177,12 @@ class InfrastructureDebtScanner(BaseScanner):
             except Exception:
                 continue
 
-            is_probe_workflow = self._is_probe_workflow(wf_file, content)
+            is_non_ci_workflow = self._is_non_ci_workflow(wf_file, content)
 
             # Check if tests are run in CI
             has_test = self._matches_any(content, self._TEST_PATTERNS)
 
-            if not is_probe_workflow and not has_test:
+            if not is_non_ci_workflow and not has_test:
                 findings.append(
                     self._make_finding(
                         category=DebtCategory.INFRASTRUCTURE,
@@ -181,7 +203,7 @@ class InfrastructureDebtScanner(BaseScanner):
 
             # Check for linting/formatting
             has_lint = self._matches_any(content, self._LINT_PATTERNS)
-            if not is_probe_workflow and not has_lint:
+            if not is_non_ci_workflow and not has_lint:
                 findings.append(
                     self._make_finding(
                         category=DebtCategory.INFRASTRUCTURE,
@@ -208,6 +230,13 @@ class InfrastructureDebtScanner(BaseScanner):
         return any(re.search(pattern, content, re.IGNORECASE) for pattern in patterns)
 
     @classmethod
+    def _is_non_ci_workflow(cls, wf_file: Path, content: str) -> bool:
+        """Return True for probe/deploy workflows that should skip app CI expectations."""
+        return cls._is_probe_workflow(wf_file, content) or cls._is_deploy_workflow(
+            wf_file, content
+        )
+
+    @classmethod
     def _is_probe_workflow(cls, wf_file: Path, content: str) -> bool:
         """Return True for probe/uptime workflows that should skip app CI expectations."""
         normalized = f"{wf_file.name}\n{content}".lower()
@@ -216,6 +245,16 @@ class InfrastructureDebtScanner(BaseScanner):
             token in normalized for token in cls._PROBE_COMMAND_PATTERNS
         )
         return has_probe_name and has_probe_command
+
+    @classmethod
+    def _is_deploy_workflow(cls, wf_file: Path, content: str) -> bool:
+        """Return True for deploy-only workflows that are not expected to run app tests."""
+        normalized = f"{wf_file.name}\n{content}".lower()
+        has_deploy_name = any(token in normalized for token in cls._DEPLOY_NAME_PATTERNS)
+        has_deploy_command = any(
+            token in normalized for token in cls._DEPLOY_COMMAND_PATTERNS
+        )
+        return has_deploy_name and has_deploy_command
 
     # ── Deployment Analysis ────────────────────────────────────────────
 
