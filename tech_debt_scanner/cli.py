@@ -13,6 +13,7 @@ from tech_debt_scanner.analyzers.impact import (
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.core import TechDebtScanner
 from tech_debt_scanner.report_differ import ReportDiffer
+from tech_debt_scanner.utils.file_utils import FileCollector
 from tech_debt_scanner.suppressions import SuppressionManager
 
 
@@ -101,9 +102,29 @@ Examples:
         ),
     )
     parser.add_argument(
+        "--allow-full-project-root",
+        action="store_true",
+        help=(
+            "Allow scanning the entire project root even when discovery sees many top-level dirs "
+            "(opt-in escape hatch for workspaces misclassified as huge monorepos). "
+            "Also available as target.allow_full_project_root in YAML."
+        ),
+    )
+    parser.add_argument(
+        "--doctor-collect",
+        action="store_true",
+        help=(
+            "Preview file collection only: print scanned file count + collection_notes, then exit. "
+            "Respects include_dirs/extensions, pre-commit scope, same as a real scan collection."
+        ),
+    )
+    parser.add_argument(
         "--ci",
         action="store_true",
-        help="Run in CI mode — check quality gates and exit with non-zero on failure",
+        help=(
+            "Run in CI mode — evaluate YAML gates (score + severity counts) after the scan "
+            "(does NOT fail on scan_quality/low-signal unless --fail-on-low-signal)."
+        ),
     )
     parser.add_argument(
         "--fail-on-critical",
@@ -125,7 +146,11 @@ Examples:
     parser.add_argument(
         "--fail-on-low-signal",
         action="store_true",
-        help="Exit with error if scan_quality is low (e.g. zero files scanned)",
+        help=(
+            "Exit with error after reporting when scan_quality is low "
+            "(e.g. zero files scanned). Runs before gates; --ci alone does not trigger "
+            "this branch — pass both flags together to fail noisy CI pipelines on bad scope."
+        ),
     )
     parser.add_argument(
         "--no-history",
@@ -251,6 +276,8 @@ Examples:
 
     # Apply CLI overrides
     config.project_root = args.project_root.resolve()
+    if args.allow_full_project_root:
+        config.allow_full_project_root = True
     if args.include_dirs:
         config.include_dirs = args.include_dirs
     if args.exclude_dirs:
@@ -347,6 +374,27 @@ Examples:
     # Handle --diff mode (no scan needed)
     if args.diff:
         _run_diff(args.diff[0], args.diff[1], args.formats or ["console"])
+        sys.exit(0)
+
+    if args.doctor_collect:
+        fc = FileCollector(config)
+        if config.precommit_mode:
+            gathered = fc.collect_changed(scope=config.precommit_scope)
+        else:
+            gathered = fc.collect()
+        print(f"doctor-collect: {len(gathered)} file(s)")
+        for note in fc.collection_notes:
+            print(f"  note: {note}")
+        if gathered:
+            show = gathered[:40]
+            for p in show:
+                try:
+                    rel = p.resolve().relative_to(config.project_root)
+                except ValueError:
+                    rel = p
+                print(f"  - {rel}")
+            if len(gathered) > 40:
+                print(f"  ... {len(gathered) - 40} more")
         sys.exit(0)
 
     # Run the scan
