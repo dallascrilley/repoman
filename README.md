@@ -115,6 +115,17 @@ Use `--fail-on-low-signal` when you want CI to **reject low-signal scans** (e.g.
 tech-debt-scan --ci --fail-on-low-signal
 ```
 
+**Low-signal file findings:** When `scan_quality` is `LOW` (narrow corpus, inferred roots, or similar), detectors that need file context are capped to **advisory confidence** (~0.55) so scores stay defensible in JSON/console. Prefer fixing `target.include_dirs` / `--include-dirs`; use **`--trust-low-signal-findings`** or YAML `trust_low_signal_findings: true` to keep full confidence on sparse runs.
+
+**No files scanned:** JSON and NDJSON set **`score_status: not_applicable`**, **`debt_score.total: null`**, grade **`NA`**, and **`--ci`** gates fail until scope matches real sources.
+
+**Bootstrap `config.yaml`:** Print suggested roots from markers (`go.mod`, `Package.swift`, `pyproject.toml`, …); optional excludes as comments when noisy dirs exist at repo root:
+
+```bash
+tech-debt-scan --init-config --project-root .
+tech-debt-scan --init-config --project-root . --write-init-config tds-scope-hint.yaml
+```
+
 ### Scan scope (`target.include_dirs`)
 
 Default `include_dirs` (`src`, `lib`, `app`) may not match flat Python packages, nested `cmd/internal` Go trees, or lone `src/` TypeScript apps. If nothing matches, the collector infers roots (Python packages, workspace hints, monorepo guardrails) and annotates `scan_notes`. **Declare real roots explicitly** for stable CI: set `target.include_dirs` in `config.yaml` or pass `--include-dirs`. Commented examples live in the root `config.yaml` under `target:` and `scan_quality:`. See [CONTRIBUTING.md](CONTRIBUTING.md) for default-behavior change notes.

@@ -405,6 +405,32 @@ class ScannerConfig:
         return cls()
 
 
+def infer_suggested_exclude_dir_hints(root: Path | str) -> list[str]:
+    """Top-level directories worth excluding if present — not already in default exclude_dirs."""
+
+    defaults_lc = {d.lower() for d in ScannerConfig.default().exclude_dirs}
+    markers = (
+        "Pods",
+        "Carthage",
+        ".gradle",
+        ".tox",
+        "htmlcov",
+        ".pytest_cache",
+        "bower_components",
+        ".mypy_cache",
+        ".nuget",
+        "nimcache",
+    )
+    r = Path(root).resolve()
+    out: list[str] = []
+    for name in sorted(markers):
+        if name.lower() in defaults_lc:
+            continue
+        if (r / name).is_dir():
+            out.append(name)
+    return out
+
+
 def infer_recommended_include_dirs(root: Path | str) -> list[str]:
     """Best-effort include_dirs for repos without YAML (used by ``--init-config``)."""
     from tech_debt_scanner.utils.file_utils import (
@@ -491,6 +517,12 @@ def format_init_config_yaml(project_root: Path | str | None = None) -> str:
     lines += "target:\n"
     lines += "  include_dirs:\n"
     lines += lines_inc + "\n" if lines_inc else "    []\n"
+    excludes = infer_suggested_exclude_dir_hints(root)
+    if excludes:
+        lines += "  # Suggested exclude_dirs entries (directories found under project root;\n"
+        lines += "  # merge with existing target.exclude_dirs and dedupe):\n"
+        for name in excludes:
+            lines += f"  #   - {name}\n"
     lines += "# trust_low_signal_findings: false  # optional CLI / YAML knob\n"
     return lines
 
