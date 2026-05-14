@@ -49,3 +49,87 @@ def test_markdown_includes_scan_quality_and_complexity_scope_breakdown() -> None
     assert "## Complexity Scope Breakdown" in md
     assert "| Production | 1 | 0 | 1 | 0 | 0 |" in md
     assert "| Test | 1 | 0 | 0 | 1 | 0 |" in md
+
+
+def test_markdown_scan_scope_callout_when_inferred() -> None:
+    result = ScanResult(project_name="proj")
+    result.scan_quality = "medium"
+    result.scan_notes = [
+        "No source files under configured include_dirs ['src']; "
+        "scanned inferred workspace roots ['apps'] instead."
+    ]
+    result.score.total = 900
+    md = MarkdownReporter().report(result)
+    assert "## Scan scope" in md
+    assert "Scope signal" in md
+
+
+def test_summary_dict_includes_complexity_scope_breakdown() -> None:
+    result = ScanResult(project_name="proj")
+    result.findings = [
+        DebtFinding(
+            id="f1",
+            category=DebtCategory.CODE,
+            subcategory=DebtSubcategory.COMPLEXITY,
+            severity=Severity.HIGH,
+            title="t",
+            description="d",
+            rule="high-complexity",
+            fingerprint="fp1",
+            complexity_scope="production",
+        ),
+        DebtFinding(
+            id="f2",
+            category=DebtCategory.CODE,
+            subcategory=DebtSubcategory.COMPLEXITY,
+            severity=Severity.MEDIUM,
+            title="t2",
+            description="d",
+            rule="oversized-file",
+            fingerprint="fp2",
+            complexity_scope="test",
+        ),
+        DebtFinding(
+            id="f3",
+            category=DebtCategory.CODE,
+            subcategory=DebtSubcategory.COMPLEXITY,
+            severity=Severity.LOW,
+            title="t3",
+            description="d",
+            rule="deep-nesting",
+            fingerprint="fp3",
+            complexity_scope=None,
+        ),
+    ]
+    summary = result.summary_dict()
+    br = summary["complexity_scope_breakdown"]
+    assert br["production"]["total"] == 1 and br["production"]["high"] == 1
+    assert br["test"]["total"] == 1 and br["test"]["medium"] == 1
+    assert br["unknown"]["total"] == 1 and br["unknown"]["low"] == 1
+
+
+def test_markdown_complexity_scope_shows_unknown_row() -> None:
+    result = ScanResult(project_name="proj")
+    result.findings = [
+        DebtFinding(
+            id="f1",
+            category=DebtCategory.CODE,
+            subcategory=DebtSubcategory.COMPLEXITY,
+            severity=Severity.LOW,
+            title="legacy",
+            description="d",
+            rule="deep-nesting",
+            fingerprint="fp1",
+            complexity_scope=None,
+        ),
+    ]
+    result.score.total = 900
+    md = MarkdownReporter().report(result)
+    assert "| Unknown scope | 1 |" in md
+
+
+def test_scan_result_used_inferred_workspace_roots() -> None:
+    r = ScanResult(project_name="p")
+    assert r.used_inferred_workspace_roots is False
+    r.scan_notes.append("scanned inferred workspace roots ['apps'] instead.")
+    assert r.used_inferred_workspace_roots is True

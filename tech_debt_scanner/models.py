@@ -498,6 +498,34 @@ class WorkPacketResult:
         }
 
 
+def complexity_scope_breakdown_counts(
+    findings: list[DebtFinding],
+) -> dict[str, dict[str, int]]:
+    """Aggregate complexity-subcategory findings by production vs test path and severity.
+
+    Findings with ``subcategory == COMPLEXITY`` but missing or non-standard
+    ``complexity_scope`` are counted under ``unknown`` so totals stay aligned
+    with category-level complexity counts.
+    """
+    empty = {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0}
+    counts: dict[str, dict[str, int]] = {
+        "production": empty.copy(),
+        "test": empty.copy(),
+        "unknown": empty.copy(),
+    }
+    for finding in findings:
+        if finding.subcategory != DebtSubcategory.COMPLEXITY:
+            continue
+        scope = finding.complexity_scope
+        key = scope if scope in ("production", "test") else "unknown"
+        sev = finding.severity.value
+        bucket = counts[key]
+        if sev in bucket:
+            bucket[sev] += 1
+        bucket["total"] += 1
+    return counts
+
+
 @dataclass
 class ScanResult:
     """Aggregated result of a full tech debt scan."""
@@ -550,6 +578,12 @@ class ScanResult:
     scan_notes: list[str] = field(default_factory=list)
     scan_quality: str = "high"  # high | medium | low
     scan_quality_reasons: list[str] = field(default_factory=list)
+
+    @property
+    def used_inferred_workspace_roots(self) -> bool:
+        """True when scan notes mention inferred workspace roots (collection fallback)."""
+        marker = "inferred workspace roots"
+        return any(marker in note.lower() for note in self.scan_notes)
 
     @property
     def critical_count(self) -> int:
@@ -622,6 +656,9 @@ class ScanResult:
             "scan_notes": list(self.scan_notes),
             "scan_quality": self.scan_quality,
             "scan_quality_reasons": list(self.scan_quality_reasons),
+            "complexity_scope_breakdown": complexity_scope_breakdown_counts(
+                self.findings
+            ),
             "quick_wins": len(self.quick_wins),
             "findings": [self._finding_dict(f) for f in self.findings],
             "roadmap": self.roadmap,
