@@ -420,3 +420,58 @@ def test_dot_include_paths_cover_root(tmp_path: Path, inc: str) -> None:
     files = collector.collect()
     assert len(files) == 1
     assert not collector.collection_notes
+
+
+def test_allow_full_project_root_unlocks_deep_tree_fallback(tmp_path: Path) -> None:
+    for idx in range(9):
+        workspace_dir = tmp_path / f"workspace_{idx}"
+        workspace_dir.mkdir()
+        (workspace_dir / f"module_{idx}.py").write_text("x = 1\n", encoding="utf-8")
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+        allow_full_project_root=True,
+    )
+    collector = FileCollector(cfg)
+
+    files = collector.collect()
+
+    assert len(files) == 9
+    assert "project root" in collector.collection_notes[0].lower()
+
+
+def test_collect_merges_python_package_roots_with_workspace_hints(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    pkg = tmp_path / "demo"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("\"\"\"demo\"\"\"\n", encoding="utf-8")
+    (pkg / "api.py").write_text("API = True\n", encoding="utf-8")
+
+    (tmp_path / "apps" / "web").mkdir(parents=True)
+    (tmp_path / "apps" / "web" / "page.ts").write_text(
+        "export default () => {}\n",
+        encoding="utf-8",
+    )
+
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py", ".ts"],
+    )
+    collector = FileCollector(cfg)
+    files = collector.collect()
+
+    rels = sorted(str(p.relative_to(tmp_path)).replace("\\", "/") for p in files)
+
+    assert "apps/web/page.ts" in rels
+    assert any(rel.startswith("demo/") for rel in rels)
+
+    merged_note = collector.collection_notes[0].lower()
+    assert "merged discovered python package" in merged_note
+    assert "inferred workspace roots" in merged_note

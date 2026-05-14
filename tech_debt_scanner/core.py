@@ -15,7 +15,10 @@ from tech_debt_scanner.analyzers.impact import (
 )
 from tech_debt_scanner.baseline import BaselineManager
 from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.dedupe import deduplicate_findings_by_fingerprint
+from tech_debt_scanner.dedupe import (
+    deduplicate_findings_by_fingerprint,
+    deduplicate_project_scope_by_rule_title,
+)
 from tech_debt_scanner.models import ScanResult
 from tech_debt_scanner.suppressions import SuppressionManager
 from tech_debt_scanner.reporters.console import ConsoleReporter
@@ -186,21 +189,32 @@ class TechDebtScanner:
             total_lines += len(lines)
         result.total_lines_scanned = total_lines
 
-        # Step 3: Run all scanners
-        for scanner in self._scanners:
-            try:
-                findings = scanner.scan(files)
-                result.findings.extend(findings)
-            except Exception as e:
-                # Log but continue — one failing scanner shouldn't block the pipeline
-                import sys
+        # Step 3: Run scanners (skip when scope is empty — repo-wide heuristic noise TD-7f231a)
+        if len(files) == 0:
+            result.scan_notes.append(
+                "**Scope:** No matching source files under target.include_dirs / "
+                "include_extensions; skipped all file-based scanners. "
+                "Fix scope to obtain per-file detectors; gates and scores reflect **no "
+                "scanner-produced findings** for this pass."
+            )
+        else:
+            for scanner in self._scanners:
+                try:
+                    findings = scanner.scan(files)
+                    result.findings.extend(findings)
+                except Exception as e:
+                    # Log but continue — one failing scanner shouldn't block the pipeline
+                    import sys
 
-                print(f"Warning: scanner '{scanner.name}' failed: {e}", file=sys.stderr)
+                    print(
+                        f"Warning: scanner '{scanner.name}' failed: {e}", file=sys.stderr
+                    )
 
-        # Step 3a: Deduplicate identical fingerprints (td-814a9f)
+        # Step 3a: Dedupe fingerprints, then collapse project-wide heuristic dupes (td-900cce)
         deduped, dup_n = deduplicate_findings_by_fingerprint(result.findings)
-        result.findings = deduped
-        result.duplicates_consolidated = dup_n
+        proj_deduped, proj_n = deduplicate_project_scope_by_rule_title(deduped)
+        result.findings = proj_deduped
+        result.duplicates_consolidated = dup_n + proj_n
         self._apply_confidence_tiers(result)
 
         # Step 3b: Apply suppressions (td-f7eb39)
