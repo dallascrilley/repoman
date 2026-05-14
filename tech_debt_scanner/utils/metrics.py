@@ -326,6 +326,23 @@ def _calculate_python_nesting_depth(lines: list[str]) -> int:
     return max_depth
 
 
+def _strip_ruby_block_comments(lines: list[str]) -> list[str]:
+    """Remove =begin/=end Ruby block comment regions."""
+    result = []
+    in_block = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped == "=begin":
+            in_block = True
+            continue
+        if stripped == "=end" and in_block:
+            in_block = False
+            continue
+        if not in_block:
+            result.append(line)
+    return result
+
+
 def _calculate_ruby_nesting_depth(lines: list[str]) -> int:
     """Track nesting for Ruby control-flow blocks and ``do`` iterators."""
     control_start_pattern = re.compile(
@@ -337,7 +354,7 @@ def _calculate_ruby_nesting_depth(lines: list[str]) -> int:
     depth = 0
     max_depth = 0
 
-    for raw_line in lines:
+    for raw_line in _strip_ruby_block_comments(lines):
         stripped = raw_line.strip()
         if not stripped:
             continue
@@ -358,8 +375,9 @@ def _calculate_ruby_nesting_depth(lines: list[str]) -> int:
 
 def _calculate_brace_nesting_depth(lines: list[str]) -> int:
     """Track braces opened by control-flow statements only."""
+    # 'case' is a label inside switch, not an independent block opener — excluded
     control_pattern = re.compile(
-        r"\b(if|else\s+if|else|for|while|switch|case|catch|try|do|when)\b"
+        r"\b(if|else\s+if|else|for|while|switch|catch|try|do|when)\b"
     )
     depth = 0
     max_depth = 0
