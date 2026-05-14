@@ -1,3 +1,12 @@
 .todos/
+.todos.backups/
+MINI_NEXT_TASKS*.md
 tech_debt_reports/
 .tds-baseline.json
+.sidecar/
+.sidecar-agent
+.sidecar-task
+.sidecar-pr
+.sidecar-start.sh
+.sidecar-base
+.td-root
