@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -137,6 +138,14 @@ GENERATED_SIGNATURE_MARKERS: tuple[str, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class WorkspaceRootStrategy:
+    """Strategy for discovering likely top-level source roots in a repo."""
+
+    name: str
+    max_candidates: int = 8
+
+
 class FileCollector:
     """Collects source files from a project directory for scanning."""
 
@@ -269,19 +278,89 @@ class FileCollector:
 
     def _discover_workspace_roots(self, root: Path) -> list[Path]:
         """Infer top-level workspace/package roots before scanning the full repo."""
+        strategies = self._workspace_root_strategies()
         roots: list[Path] = []
-        for child in sorted(root.iterdir(), key=lambda p: p.name):
-            if not child.is_dir() or self._is_excluded_dir(child):
-                continue
+        seen: set[Path] = set()
 
-            if child.name in WORKSPACE_ROOT_HINTS:
-                roots.append(child)
-                continue
+        for strategy in strategies:
+            if strategy.name == "hinted-roots":
+                candidates = self._discover_hinted_roots(root)
+            elif strategy.name == "workspace-manifest-roots":
+                candidates = self._discover_workspace_manifest_roots(root)
+            elif strategy.name == "language-layout-roots":
+                candidates = self._discover_language_layout_roots(root)
+            elif strategy.name == "package-marker-roots":
+                candidates = self._discover_package_marker_roots(root)
+            else:
+                candidates = []
 
-            if any((child / marker).exists() for marker in PACKAGE_MARKER_FILES):
-                roots.append(child)
+            # Deterministic ordering and bounded candidate fan-out per strategy.
+            for candidate in sorted(candidates, key=lambda p: p.name)[: strategy.max_candidates]:
+                resolved = candidate.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                roots.append(candidate)
 
         return roots
+
+    @staticmethod
+    def _workspace_root_strategies() -> tuple[WorkspaceRootStrategy, ...]:
+        """Ordered strategy registry for workspace root discovery."""
+        return (
+            WorkspaceRootStrategy(name="hinted-roots", max_candidates=8),
+            WorkspaceRootStrategy(name="workspace-manifest-roots", max_candidates=8),
+            WorkspaceRootStrategy(name="language-layout-roots", max_candidates=6),
+            WorkspaceRootStrategy(name="package-marker-roots", max_candidates=8),
+        )
+
+    def _iter_top_level_dirs(self, root: Path) -> list[Path]:
+        """Return deterministic, non-excluded top-level directories."""
+        return [
+            child
+            for child in sorted(root.iterdir(), key=lambda p: p.name)
+            if child.is_dir() and not self._is_excluded_dir(child)
+        ]
+
+    def _discover_hinted_roots(self, root: Path) -> list[Path]:
+        """Detect common monorepo/service roots from known directory names."""
+        return [
+            child for child in self._iter_top_level_dirs(root) if child.name in WORKSPACE_ROOT_HINTS
+        ]
+
+    def _discover_workspace_manifest_roots(self, root: Path) -> list[Path]:
+        """Use workspace-level manifests to prioritize convention-based roots."""
+        if not any((root / marker).exists() for marker in WORKSPACE_MARKER_FILES):
+            return []
+
+        preferred = ("apps", "packages", "services", "libs", "modules")
+        top_level = {child.name: child for child in self._iter_top_level_dirs(root)}
+        return [top_level[name] for name in preferred if name in top_level]
+
+    def _discover_language_layout_roots(self, root: Path) -> list[Path]:
+        """Detect language-specific top-level layouts (Go, Rust)."""
+        top_level = {child.name: child for child in self._iter_top_level_dirs(root)}
+        candidates: list[Path] = []
+
+        # Go service layouts typically use cmd/ + internal/.
+        if (root / "go.mod").exists():
+            for name in ("cmd", "internal", "pkg"):
+                if name in top_level:
+                    candidates.append(top_level[name])
+
+        # Rust workspaces often use crates/.
+        if (root / "Cargo.toml").exists() and "crates" in top_level:
+            candidates.append(top_level["crates"])
+
+        return candidates
+
+    def _discover_package_marker_roots(self, root: Path) -> list[Path]:
+        """Detect package/module roots by known language package manifests."""
+        return [
+            child
+            for child in self._iter_top_level_dirs(root)
+            if any((child / marker).exists() for marker in PACKAGE_MARKER_FILES)
+        ]
 
     def _should_fallback_to_root(self, root: Path) -> bool:
         """Return True only for small/simple layouts where full-root fallback is safe."""

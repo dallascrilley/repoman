@@ -257,6 +257,58 @@ def test_collect_infers_cmd_and_internal_roots(tmp_path: Path) -> None:
     assert any("inferred workspace roots" in note for note in collector.collection_notes)
 
 
+def test_workspace_root_strategy_registry_has_expected_strategies(tmp_path: Path) -> None:
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+
+    strategies = collector._workspace_root_strategies()  # noqa: SLF001
+
+    assert len(strategies) >= 4
+    assert [s.name for s in strategies[:4]] == [
+        "hinted-roots",
+        "workspace-manifest-roots",
+        "language-layout-roots",
+        "package-marker-roots",
+    ]
+
+
+def test_workspace_root_discovery_is_deterministic_and_bounded(tmp_path: Path) -> None:
+    # More than 8 hinted dirs; discovery should be deterministic and capped.
+    hinted = [
+        "apps",
+        "packages",
+        "services",
+        "libs",
+        "modules",
+        "desktop",
+        "mobile",
+        "web",
+        "api",
+        "frontend",
+    ]
+    for name in hinted:
+        (tmp_path / name).mkdir(parents=True)
+        (tmp_path / name / "main.py").write_text("x = 1\n", encoding="utf-8")
+
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+
+    first = [str(p.relative_to(tmp_path)) for p in collector._discover_workspace_roots(tmp_path)]  # noqa: SLF001
+    second = [str(p.relative_to(tmp_path)) for p in collector._discover_workspace_roots(tmp_path)]  # noqa: SLF001
+
+    assert first == second
+    assert len(first) <= 8
+    assert first == sorted(first)
+
+
 def test_collect_skips_full_root_fallback_for_large_workspace_without_inferred_roots(
     tmp_path: Path,
 ) -> None:
