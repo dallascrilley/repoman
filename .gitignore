@@ -10,3 +10,4 @@ tech_debt_reports/
 .sidecar-start.sh
 .sidecar-base
 .td-root
+temp/
