@@ -455,18 +455,23 @@ class FileCollector:
 
     def _scope_hint_from_dirs(self, dirs: list[str]) -> str:
         """Return a concise, copy-paste include-dirs hint."""
-        cleaned = [d for d in dirs if d and d not in {".", "./"}][:6]
-        if cleaned:
-            joined = " ".join(cleaned)
-            return (
-                "Try: "
-                f"`tech-debt-scan --include-dirs {joined}` or set "
-                f"`target.include_dirs: [{', '.join(repr(d) for d in cleaned)}]` in config.yaml."
-            )
+        return format_include_dirs_hint(dirs)
+
+
+def format_include_dirs_hint(dirs: list[str]) -> str:
+    """Concise copy-paste hint for CLI and YAML ``include_dirs`` (shared with collectors and core)."""
+    cleaned = [d for d in dirs if d and d not in {".", "./"}][:6]
+    if cleaned:
+        joined = " ".join(cleaned)
         return (
-            "Set target.include_dirs in config.yaml or pass --include-dirs "
-            "to choose scope explicitly."
+            "Try: "
+            f"`tech-debt-scan --include-dirs {joined}` or set "
+            f"`target.include_dirs: [{', '.join(repr(d) for d in cleaned)}]` in config.yaml."
         )
+    return (
+        "Set target.include_dirs in config.yaml or pass --include-dirs "
+        "to choose scope explicitly."
+    )
 
 
 class LanguageDetector:
