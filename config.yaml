@@ -4,9 +4,20 @@
 
 # Target scanning configuration
 target:
-  # Directories to scan (relative to project root). If none of these paths
-  # yield matching files, a full-project-root scan runs once (same extensions
-  # / excludes) and a note is added to the report.
+  # True  → allow scanning the whole project root even when >8 top-level dirs look
+  #         monorepo-like (CLI: --allow-full-project-root). Default false keeps the
+  #         guardrail for huge trees.
+  # allow_full_project_root: false
+  #
+  # Example layouts (uncomment + edit to match repo; defaults below often miss flat Py/Go/TS):
+  # include_dirs:
+  #   - "tech_debt_scanner"           # flat Python package beside pyproject.toml
+  #   - "internal"                    # Go service (pair with cmd/ as needed)
+  #   - "cmd"
+  #   - "src"                         # TypeScript / frontend monolith
+  #
+  # Directories to scan (relative to project root). If none match, discovery may infer
+  # Python packages + workspace roots — see README "Scan scope".
   include_dirs:
     - "src"
     - "lib"
@@ -67,7 +78,8 @@ scanners:
 
 # Thresholds for debt detection
 thresholds:
-  # Complexity thresholds (cyclomatic complexity)
+  # Complexity thresholds (cyclomatic complexity).
+  # Duplicate CC + long-method hits? See docs/solutions/complexity-noise-baseline-td-b518c5.md.
   complexity:
     max_per_function: 10
     warn_per_function: 7
@@ -145,6 +157,17 @@ impact:
     quick_win_max_effort: 8.0    # ≤ 8h  → Quick Wins
     short_term_max_effort: 80.0  # ≤ 80h → Short-Term (1-3 months)
     # Above 80h → Long-Term (quarter 2-4)
+
+  # Optional: soften selected rules on micro-repos (few scanned files / lines).
+  # See impact.MicroRepoSeverityCapConfig for defaults.
+  # micro_repo_severity_caps:
+  #   enabled: true
+  #   max_files_inclusive: 40
+  #   max_lines_inclusive: null    # null disables the line ceiling
+  #   ceiling_severity: medium    # low | medium | high | critical
+  #   capped_rules:
+  #     - missing-tests
+  #     - high-complexity
 
 # Opt-in language/framework rule packs (td-2c61b2)
 # These do not enable additional scanners by themselves yet; they declare

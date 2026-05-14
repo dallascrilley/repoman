@@ -175,7 +175,7 @@ Run with `--ci` for gated CI (YAML `gates:`). Total debt score must be **≥** `
 - Exits **0** on pass, **1** on gate failure; **130** on `KeyboardInterrupt`.
 - **`--fail-on-critical`**: only runs when **`--ci` is not used** (CLI exits immediately after the CI gate branch). For “zero critical” in CI, set `gates.max_critical_items: 0`.
 - **`--baseline --ci`:** gates apply to **new** findings after baseline diff.
-- **`--fail-on-low-signal`:** runs before CI gates; fails when `scan_quality` is `low`.
+- **`--fail-on-low-signal`:** optional; exits when `scan_quality` is `low` (bad scope / coverage). Runs **before** YAML gates. **`--ci` without this flag still passes** if gates pass even when quality is low — add both flags to enforce scope + gates. See `docs/solutions/ci-semantics-low-signal-vs-ci.md`.
 
 Full cookbook (three policy profiles + exit codes + examples): `README.md` → **CI Mode** / **CI policy profiles**.
 
