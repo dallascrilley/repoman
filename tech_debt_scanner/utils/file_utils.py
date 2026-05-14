@@ -154,6 +154,7 @@ class FileCollector:
         #: Populated after :meth:`collect` — diagnostics (e.g. root fallback).
         self.collection_notes: list[str] = []
         self.suggested_include_dirs: list[str] = []
+        self.candidate_source_files_count: int = 0
 
     def collect_changed(self, scope: str = "staged") -> list[Path]:
         """Collect only changed/staged source files for pre-commit scans.
@@ -166,6 +167,7 @@ class FileCollector:
         """
         self.collection_notes = []
         self.suggested_include_dirs = []
+        self.candidate_source_files_count = 0
 
         from tech_debt_scanner.utils.git_utils import GitAnalyzer
 
@@ -196,6 +198,7 @@ class FileCollector:
         """
         self.collection_notes = []
         self.suggested_include_dirs = []
+        self.candidate_source_files_count = 0
         root = self.config.project_root
 
         collected: list[Path] = []
@@ -213,9 +216,12 @@ class FileCollector:
                 break
 
         if unique:
+            self.candidate_source_files_count = len(unique)
             return unique
 
         if not root_was_covered:
+            project_candidates = self._dedupe_sorted_paths(self._collect_tree(root))
+            self.candidate_source_files_count = len(project_candidates)
             inferred_roots = self._discover_workspace_roots(root)
             self.suggested_include_dirs = [
                 str(path.relative_to(root)) for path in inferred_roots[:6]
@@ -248,6 +254,8 @@ class FileCollector:
                 return []
 
             fallback = self._dedupe_sorted_paths(self._collect_tree(root))
+            if self.candidate_source_files_count == 0:
+                self.candidate_source_files_count = len(fallback)
             if fallback:
                 self.collection_notes.append(
                     f"No source files under configured include_dirs "
@@ -264,6 +272,7 @@ class FileCollector:
         self.collection_notes.append(
             "No source files matched include_extensions under configured paths."
         )
+        self.candidate_source_files_count = 0
         return []
 
     def _collect_tree(self, dir_path: Path) -> list[Path]:

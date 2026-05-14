@@ -52,7 +52,9 @@ class ConsoleReporter:
                 f"Tech Debt Scanner — Analysis Report\n"
                 f"Project: {result.project_name}\n"
                 f"Scanned: {result.total_files_scanned} files, "
-                f"{result.total_lines_scanned:,} lines in "
+                f"Candidates: {result.candidate_source_files} files, "
+                f"Coverage: {result.source_coverage_pct:.1f}%\n"
+                f"Lines: {result.total_lines_scanned:,} in "
                 f"{result.scan_duration_seconds:.1f}s\n"
                 f"Scan quality: {result.scan_quality.upper()}",
                 justify="center",
@@ -356,6 +358,10 @@ class ConsoleReporter:
             f"  Scanned: {result.total_files_scanned} files, "
             f"{result.total_lines_scanned:,} lines in "
             f"{result.scan_duration_seconds:.1f}s"
+        )
+        print(
+            f"  Candidate source files: {result.candidate_source_files} "
+            f"(coverage {result.source_coverage_pct:.1f}%)"
         )
         print(f"  Scan quality: {result.scan_quality.upper()}")
         print("=" * 60)

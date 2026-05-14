@@ -54,6 +54,8 @@ class NDJSONReporter:
             "score": result.score.total,
             "grade": result.score.grade,
             "files_scanned": result.total_files_scanned,
+            "candidate_source_files": result.candidate_source_files,
+            "source_coverage_pct": round(result.source_coverage_pct, 1),
             "duplicates_consolidated": dup_n,
             "scan_notes": list(result.scan_notes),
             "scan_quality": result.scan_quality,

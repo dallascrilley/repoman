@@ -103,6 +103,13 @@ class TechDebtScanner:
             files = collector.collect()
         result.scan_notes.extend(collector.collection_notes)
         result.total_files_scanned = len(files)
+        result.candidate_source_files = max(
+            collector.candidate_source_files_count, result.total_files_scanned
+        )
+        if result.candidate_source_files > 0:
+            result.source_coverage_pct = (
+                result.total_files_scanned / result.candidate_source_files
+            ) * 100.0
         if result.total_files_scanned == 0:
             result.scan_notes.append(
                 "Zero files were scanned. Results may be low-signal until include_dirs/include_extensions match real source paths."
@@ -118,16 +125,42 @@ class TechDebtScanner:
             "scanned inferred workspace roots" in note.lower()
             for note in collector.collection_notes
         )
+        coverage_low = self.config.scan_quality.coverage_low_pct
+        coverage_medium = self.config.scan_quality.coverage_medium_pct
+        min_candidates = self.config.scan_quality.min_candidate_files_for_coverage
+        coverage_reason = None
+        if result.candidate_source_files >= min_candidates:
+            if result.source_coverage_pct < coverage_low:
+                coverage_reason = (
+                    f"Low source coverage: scanned {result.total_files_scanned}/"
+                    f"{result.candidate_source_files} files "
+                    f"({result.source_coverage_pct:.1f}%)."
+                )
+            elif result.source_coverage_pct < coverage_medium:
+                coverage_reason = (
+                    f"Partial source coverage: scanned {result.total_files_scanned}/"
+                    f"{result.candidate_source_files} files "
+                    f"({result.source_coverage_pct:.1f}%)."
+                )
+
         if result.total_files_scanned == 0:
             result.scan_quality = "low"
             result.scan_quality_reasons = [
                 "No files were scanned under current include_dirs/include_extensions."
             ]
+        elif coverage_reason and result.source_coverage_pct < coverage_low:
+            result.scan_quality = "low"
+            result.scan_quality_reasons = [coverage_reason]
         elif inferred_scope_used:
             result.scan_quality = "medium"
             result.scan_quality_reasons = [
                 "Scan relied on inferred workspace roots because configured include_dirs had no matches."
             ]
+            if coverage_reason:
+                result.scan_quality_reasons.append(coverage_reason)
+        elif coverage_reason:
+            result.scan_quality = "medium"
+            result.scan_quality_reasons = [coverage_reason]
         else:
             result.scan_quality = "high"
             result.scan_quality_reasons = [
