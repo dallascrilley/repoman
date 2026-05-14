@@ -18,6 +18,50 @@ if TYPE_CHECKING:
 class PRReviewReporter:
     """Generates a concise Markdown comment for GitHub PR review."""
 
+    @staticmethod
+    def _scan_quality_label(result: "ScanResult") -> tuple[str, str]:
+        """Return (normalized_quality, emoji) for scan signal banner."""
+        raw = getattr(result, "scan_quality", None) or "high"
+        q = str(raw).lower()
+        if q not in ("high", "medium", "low"):
+            q = "high"
+        emoji = {"high": "🟢", "medium": "🟡", "low": "🔴"}[q]
+        return q, emoji
+
+    @staticmethod
+    def _scan_signal_lines(result: "ScanResult") -> list[str]:
+        """Markdown block: verdict + reasons (+ scope hint when low)."""
+        q, emoji = PRReviewReporter._scan_quality_label(result)
+        reasons = list(getattr(result, "scan_quality_reasons", None) or [])
+        lines: list[str] = [
+            f"### Scan signal: {emoji} **{q.upper()}**",
+            "",
+        ]
+        if reasons:
+            for reason in reasons:
+                lines.append(f"- {reason}")
+            lines.append("")
+        if q == "low":
+            hint = PRReviewReporter._low_signal_include_dir_hint(result)
+            lines.append("**Include-dir hint**")
+            lines.append("")
+            lines.append(hint)
+            lines.append("")
+        return lines
+
+    @staticmethod
+    def _low_signal_include_dir_hint(result: "ScanResult") -> str:
+        """Prefer collector-style note; otherwise a generic CLI hint."""
+        for note in getattr(result, "scan_notes", None) or []:
+            if "Suggested scope fix:" in note:
+                return note.split("Suggested scope fix:", 1)[-1].strip()
+        return (
+            "Pass explicit scope, for example "
+            "`tech-debt-scan --include-dirs src tests` or "
+            '`target.include_dirs: ["src", "tests"]` in config.yaml '
+            "so PR scans match real source trees."
+        )
+
     def report(self, result: "ScanResult") -> str:
         """Generate a PR review comment.
 
@@ -33,6 +77,7 @@ class PRReviewReporter:
         lines: list[str] = []
         lines.append("## 🔍 Tech Debt Scan — PR Review")
         lines.append("")
+        lines.extend(self._scan_signal_lines(result))
 
         if not new_findings:
             lines.append("✅ **No new technical debt detected in this PR.**")

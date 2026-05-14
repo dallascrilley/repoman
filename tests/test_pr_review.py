@@ -56,10 +56,16 @@ def test_pr_review_no_new_findings():
     result = MagicMock()
     result.baseline_diff = None
     result.findings = []
+    result.scan_quality = "high"
+    result.scan_quality_reasons = [
+        "Configured include_dirs matched source files directly."
+    ]
 
     out = reporter.report(result)
     assert "No new technical debt detected" in out
     assert "✅" in out
+    assert "### Scan signal:" in out
+    assert "HIGH" in out
 
 
 def test_pr_review_shows_new_findings():
@@ -71,12 +77,17 @@ def test_pr_review_shows_new_findings():
         _fake_finding(Severity.CRITICAL),
         _fake_finding(Severity.HIGH),
     ]
+    result.scan_quality = "high"
+    result.scan_quality_reasons = [
+        "Configured include_dirs matched source files directly."
+    ]
 
     out = reporter.report(result)
     assert "2 new finding(s)" in out
     assert "CRITICAL" in out
     assert "HIGH" in out
     assert "Extract helpers" in out
+    assert "### Scan signal:" in out
 
 
 def test_pr_review_omits_medium_low_from_actionable():
@@ -88,10 +99,16 @@ def test_pr_review_omits_medium_low_from_actionable():
         _fake_finding(Severity.MEDIUM),
         _fake_finding(Severity.LOW),
     ]
+    result.scan_quality = "medium"
+    result.scan_quality_reasons = [
+        "Configured include_dirs had no matches; scan used inferred "
+        "or discovered source directories."
+    ]
 
     out = reporter.report(result)
     assert "Actionable Findings" not in out
     assert "Advisory Findings" in out
+    assert "MEDIUM" in out
 
 
 def test_pr_review_includes_suppression_help():
@@ -100,10 +117,114 @@ def test_pr_review_includes_suppression_help():
     result = MagicMock()
     result.baseline_diff = MagicMock()
     result.baseline_diff.new_findings = [_fake_finding()]
+    result.scan_quality = "high"
+    result.scan_quality_reasons = []
 
     out = reporter.report(result)
     assert "tds-suppress" in out
     assert "--suppress" in out
+
+
+def test_pr_review_snapshot_scan_signal_high_clean_pr() -> None:
+    reporter = PRReviewReporter()
+    result = MagicMock()
+    result.baseline_diff = None
+    result.findings = []
+    result.scan_quality = "high"
+    result.scan_quality_reasons = [
+        "Configured include_dirs matched source files directly."
+    ]
+
+    out = reporter.report(result)
+    expected = (
+        "## 🔍 Tech Debt Scan — PR Review\n\n"
+        "### Scan signal: 🟢 **HIGH**\n\n"
+        "- Configured include_dirs matched source files directly.\n\n"
+        "✅ **No new technical debt detected in this PR.**\n\n"
+        "All findings are either accepted baseline debt or have been "
+        "suppressed. Great work keeping the codebase clean!"
+    )
+    assert out == expected
+
+
+def test_pr_review_snapshot_scan_signal_medium_with_finding() -> None:
+    reporter = PRReviewReporter()
+    result = MagicMock()
+    result.baseline_diff = MagicMock()
+    result.baseline_diff.new_findings = [_fake_finding()]
+    result.scan_quality = "medium"
+    result.scan_quality_reasons = [
+        "Configured include_dirs had no matches; scan used inferred "
+        "or discovered source directories.",
+        "Partial source coverage: scanned 2/10 files (20.0%).",
+    ]
+
+    out = reporter.report(result)
+    expected = (
+        "## 🔍 Tech Debt Scan — PR Review\n\n"
+        "### Scan signal: 🟡 **MEDIUM**\n\n"
+        "- Configured include_dirs had no matches; scan used inferred or "
+        "discovered source directories.\n"
+        "- Partial source coverage: scanned 2/10 files (20.0%).\n\n"
+        "⚠️ **1 new finding(s)** detected in changed files.\n\n"
+        "- 🟠 **1** high\n\n"
+        "### Actionable Findings\n\n"
+        "**[HIGH]** High complexity\n"
+        "- **Location:** `src/main.py:10`\n"
+        "- **Rule:** `high-complexity`\n"
+        "- **Remediation:** Extract helpers\n"
+        "- **Fingerprint:** `v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8`\n\n"
+        "---\n\n"
+        "*If a finding is a false positive or intentionally accepted, suppress it with:*\n"
+        "```bash\n"
+        "tech-debt-scan --suppress <fingerprint> --reason 'Why this is OK'\n"
+        "```\n"
+        "*Or add an inline comment on the finding's line:* `# tds-suppress: reason`"
+    )
+    assert out == expected
+
+
+def test_pr_review_snapshot_scan_signal_low_include_dir_hint() -> None:
+    reporter = PRReviewReporter()
+    result = MagicMock()
+    result.baseline_diff = None
+    result.findings = []
+    result.scan_quality = "low"
+    result.scan_quality_reasons = [
+        "No files were scanned under current include_dirs/include_extensions."
+    ]
+    result.scan_notes = [
+        "Suggested scope fix: Try: `tech-debt-scan --include-dirs pkg` "
+        "or set `target.include_dirs: ['pkg']` in config.yaml."
+    ]
+
+    out = reporter.report(result)
+    expected = (
+        "## 🔍 Tech Debt Scan — PR Review\n\n"
+        "### Scan signal: 🔴 **LOW**\n\n"
+        "- No files were scanned under current include_dirs/include_extensions.\n\n"
+        "**Include-dir hint**\n\n"
+        "Try: `tech-debt-scan --include-dirs pkg` or set "
+        "`target.include_dirs: ['pkg']` in config.yaml.\n\n"
+        "✅ **No new technical debt detected in this PR.**\n\n"
+        "All findings are either accepted baseline debt or have been "
+        "suppressed. Great work keeping the codebase clean!"
+    )
+    assert out == expected
+
+
+def test_pr_review_low_signal_generic_hint_when_no_scan_note() -> None:
+    reporter = PRReviewReporter()
+    result = MagicMock()
+    result.baseline_diff = None
+    result.findings = []
+    result.scan_quality = "low"
+    result.scan_quality_reasons = ["Low source coverage."]
+    result.scan_notes = []
+
+    out = reporter.report(result)
+    assert "**Include-dir hint**" in out
+    assert "--include-dirs src tests" in out
 
 
 # ── CLI integration ────────────────────────────────────────────────────
