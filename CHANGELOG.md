@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [docs/migration-existing-repos.md](docs/migration-existing-repos.md) — brownfield checklist (scope, baselines, gates, CI, rollback) and a dry-run record.
+
 ### Fixed
 
 - Docs and CI workflow: `--fail-on-critical` is not applied when `--ci` is used; document exit order, gates, and CI policy profiles in `README.md` / `AGENTS.md`.
