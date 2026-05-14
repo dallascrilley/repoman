@@ -441,28 +441,44 @@ def extract_code_snippet(
     return "\n".join(snippet_lines)
 
 
+def _marker_in_string(line: str, marker_idx: int) -> bool:
+    """Return True if the character at marker_idx is inside a string literal."""
+    in_string: str | None = None
+    i = 0
+    while i < marker_idx:
+        ch = line[i]
+        if in_string:
+            if ch == "\\" and in_string != "'":
+                i += 2
+                continue
+            if ch == in_string:
+                in_string = None
+        else:
+            if ch in ('"', "'"):
+                in_string = ch
+        i += 1
+    return in_string is not None
+
+
 def strip_comments(lines: list[str], language: str) -> list[str]:
     """Strip comments from source lines (best-effort, not AST-aware).
 
     Returns a list of lines with comments removed (or the line itself if unclear).
+    Skips markers that appear inside string literals.
     """
     line_comment, _block_start = COMMENT_SYNTAX.get(language, ("#", None))
     result = []
     for line in lines:
-        # Find the comment marker and remove everything after it
-        # This is a naive approach but works well enough for duplication detection
         stripped = line
         for marker in [line_comment, "//"]:
-            if marker and marker in line:
-                idx = line.index(marker)
-                # Don't strip if it looks like a URL
-                before = line[:idx].rstrip()
-                if (
-                    before
-                    and not before.endswith("http:")
-                    and not before.endswith("https:")
-                ):
-                    stripped = line[:idx] + "\n" if line.endswith("\n") else line[:idx]
-                    break
+            if not marker or marker not in line:
+                continue
+            idx = line.index(marker)
+            if _marker_in_string(line, idx):
+                continue
+            before = line[:idx].rstrip()
+            if before and not before.endswith("http:") and not before.endswith("https:"):
+                stripped = line[:idx] + "\n" if line.endswith("\n") else line[:idx]
+                break
         result.append(stripped)
     return result
