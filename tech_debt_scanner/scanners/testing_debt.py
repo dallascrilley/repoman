@@ -55,6 +55,8 @@ class TestingDebtScanner(BaseScanner):
         "mocks",
         "mock",
     }
+    WORKSPACE_ROOTS = {"apps", "packages", "services", "libs", "modules"}
+    WORKSPACE_MARKERS = {"pnpm-workspace.yaml", "turbo.json", "nx.json", "lerna.json"}
 
     def scan(self, files: list[Path]) -> list[DebtFinding]:
         findings: list[DebtFinding] = []
@@ -271,11 +273,20 @@ class TestingDebtScanner(BaseScanner):
 
         if untested:
             untested_ratio = len(untested) / max(len(source_files), 1) * 100
+            workspace_like = self._is_workspace_like_repo(files)
             severity = (
                 Severity.CRITICAL
                 if untested_ratio > 50
                 else Severity.HIGH if untested_ratio > 30 else Severity.MEDIUM
             )
+            confidence = 0.95
+            evidence = []
+            if workspace_like:
+                severity = Severity.MEDIUM
+                confidence = 0.55
+                evidence.append(
+                    "Workspace-style repo detected; exact source-to-test pairing is heuristic and downgraded to advisory review."
+                )
             findings.append(
                 self._make_finding(
                     rule="missing-tests",
@@ -300,6 +311,8 @@ class TestingDebtScanner(BaseScanner):
                         "business logic over simple data definitions."
                     ),
                     effort_hours=cap_effort_hours(len(untested) * 1.5),
+                    confidence=confidence,
+                    evidence=evidence,
                 )
             )
 
@@ -388,12 +401,22 @@ class TestingDebtScanner(BaseScanner):
         if source_count > 0:
             ratio = test_count / source_count
             if ratio < th.min_test_ratio:
+                workspace_like = self._is_workspace_like_repo(files)
+                confidence = 0.95
+                severity = Severity.MEDIUM
+                evidence = []
+                if workspace_like:
+                    confidence = 0.55
+                    severity = Severity.LOW
+                    evidence.append(
+                        "Workspace-style repo detected; repo-level test ratio is a weak heuristic and downgraded to advisory review."
+                    )
                 findings.append(
                     self._make_finding(
                         rule="low-test-ratio",
                         category=DebtCategory.TESTING,
                         subcategory=DebtSubcategory.MISSING_TESTS,
-                        severity=Severity.MEDIUM,
+                        severity=severity,
                         title=f"Low test-to-source ratio: {round(ratio, 2)} ({test_count}/{source_count})",
                         description=(
                             f"Found {test_count} test files for {source_count} source files "
@@ -412,6 +435,8 @@ class TestingDebtScanner(BaseScanner):
                         effort_hours=cap_effort_hours(
                             (source_count - test_count) * 1.0
                         ),
+                        confidence=confidence,
+                        evidence=evidence,
                     )
                 )
 
@@ -480,3 +505,20 @@ class TestingDebtScanner(BaseScanner):
             candidates.add("/".join(scoped_parts))
 
         return candidates
+
+    def _is_workspace_like_repo(self, files: list[Path]) -> bool:
+        """Return True when repo structure makes exact file-pair test matching weak."""
+        root = self.config.project_root
+        if any((root / marker).exists() for marker in self.WORKSPACE_MARKERS):
+            return True
+
+        top_level_roots = {
+            path.parts[0].lower()
+            for path in (
+                file_path.relative_to(root)
+                for file_path in files
+                if file_path.is_absolute() and root in file_path.parents
+            )
+            if path.parts
+        }
+        return len(top_level_roots & self.WORKSPACE_ROOTS) >= 2

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.models import Severity
 from tech_debt_scanner.scanners.testing_debt import (
     TestingDebtScanner as TestingDebtScannerImpl,
 )
@@ -129,3 +130,57 @@ def test_missing_tests_does_not_share_index_tests_across_route_siblings(
     assert len(missing) == 1
     assert missing[0].metrics["untested_count"] == 1
     assert missing[0].metrics["untested_files"] == [str(admin_index)]
+
+
+def test_workspace_like_repo_downgrades_missing_tests_to_advisory(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pnpm-workspace.yaml").write_text("packages:\n  - apps/*\n", encoding="utf-8")
+    app_dir = tmp_path / "apps" / "web"
+    pkg_dir = tmp_path / "packages" / "ui"
+    app_dir.mkdir(parents=True)
+    pkg_dir.mkdir(parents=True)
+    app_file = app_dir / "page.tsx"
+    app_file.write_text("export const Page = () => null;\n", encoding="utf-8")
+    pkg_file = pkg_dir / "button.tsx"
+    pkg_file.write_text("export const Button = () => null;\n", encoding="utf-8")
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src"])
+    files = [app_file, pkg_file]
+
+    findings = TestingDebtScannerImpl(cfg).scan(files)
+
+    missing = [f for f in findings if f.rule == "missing-tests"]
+    assert len(missing) == 1
+    assert missing[0].severity == Severity.MEDIUM
+    assert missing[0].is_advisory is True
+    assert "workspace-style repo" in missing[0].evidence[0].lower()
+
+
+def test_workspace_like_repo_downgrades_low_test_ratio_to_advisory(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pnpm-workspace.yaml").write_text("packages:\n  - apps/*\n", encoding="utf-8")
+    app_dir = tmp_path / "apps" / "web"
+    pkg_dir = tmp_path / "packages" / "ui"
+    app_dir.mkdir(parents=True)
+    pkg_dir.mkdir(parents=True)
+    app_file = app_dir / "page.tsx"
+    app_file.write_text("export const Page = () => null;\n", encoding="utf-8")
+    pkg_file = pkg_dir / "button.tsx"
+    pkg_file.write_text("export const Button = () => null;\n", encoding="utf-8")
+    test_file = app_dir / "page.test.tsx"
+    test_file.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('page', () => { expect(true).toBe(true); });\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src"])
+    files = [app_file, pkg_file, test_file]
+
+    findings = TestingDebtScannerImpl(cfg).scan(files)
+
+    ratio = [f for f in findings if f.rule == "low-test-ratio"]
+    assert len(ratio) == 1
+    assert ratio[0].severity == Severity.LOW
+    assert ratio[0].is_advisory is True
+    assert "workspace-style repo" in ratio[0].evidence[0].lower()
