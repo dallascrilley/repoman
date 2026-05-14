@@ -139,6 +139,25 @@ class ImpactAnalyzer:
         - Builds the remediation roadmap (with advisory section)
         - Calculates the overall debt score (advisory findings excluded)
         """
+        if result.total_files_scanned == 0:
+            result.score_status = "not_applicable"
+            result.score = DebtScore(
+                total=0,
+                categories={cat.value: 0 for cat in DebtCategory},
+                critical_items=0,
+                high_items=0,
+                previous_score=result.score.previous_score,
+                delta=0,
+            )
+            result.quick_wins = []
+            result.roadmap = {
+                "quick_wins": [],
+                "short_term": [],
+                "long_term": [],
+                "advisory": [],
+            }
+            return
+
         self._apply_micro_repo_severity_caps(result)
 
         churn_by_file = self._build_churn_index(result.findings)

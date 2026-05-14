@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import textwrap
 from typing import Any
 
 import yaml
@@ -76,7 +77,9 @@ class MicroRepoSeverityCapConfig:
     enabled: bool = True
     max_files_inclusive: int = 40
     max_lines_inclusive: int | None = None  # None → do not gate on lines scanned
-    ceiling_severity: str = "medium"  # low | medium | high | critical — max allowed severity
+    ceiling_severity: str = (
+        "medium"  # low | medium | high | critical — max allowed severity
+    )
     capped_rules: tuple[str, ...] = (
         "missing-tests",
         "high-complexity",
@@ -259,6 +262,9 @@ class ScannerConfig:
     portfolio: PortfolioConfig = field(default_factory=PortfolioConfig)
     scan_quality: ScanQualityConfig = field(default_factory=ScanQualityConfig)
 
+    # Low-signal policy: skip broad file-confidence cap for power users (--trust-low-signal-findings).
+    trust_low_signal_findings: bool = False
+
     # Reporting
     output_dir: str = "tech_debt_reports"
     output_formats: list[str] = field(
@@ -296,9 +302,7 @@ class ScannerConfig:
         if "target" in data:
             t = data["target"]
             if "allow_full_project_root" in t:
-                config.allow_full_project_root = bool(
-                    t["allow_full_project_root"]
-                )
+                config.allow_full_project_root = bool(t["allow_full_project_root"])
             if "include_dirs" in t:
                 config.include_dirs = t["include_dirs"]
             if "exclude_dirs" in t:
@@ -341,9 +345,7 @@ class ScannerConfig:
                 if isinstance(mr_in, dict):
                     mr = dict(mr_in)
                     if "capped_rules" in mr and isinstance(mr["capped_rules"], list):
-                        mr["capped_rules"] = tuple(
-                            str(x) for x in mr["capped_rules"]
-                        )
+                        mr["capped_rules"] = tuple(str(x) for x in mr["capped_rules"])
                     _deep_update_dataclass(
                         config.impact.micro_repo_severity_caps,
                         mr,
@@ -358,6 +360,8 @@ class ScannerConfig:
             _deep_update_dataclass(config.portfolio, data["portfolio"])
         if "scan_quality" in data:
             _deep_update_dataclass(config.scan_quality, data["scan_quality"])
+        if "trust_low_signal_findings" in data:
+            config.trust_low_signal_findings = bool(data["trust_low_signal_findings"])
 
         # Parse reporting
         if "reporting" in data:
@@ -399,6 +403,96 @@ class ScannerConfig:
     def default(cls) -> "ScannerConfig":
         """Return the default configuration."""
         return cls()
+
+
+def infer_recommended_include_dirs(root: Path | str) -> list[str]:
+    """Best-effort include_dirs for repos without YAML (used by ``--init-config``)."""
+    from tech_debt_scanner.utils.file_utils import (
+        SKIP_PYTHON_SRC_ROOT_NAMES,
+        _distribution_dir_aliases,
+        _read_pyproject_distribution_name,
+    )
+
+    r = Path(root).resolve()
+    picks: list[str] = []
+
+    if (r / "go.mod").exists():
+        for name in ("cmd", "internal", "pkg"):
+            if (r / name).is_dir():
+                picks.append(name)
+
+    if list(r.glob("*.xcodeproj")) or (r / "Package.swift").is_file():
+        for child in sorted(p for p in r.iterdir() if p.is_dir()):
+            ln = child.name.lower()
+            if ln in SKIP_PYTHON_SRC_ROOT_NAMES or child.suffix == ".xcodeproj":
+                continue
+            try:
+                found = False
+                seen = 0
+                for fp in child.rglob("*.swift"):
+                    seen += 1
+                    if seen > 500:
+                        break
+                    if fp.is_file():
+                        found = True
+                        break
+            except OSError:
+                continue
+            if found:
+                picks.append(child.name)
+
+    if (r / "pyproject.toml").is_file() or any(
+        (r / fname).exists() for fname in ("setup.py", "setup.cfg")
+    ):
+        alias_set: set[str] = set()
+        pp = r / "pyproject.toml"
+        if pp.is_file():
+            dn = _read_pyproject_distribution_name(pp)
+            if dn:
+                alias_set.update(_distribution_dir_aliases(dn))
+        subdirs = [p.name for p in r.iterdir() if p.is_dir()]
+        pkg_like = sorted(
+            d
+            for d in subdirs
+            if d.lower() not in SKIP_PYTHON_SRC_ROOT_NAMES
+            and (((r / d / "__init__.py").is_file()) or (d.lower() in alias_set))
+        )
+        picks.extend(pkg_like[:6])
+        for extra_name in ("tests", "test"):
+            cand = extra_name if extra_name in subdirs else None
+            if cand and cand not in picks:
+                picks.append(cand)
+
+    if not picks and (r / "src").is_dir():
+        picks.append("src")
+
+    if not picks:
+        return ["src", "lib", "app"]
+
+    # Stable unique order preserving first occurrence
+    seen: set[str] = set()
+    unique: list[str] = []
+    for d in picks:
+        if d not in seen and d.strip():
+            seen.add(d)
+            unique.append(d)
+    return unique[:12]
+
+
+def format_init_config_yaml(project_root: Path | str | None = None) -> str:
+    """YAML fragment with ``target.include_dirs`` for pasting into config.yaml."""
+    root = Path(project_root).resolve() if project_root else Path.cwd()
+    inc = infer_recommended_include_dirs(root)
+    dumped = yaml.dump(inc, default_flow_style=False, allow_unicode=True).strip()
+    lines_inc = textwrap.indent(dumped, "    ") if dumped else ""
+    lines = (
+        "# Paste under your tech-debt-scan config.yaml (merge with existing keys).\n"
+    )
+    lines += "target:\n"
+    lines += "  include_dirs:\n"
+    lines += lines_inc + "\n" if lines_inc else "    []\n"
+    lines += "# trust_low_signal_findings: false  # optional CLI / YAML knob\n"
+    return lines
 
 
 def _deep_update_dataclass(dc: Any, data: dict) -> None:

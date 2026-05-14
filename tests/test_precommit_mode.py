@@ -58,13 +58,18 @@ def test_ndjson_outputs_summary_and_findings():
     result.high_count = 1
     result.medium_count = 0
     result.low_count = 0
+    result.duplicates_consolidated = 0
     result.score.total = 850
     result.score.grade = "B"
+    result.score_status = "applicable"
+    result.scan_scope_banner = ""
     result.total_files_scanned = 3
     result.candidate_source_files = 3
     result.source_coverage_pct = 100.0
     result.scan_quality = "high"
-    result.scan_quality_reasons = ["Configured include_dirs matched source files directly."]
+    result.scan_quality_reasons = [
+        "Configured include_dirs matched source files directly."
+    ]
 
     f1 = _fake_finding("src/a.py")
     f2 = _fake_finding("src/b.py")
@@ -78,6 +83,8 @@ def test_ndjson_outputs_summary_and_findings():
 
     summary = json.loads(lines[0])
     assert summary["type"] == "summary"
+    assert summary["score_status"] == "applicable"
+    assert summary["scan_scope_banner"] is None or summary["scan_scope_banner"] == ""
     assert summary["findings"] == 2
     assert summary["scan_quality"] == "high"
     assert summary["candidate_source_files"] == 3
@@ -102,8 +109,11 @@ def test_ndjson_writes_file(tmp_path: Path):
     result.high_count = 0
     result.medium_count = 0
     result.low_count = 0
+    result.duplicates_consolidated = 0
     result.score.total = 1000
     result.score.grade = "A"
+    result.score_status = "applicable"
+    result.scan_scope_banner = ""
     result.total_files_scanned = 0
     result.candidate_source_files = 0
     result.source_coverage_pct = 0.0

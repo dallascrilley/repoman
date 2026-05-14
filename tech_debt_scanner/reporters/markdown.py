@@ -58,6 +58,8 @@ class MarkdownReporter:
         lines.append(f"**Lines Analyzed:** {result.total_lines_scanned:,}")
         lines.append(f"**Scan Duration:** {result.scan_duration_seconds:.1f}s")
         lines.append(f"**Scan Quality:** {result.scan_quality.upper()}")
+        if result.scan_scope_banner:
+            lines.append(f"> **Scope / grading:** {result.scan_scope_banner}")
         if result.scan_quality_reasons:
             lines.append("**Scan Quality Rationale:**")
             for reason in result.scan_quality_reasons:
@@ -84,7 +86,8 @@ class MarkdownReporter:
         lines.append("| Metric | Value |")
         lines.append("|--------|-------|")
         lines.append(
-            f"| **Debt Score** | {score.total} / 1000 ({score.grade}) — {score.level} |"
+            f"| **Debt Score** | {result.debt_total_display} / 1000 "
+            f"({result.grade_display}) — {result.level_display} |"
         )
         lines.append(f"| **Total Findings** | {result.total_findings} |")
         lines.append(

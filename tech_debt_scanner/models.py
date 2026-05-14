@@ -582,11 +582,36 @@ class ScanResult:
     scan_notes: list[str] = field(default_factory=list)
     scan_quality: str = "high"  # high | medium | low
     scan_quality_reasons: list[str] = field(default_factory=list)
+    #: When ``not_applicable``, debt_score JSON omits totals and emits grade NA (zero files scanned).
+    score_status: str = "applicable"  # applicable | not_applicable
+    #: Single-line banner: scan scope vs grading (wired by reporters).
+    scan_scope_banner: str = ""
 
     @property
     def used_inferred_workspace_roots(self) -> bool:
         """True when collection used inferred workspace roots or Python layout discovery."""
         return collection_notes_indicate_inferred_scope(self.scan_notes)
+
+    @property
+    def grade_display(self) -> str:
+        """Letter grade when applicable; ``NA`` when score is not assessed."""
+        if self.score_status == "not_applicable":
+            return "NA"
+        return self.score.grade
+
+    @property
+    def level_display(self) -> str:
+        """Debt level label when ``grade_display`` is applicable."""
+        if self.score_status == "not_applicable":
+            return "Not assessed"
+        return self.score.level
+
+    @property
+    def debt_total_display(self) -> str:
+        """Total points for consoles, or a clear NA marker."""
+        if self.score_status == "not_applicable":
+            return "—"
+        return str(self.score.total)
 
     @property
     def critical_count(self) -> int:
@@ -625,14 +650,27 @@ class ScanResult:
             "project_name": self.project_name,
             "scan_timestamp": self.scan_timestamp,
             "scan_duration_seconds": self.scan_duration_seconds,
-            "debt_score": {
-                "total": self.score.total,
-                "grade": self.score.grade,
-                "level": self.score.level,
-                "categories": self.score.categories,
-                "previous_score": self.score.previous_score,
-                "delta": self.score.delta,
-            },
+            "score_status": self.score_status,
+            "scan_scope_banner": self.scan_scope_banner or None,
+            "debt_score": (
+                {
+                    "total": None,
+                    "grade": "NA",
+                    "level": "Not assessed",
+                    "categories": {},
+                    "previous_score": None,
+                    "delta": None,
+                }
+                if self.score_status == "not_applicable"
+                else {
+                    "total": self.score.total,
+                    "grade": self.score.grade,
+                    "level": self.score.level,
+                    "categories": self.score.categories,
+                    "previous_score": self.score.previous_score,
+                    "delta": self.score.delta,
+                }
+            ),
             "counts": {
                 "total": self.total_findings,
                 "critical": self.critical_count,

@@ -22,7 +22,15 @@ def test_scan_with_zero_files_skips_heuristic_scanners(tmp_path: Path) -> None:
     result = scanner.run()
 
     assert result.scan_quality == "low"
+    assert result.score_status == "not_applicable"
+    assert result.scan_scope_banner  # wired at end of run()
+    summary = result.summary_dict()
+    assert summary["score_status"] == "not_applicable"
+    assert summary["debt_score"]["total"] is None
+    assert summary["debt_score"]["grade"] == "NA"
+    assert summary["scan_scope_banner"]
     assert result.findings == []
     assert any(
-        "skipped all file-based scanners" in n.lower().replace("*", "") for n in result.scan_notes
+        "skipped all file-based scanners" in n.lower().replace("*", "")
+        for n in result.scan_notes
     )

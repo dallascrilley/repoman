@@ -7,7 +7,7 @@ import sys
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from tech_debt_scanner.config import ScannerConfig
@@ -331,6 +331,7 @@ class FileCollector:
                     ]
                 )
                 if inferred:
+                    self.candidate_source_files_count = len(inferred)
                     rel_roots = [str(path.relative_to(root)) for path in combined_roots]
                     hint = self._scope_hint_from_dirs(rel_roots)
                     if py_roots and inferred_roots:
@@ -349,11 +350,13 @@ class FileCollector:
                     return inferred
 
             if not self._should_fallback_to_root(root):
+                self.candidate_source_files_count = 0
                 hint = self._scope_hint_from_dirs(self.suggested_include_dirs)
                 self.collection_notes.append(
                     f"No source files under configured include_dirs {self.config.include_dirs!r}; "
                     "skipped full project-root fallback because the target looks like a large "
-                    f"workspace/monorepo. {hint}"
+                    f"workspace/monorepo (hypothetical candidate count cleared — widen "
+                    "include_dirs or opt into full-root scan): {hint}"
                 )
                 return []
 
@@ -402,6 +405,8 @@ class FileCollector:
                 candidates = self._discover_workspace_manifest_roots(root)
             elif strategy.name == "language-layout-roots":
                 candidates = self._discover_language_layout_roots(root)
+            elif strategy.name == "xcode-swift-roots":
+                candidates = self._discover_xcode_swift_roots(root)
             elif strategy.name == "python-src-layout-roots":
                 candidates = self._discover_python_src_layout_roots(root)
             elif strategy.name == "package-marker-roots":
@@ -428,6 +433,7 @@ class FileCollector:
             WorkspaceRootStrategy(name="hinted-roots", max_candidates=8),
             WorkspaceRootStrategy(name="workspace-manifest-roots", max_candidates=8),
             WorkspaceRootStrategy(name="language-layout-roots", max_candidates=6),
+            WorkspaceRootStrategy(name="xcode-swift-roots", max_candidates=6),
             WorkspaceRootStrategy(name="python-src-layout-roots", max_candidates=8),
             WorkspaceRootStrategy(name="package-marker-roots", max_candidates=8),
         )
@@ -473,6 +479,48 @@ class FileCollector:
             candidates.append(top_level["crates"])
 
         return candidates
+
+    def _discover_xcode_swift_roots(self, root: Path) -> list[Path]:
+        """Pick top-level directories that contain Swift sources (Xcode / SPM at repo root).
+
+        Helps iOS/Mac repos where default ``include_dirs`` miss product folders named
+        after the app (e.g. ``Chops/``) instead of conventional ``Sources/``.
+        """
+        markers = (
+            bool(list(root.glob("*.xcodeproj"))) or (root / "Package.swift").is_file()
+        )
+        if not markers:
+            return []
+        picks: list[Path] = []
+        for child in self._iter_top_level_dirs(root):
+            ln = child.name.lower()
+            if ln in SKIP_PYTHON_SRC_ROOT_NAMES:
+                continue
+            # Skip Xcode bundle directories themselves
+            if child.suffix == ".xcodeproj":
+                continue
+            if self._directory_contains_included_sources(child):
+                picks.append(child)
+        picks.sort(key=lambda p: p.name)
+        return picks
+
+    def _directory_contains_included_sources(
+        self, dir_path: Path, walk_cap: int = 400
+    ) -> bool:
+        """True when subtree has at least one file passing :meth:`_should_include`."""
+        seen = 0
+        try:
+            for fp in dir_path.rglob("*"):
+                if not fp.is_file():
+                    continue
+                seen += 1
+                if seen > walk_cap:
+                    break
+                if self._should_include(fp):
+                    return True
+        except OSError:
+            return False
+        return False
 
     def _discover_python_src_layout_roots(self, root: Path) -> list[Path]:
         """Infer top-level Python package dirs (flat layout beside pyproject / setup).
@@ -692,6 +740,27 @@ def format_include_dirs_hint(dirs: list[str]) -> str:
     return (
         "Set target.include_dirs in config.yaml or pass --include-dirs "
         "to choose scope explicitly."
+    )
+
+
+def build_scan_scope_banner(result: Any) -> str:
+    """Explain how grading maps to corpus (scanned vs candidate, inferred scope, NA score)."""
+    inferred = bool(getattr(result, "used_inferred_workspace_roots"))
+    cand = int(getattr(result, "candidate_source_files", 0) or 0)
+    scanned = int(getattr(result, "total_files_scanned", 0) or 0)
+    cov = float(getattr(result, "source_coverage_pct", 0.0) or 0.0)
+    score_status = getattr(result, "score_status", "applicable")
+
+    if score_status == "not_applicable":
+        return (
+            f"Debt score not assessed: scanned {scanned} file(s). "
+            f"Hypothetical extension-matched repo files seen during probe: {cand}. "
+            f"Inferred/discovered roots during collection: {'yes' if inferred else 'no'}."
+        )
+
+    return (
+        f"Grade/debt computed from {scanned} scanned file(s) vs {cand} candidate-eligible files "
+        f"({cov:.1f}% coverage); inferred/discovered roots: {'yes' if inferred else 'no'}."
     )
 
 

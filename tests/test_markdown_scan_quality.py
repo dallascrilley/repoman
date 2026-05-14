@@ -64,6 +64,18 @@ def test_markdown_scan_scope_callout_when_inferred() -> None:
     assert "Scope signal" in md
 
 
+def test_markdown_includes_scan_scope_banner_quote_block() -> None:
+    result = ScanResult(project_name="proj")
+    result.scan_quality = "low"
+    result.scan_scope_banner = "Debt score not assessed: scanned 0 file(s)."
+    result.score.total = 0
+
+    md = MarkdownReporter().report(result)
+
+    assert "Scope / grading" in md
+    assert "Debt score not assessed: scanned 0 file(s)." in md
+
+
 def test_summary_dict_includes_complexity_scope_breakdown() -> None:
     result = ScanResult(project_name="proj")
     result.findings = [

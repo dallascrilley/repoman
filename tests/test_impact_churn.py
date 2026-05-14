@@ -120,6 +120,7 @@ def test_analyze_calls_git_churn_when_not_precommit(tmp_path: Path) -> None:
         inst.available = True
         inst.get_file_churn.return_value = fake_churn
         result = ScanResult(project_name="p", findings=[f])
+        result.total_files_scanned = 1
         ia.analyze(result)
 
     inst.get_file_churn.assert_called_once()
@@ -141,6 +142,7 @@ def test_analyze_skips_git_when_unavailable(tmp_path: Path) -> None:
         inst = MockGA.return_value
         inst.available = False
         result = ScanResult(project_name="p", findings=[f])
+        result.total_files_scanned = 1
         ia.analyze(result)
 
     inst.get_file_churn.assert_not_called()

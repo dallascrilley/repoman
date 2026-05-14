@@ -37,6 +37,7 @@ from tech_debt_scanner.scanners.infrastructure_debt import InfrastructureDebtSca
 from tech_debt_scanner.scanners.testing_debt import TestingDebtScanner
 from tech_debt_scanner.utils.file_utils import (
     FileCollector,
+    build_scan_scope_banner,
     collection_notes_indicate_inferred_scope,
     format_include_dirs_hint,
     read_file_lines,
@@ -208,7 +209,8 @@ class TechDebtScanner:
                     import sys
 
                     print(
-                        f"Warning: scanner '{scanner.name}' failed: {e}", file=sys.stderr
+                        f"Warning: scanner '{scanner.name}' failed: {e}",
+                        file=sys.stderr,
                     )
 
         # Step 3a: Dedupe fingerprints, then collapse project-wide heuristic dupes (td-900cce)
@@ -251,7 +253,9 @@ class TechDebtScanner:
             result.work_packets = packet_gen.generate(result.findings)
 
         # Step 6: Calculate delta if history exists
-        if result.score.previous_score is not None:
+        if result.score_status == "not_applicable":
+            result.score.delta = 0
+        elif result.score.previous_score is not None:
             result.score.delta = result.score.total - result.score.previous_score
 
         # Step 7: Trend projection & forecast (skip in precommit for speed)
@@ -269,6 +273,8 @@ class TechDebtScanner:
         # Step 9: Record duration
         result.scan_duration_seconds = round(time.time() - start_time, 2)
 
+        result.scan_scope_banner = build_scan_scope_banner(result)
+
         return result
 
     def _apply_confidence_tiers(self, result: ScanResult) -> None:
@@ -277,37 +283,67 @@ class TechDebtScanner:
         Detector families that infer repository-wide capability from sparse file
         presence checks are downgraded to advisory confidence in low-signal runs.
         """
+        if self.config.trust_low_signal_findings:
+            return
         if result.scan_quality != "low":
             return
 
-        # Repo-wide presence heuristics only — same class as no-monitoring / missing-readme.
-        downgraded_rules = {
-            "no-monitoring",
-            "no-dep-updates",
-            "no-ci",
-            "no-deploy",
-            "docker-no-orch",
-            "missing-contributing",
-            "missing-readme",
-            "missing-env-example",
-            "missing-agent-context",
-            "missing-agent-instructions",
-        }
-        downgraded_count = 0
+        repo_wide_hint_rules = frozenset(
+            {
+                "no-monitoring",
+                "no-dep-updates",
+                "no-ci",
+                "no-deploy",
+                "docker-no-orch",
+                "missing-contributing",
+                "missing-readme",
+                "missing-env-example",
+                "missing-agent-context",
+                "missing-agent-instructions",
+            }
+        )
+
+        advisory_msg_repo = "Downgraded in low-signal scan: repo-wide presence heuristic requires broader source coverage."
+        advisory_msg_file = "Downgraded in low-signal scan: file-backed detector unreliable under narrow or partial corpus."
+
+        repo_downgraded = 0
+        file_downgraded = 0
+
+        # Pass 1 — explicit repo-capability detectors
         for finding in result.findings:
-            if finding.rule not in downgraded_rules:
+            rid = finding.rule.strip() if isinstance(finding.rule, str) else ""
+            if rid not in repo_wide_hint_rules:
                 continue
             finding.confidence = min(finding.confidence, 0.55)
-            finding.evidence.append(
-                "Downgraded in low-signal scan: repo-wide presence heuristic requires broader source coverage."
-            )
-            downgraded_count += 1
+            if advisory_msg_repo not in finding.evidence:
+                finding.evidence.append(advisory_msg_repo)
+            repo_downgraded += 1
 
-        if downgraded_count:
+        # Pass 2 — all file-backed findings (non-empty file_path)
+        for finding in result.findings:
+            fp = finding.file_path
+            if fp is None or not str(fp).strip():
+                continue
+            rid = finding.rule.strip() if isinstance(finding.rule, str) else ""
+            if rid in repo_wide_hint_rules:
+                continue
+            if finding.confidence <= 0.55:
+                continue
+            finding.confidence = min(finding.confidence, 0.55)
+            if advisory_msg_file not in finding.evidence:
+                finding.evidence.append(advisory_msg_file)
+            file_downgraded += 1
+
+        touched = repo_downgraded + file_downgraded
+        if touched:
             result.scan_notes.append(
                 "Low-signal confidence tiering: downgraded "
-                f"{downgraded_count} repo-wide heuristic finding(s) to advisory confidence. "
-                "Rerun with corrected include_dirs before opening remediation tasks."
+                f"{repo_downgraded + file_downgraded} finding(s) to advisory confidence "
+                f"(repo-wide heuristics: {repo_downgraded}, file-backed: {file_downgraded}). "
+                "Rerun with corrected include_dirs or pass --trust-low-signal-findings to skip this cap."
+            )
+            result.scan_quality_reasons.append(
+                "File-backed findings capped to advisory confidence because scan_quality is LOW."
             )
 
     def report(self, result: ScanResult, formats: list[str] | None = None) -> None:
@@ -363,9 +399,15 @@ class TechDebtScanner:
             (passed, failures) — True if all gates pass, plus list of failure messages.
         """
         gates = self.config.gates
-        failures = []
+        failures: list[str] = []
 
-        if result.score.total < gates.max_debt_score:
+        if result.score_status == "not_applicable":
+            failures.append(
+                "Debt score not assessed: zero source files were scanned "
+                "(fix include_dirs/include_extensions)."
+            )
+
+        elif result.score.total < gates.max_debt_score:
             failures.append(
                 f"Debt score {result.score.total} below threshold {gates.max_debt_score}"
             )
@@ -407,11 +449,21 @@ class TechDebtScanner:
         entry = {
             "timestamp": result.scan_timestamp,
             "project": result.project_name,
-            "score": {
-                "total": result.score.total,
-                "grade": result.score.grade,
-                "categories": result.score.categories,
-            },
+            "score": (
+                {
+                    "total": None,
+                    "grade": "NA",
+                    "categories": {},
+                    "score_status": "not_applicable",
+                }
+                if result.score_status == "not_applicable"
+                else {
+                    "total": result.score.total,
+                    "grade": result.score.grade,
+                    "categories": result.score.categories,
+                    "score_status": "applicable",
+                }
+            ),
             "counts": {
                 "total": result.total_findings,
                 "critical": result.critical_count,

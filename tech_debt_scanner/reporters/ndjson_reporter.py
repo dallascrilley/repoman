@@ -10,6 +10,11 @@ if TYPE_CHECKING:
     from tech_debt_scanner.models import ScanResult
 
 
+def _pick_str_attr(obj: object, name: str, default: str = "") -> str:
+    raw = getattr(obj, name, default)
+    return raw if isinstance(raw, str) else default
+
+
 class NDJSONReporter:
     """Outputs scan results as newline-delimited JSON for agent/LLM consumption.
 
@@ -38,6 +43,15 @@ class NDJSONReporter:
 
         # Summary record
         dup_n = int(result.duplicates_consolidated)
+        score_status = _pick_str_attr(result, "score_status", "applicable")
+        banner = _pick_str_attr(result, "scan_scope_banner")
+        summary_score = (
+            None if score_status == "not_applicable" else int(result.score.total)
+        )
+        summary_grade = (
+            "NA" if score_status == "not_applicable" else str(result.score.grade)
+        )
+
         summary = {
             "type": "summary",
             "project": result.project_name,
@@ -48,8 +62,10 @@ class NDJSONReporter:
             "high": result.high_count,
             "medium": result.medium_count,
             "low": result.low_count,
-            "score": result.score.total,
-            "grade": result.score.grade,
+            "score_status": score_status,
+            "scan_scope_banner": banner or None,
+            "score": summary_score,
+            "grade": summary_grade,
             "files_scanned": result.total_files_scanned,
             "candidate_source_files": result.candidate_source_files,
             "source_coverage_pct": round(result.source_coverage_pct, 1),

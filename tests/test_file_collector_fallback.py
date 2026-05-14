@@ -278,11 +278,12 @@ def test_workspace_root_strategy_registry_has_expected_strategies(
 
     strategies = collector._workspace_root_strategies()  # noqa: SLF001
 
-    assert len(strategies) == 5
+    assert len(strategies) == 6
     assert [s.name for s in strategies] == [
         "hinted-roots",
         "workspace-manifest-roots",
         "language-layout-roots",
+        "xcode-swift-roots",
         "python-src-layout-roots",
         "package-marker-roots",
     ]
@@ -416,6 +417,28 @@ def test_workspace_root_discovery_is_deterministic_and_bounded(tmp_path: Path) -
     assert first == sorted(first)
 
 
+def test_discover_xcode_swift_roots_finds_nested_swift_product_dirs(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "App.xcodeproj").mkdir()
+    chops = tmp_path / "Chops"
+    chops.mkdir()
+    (chops / "Main.swift").write_text(
+        "// root\nfinal class Foo {}\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".swift"],
+    )
+    collector = FileCollector(cfg)
+
+    roots = collector._discover_xcode_swift_roots(tmp_path)  # noqa: SLF001
+    resolved = {p.resolve() for p in roots}
+    assert chops.resolve() in resolved
+
+
 def test_collect_skips_full_root_fallback_for_large_workspace_without_inferred_roots(
     tmp_path: Path,
 ) -> None:
@@ -433,9 +456,10 @@ def test_collect_skips_full_root_fallback_for_large_workspace_without_inferred_r
     files = collector.collect()
 
     assert files == []
+    assert collector.candidate_source_files_count == 0
     assert len(collector.collection_notes) == 1
     assert "skipped full project-root fallback" in collector.collection_notes[0]
-    assert "--include-dirs" in collector.collection_notes[0]
+    assert "include_dirs" in collector.collection_notes[0]
 
 
 @pytest.mark.parametrize(
