@@ -6,6 +6,13 @@ from pathlib import Path
 
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.core import TechDebtScanner
+from tech_debt_scanner.models import (
+    DebtCategory,
+    DebtFinding,
+    DebtSubcategory,
+    ScanResult,
+    Severity,
+)
 
 
 def test_low_signal_scan_downgrades_repo_wide_heuristics_to_advisory(
@@ -52,15 +59,6 @@ def test_with_py_sources_repo_wide_heuristics_still_execute(
 
 def test_confidence_tiering_hooks_apply_for_low_quality_with_findings(tmp_path: Path) -> None:
     """Confidence tier helper still downgrades heuristic rules once scan_quality is low."""
-    from tech_debt_scanner.core import TechDebtScanner
-    from tech_debt_scanner.models import (
-        DebtCategory,
-        DebtFinding,
-        DebtSubcategory,
-        ScanResult,
-        Severity,
-    )
-
     cfg = ScannerConfig(project_root=tmp_path)
     orch = TechDebtScanner(cfg)
 
@@ -87,3 +85,27 @@ def test_confidence_tiering_hooks_apply_for_low_quality_with_findings(tmp_path: 
     assert any(
         "low-signal confidence tiering" in n.lower() for n in result.scan_notes
     )
+
+
+def test_low_signal_downgrades_no_ci_rule(tmp_path: Path) -> None:
+    cfg = ScannerConfig(project_root=tmp_path)
+    orch = TechDebtScanner(cfg)
+    result = ScanResult(project_name="p")
+    result.scan_quality = "low"
+    result.findings.append(
+        DebtFinding(
+            id="f-ci",
+            category=DebtCategory.INFRASTRUCTURE,
+            subcategory=DebtSubcategory.CI_CD,
+            severity=Severity.HIGH,
+            title="No CI",
+            description="",
+            rule="no-ci",
+            fingerprint="fp-ci",
+            confidence=0.95,
+        )
+    )
+
+    orch._apply_confidence_tiers(result)
+
+    assert result.findings[0].is_advisory is True

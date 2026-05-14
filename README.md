@@ -119,6 +119,8 @@ tech-debt-scan --ci --fail-on-low-signal
 
 Default `include_dirs` (`src`, `lib`, `app`) may not match flat Python packages, nested `cmd/internal` Go trees, or lone `src/` TypeScript apps. If nothing matches, the collector infers roots (Python packages, workspace hints, monorepo guardrails) and annotates `scan_notes`. **Declare real roots explicitly** for stable CI: set `target.include_dirs` in `config.yaml` or pass `--include-dirs`. Commented examples live in the root `config.yaml` under `target:` and `scan_quality:`. See [CONTRIBUTING.md](CONTRIBUTING.md) for default-behavior change notes.
 
+**Source coverage fields:** `candidate_source_files` and `source_coverage_pct` measure scan breadth **relative to the candidate set the collector chose** (configured paths or inferred trees). When configured `include_dirs` match sources directly, candidates equal files scanned (100%). They are **not** “fraction of entire repo” unless the collector fell back to a project-wide candidate walk — see `scan_notes` and console **Scan health** for context.
+
 #### Exit codes
 
 | Code | When |

@@ -8,6 +8,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from tech_debt_scanner.utils.file_utils import collection_notes_indicate_inferred_scope
+
 # ── Fingerprint Schema ──────────────────────────────────────────────────
 # Design record: td-66902d — Stable Finding Fingerprint Schema
 #
@@ -540,6 +542,8 @@ class ScanResult:
     # Summary counts
     total_files_scanned: int = 0
     total_lines_scanned: int = 0
+    # Coverage denominator: inferred candidates on fallback paths; when configured
+    # include_dirs matched sources directly, equals total_files_scanned (100%).
     candidate_source_files: int = 0
     source_coverage_pct: float = 0.0
 
@@ -581,9 +585,8 @@ class ScanResult:
 
     @property
     def used_inferred_workspace_roots(self) -> bool:
-        """True when scan notes mention inferred workspace roots (collection fallback)."""
-        marker = "inferred workspace roots"
-        return any(marker in note.lower() for note in self.scan_notes)
+        """True when collection used inferred workspace roots or Python layout discovery."""
+        return collection_notes_indicate_inferred_scope(self.scan_notes)
 
     @property
     def critical_count(self) -> int:
