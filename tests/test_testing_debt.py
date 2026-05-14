@@ -132,6 +132,28 @@ def test_missing_tests_does_not_share_index_tests_across_route_siblings(
     assert missing[0].metrics["untested_files"] == [str(admin_index)]
 
 
+def test_missing_tests_still_match_centralized_tests_for_unique_route_names(
+    tmp_path: Path,
+) -> None:
+    routes = tmp_path / "src" / "routes"
+    tests_dir = tmp_path / "src" / "__tests__"
+    routes.mkdir(parents=True)
+    tests_dir.mkdir(parents=True)
+    route = routes / "dashboard.tsx"
+    route.write_text("export const Dashboard = () => null;\n", encoding="utf-8")
+    centralized_test = tests_dir / "dashboard.test.tsx"
+    centralized_test.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('dashboard', () => { expect(true).toBe(true); });\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src"])
+
+    findings = TestingDebtScannerImpl(cfg).scan([route, centralized_test])
+
+    assert all(f.rule != "missing-tests" for f in findings)
+
+
 def test_workspace_like_repo_downgrades_missing_tests_to_advisory(
     tmp_path: Path,
 ) -> None:

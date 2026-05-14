@@ -263,11 +263,21 @@ class TestingDebtScanner(BaseScanner):
         source_files = [fp for fp in files if not self._is_test_related_file(fp)]
         test_files = [fp for fp in files if self._is_real_test_file(fp)]
         test_targets = {candidate for tf in test_files for candidate in self._test_candidates(tf)}
+        stem_counts: dict[str, int] = {}
+        for source_file in source_files:
+            stem = source_file.stem.lower()
+            stem_counts[stem] = stem_counts.get(stem, 0) + 1
 
         # Find source files without tests
         untested: list[Path] = []
         for sf in source_files:
-            has_test = bool(self._source_candidates(sf) & test_targets)
+            has_test = bool(
+                self._source_candidates(
+                    sf,
+                    allow_generic_fallback=stem_counts.get(sf.stem.lower(), 0) == 1,
+                )
+                & test_targets
+            )
             if not has_test:
                 untested.append(sf)
 
@@ -483,11 +493,15 @@ class TestingDebtScanner(BaseScanner):
 
         return candidates
 
-    def _source_candidates(self, path: Path) -> set[str]:
+    def _source_candidates(
+        self, path: Path, *, allow_generic_fallback: bool = True
+    ) -> set[str]:
         """Return normalized match keys for a source file."""
         stem = path.stem.lower()
         scoped_candidates = self._scoped_candidates(path, stem)
-        candidates = scoped_candidates or {stem}
+        candidates = set(scoped_candidates)
+        if allow_generic_fallback or not scoped_candidates:
+            candidates.add(stem)
 
         return candidates
 

@@ -70,6 +70,18 @@ def test_calculate_nesting_depth_counts_ruby_control_flow() -> None:
     assert calculate_nesting_depth(lines, "ruby") == 3
 
 
+def test_calculate_nesting_depth_ignores_single_line_control_without_block() -> None:
+    lines = [
+        "if (ready) doWork();\n",
+        "const obj = { key: 1 };\n",
+        "function x() {\n",
+        "  return 1;\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 0
+
+
 def test_code_debt_scanner_does_not_flag_tsx_markup_as_deep_nesting(
     tmp_path: Path,
 ) -> None:

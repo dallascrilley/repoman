@@ -363,14 +363,18 @@ def _calculate_brace_nesting_depth(lines: list[str]) -> int:
     )
     depth = 0
     max_depth = 0
-    pending_blocks = 0
+    carry_pending = 0
 
     for raw_line in lines:
         line = raw_line.strip()
         if not line:
             continue
 
-        pending_blocks += len(control_pattern.findall(line))
+        same_line_controls = len(control_pattern.findall(line))
+        pending_blocks = carry_pending + (
+            same_line_controls if "{" in line else 0
+        )
+        carry_pending = 0
         for char in line:
             if char == "}":
                 depth = max(depth - 1, 0)
@@ -379,6 +383,9 @@ def _calculate_brace_nesting_depth(lines: list[str]) -> int:
                     depth += 1
                     pending_blocks -= 1
                     max_depth = max(max_depth, depth)
+
+        if same_line_controls > 0 and "{" not in line and ";" not in line:
+            carry_pending = same_line_controls
 
     return max_depth
 

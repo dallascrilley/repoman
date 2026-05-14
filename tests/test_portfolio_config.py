@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.core import TechDebtScanner
 
 
 def test_portfolio_config_parses_from_yaml(tmp_path: Path) -> None:
@@ -36,3 +37,13 @@ def test_portfolio_config_defaults_are_safe() -> None:
     assert cfg.portfolio.strategy == "hybrid_v1"
     assert cfg.portfolio.min_repos == 3
     assert cfg.portfolio.advisory_only is True
+
+
+def test_portfolio_enabled_adds_single_repo_note(tmp_path: Path) -> None:
+    cfg = ScannerConfig(project_root=tmp_path)
+    cfg.portfolio.enabled = True
+    scanner = TechDebtScanner(cfg)
+
+    result = scanner.run()
+
+    assert any("portfolio normalization config is reserved" in note.lower() for note in result.scan_notes)
