@@ -80,7 +80,9 @@ def test_collect_note_after_fallback_still_empty(tmp_path: Path) -> None:
 def test_exclude_dir_skips_subtree(tmp_path: Path) -> None:
     """exclude_dirs matches any path segment (e.g. hub-style artifacts/)."""
     (tmp_path / "artifacts" / "nested").mkdir(parents=True)
-    (tmp_path / "artifacts" / "nested" / "noise.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "artifacts" / "nested" / "noise.py").write_text(
+        "x = 1\n", encoding="utf-8"
+    )
     (tmp_path / "lib").mkdir()
     (tmp_path / "lib" / "real.py").write_text("y = 1\n", encoding="utf-8")
     cfg = ScannerConfig(
@@ -143,7 +145,9 @@ def test_generated_prisma_artifacts_do_not_produce_code_debt_findings(
     assert findings == []
 
 
-def test_generated_suffix_alone_does_not_exclude_real_source_files(tmp_path: Path) -> None:
+def test_generated_suffix_alone_does_not_exclude_real_source_files(
+    tmp_path: Path,
+) -> None:
     """A handwritten file named *.generated.* should still be scanned."""
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "auth.generated.py").write_text(
@@ -254,10 +258,14 @@ def test_collect_infers_cmd_and_internal_roots(tmp_path: Path) -> None:
         "cmd/svc/main.go",
         "internal/api/handler.go",
     ]
-    assert any("inferred workspace roots" in note for note in collector.collection_notes)
+    assert any(
+        "inferred workspace roots" in note for note in collector.collection_notes
+    )
 
 
-def test_workspace_root_strategy_registry_has_expected_strategies(tmp_path: Path) -> None:
+def test_workspace_root_strategy_registry_has_expected_strategies(
+    tmp_path: Path,
+) -> None:
     cfg = ScannerConfig(
         project_root=tmp_path,
         include_dirs=["src"],
@@ -267,13 +275,72 @@ def test_workspace_root_strategy_registry_has_expected_strategies(tmp_path: Path
 
     strategies = collector._workspace_root_strategies()  # noqa: SLF001
 
-    assert len(strategies) >= 4
-    assert [s.name for s in strategies[:4]] == [
+    assert len(strategies) == 5
+    assert [s.name for s in strategies] == [
         "hinted-roots",
         "workspace-manifest-roots",
         "language-layout-roots",
+        "python-src-layout-roots",
         "package-marker-roots",
     ]
+
+
+def test_collect_infers_flat_python_pkg_matching_pyproject_name(tmp_path: Path) -> None:
+    """Flat layout: root pyproject + package dir aligned with distribution name."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "tech-debt-scanner"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    pkg = tmp_path / "tech_debt_scanner"
+    pkg.mkdir()
+    (pkg / "core.py").write_text('VERSION = "0.1.0"\n', encoding="utf-8")
+
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+    files = collector.collect()
+
+    assert len(files) == 1
+    assert files[0].name == "core.py"
+
+
+def test_collect_infers_flat_python_pkg_with_top_level_init(tmp_path: Path) -> None:
+    """Package dir carries __init__.py (no nested pyproject.toml required)."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "something-else"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    pkg = tmp_path / "mypkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text('"""pkg"""\n', encoding="utf-8")
+    (pkg / "util.py").write_text("X = 1\n", encoding="utf-8")
+
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+    files = collector.collect()
+
+    assert {p.name for p in files} == {"__init__.py", "util.py"}
+
+
+def test_python_src_layout_roots_runs_before_package_marker_strategy(
+    tmp_path: Path,
+) -> None:
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src"],
+        include_extensions=[".py"],
+    )
+    names = [
+        s.name for s in FileCollector(cfg)._workspace_root_strategies()
+    ]  # noqa: SLF001
+    assert names.index("python-src-layout-roots") < names.index("package-marker-roots")
 
 
 def test_workspace_root_discovery_is_deterministic_and_bounded(tmp_path: Path) -> None:
@@ -301,8 +368,14 @@ def test_workspace_root_discovery_is_deterministic_and_bounded(tmp_path: Path) -
     )
     collector = FileCollector(cfg)
 
-    first = [str(p.relative_to(tmp_path)) for p in collector._discover_workspace_roots(tmp_path)]  # noqa: SLF001
-    second = [str(p.relative_to(tmp_path)) for p in collector._discover_workspace_roots(tmp_path)]  # noqa: SLF001
+    first = [
+        str(p.relative_to(tmp_path))
+        for p in collector._discover_workspace_roots(tmp_path)
+    ]  # noqa: SLF001
+    second = [
+        str(p.relative_to(tmp_path))
+        for p in collector._discover_workspace_roots(tmp_path)
+    ]  # noqa: SLF001
 
     assert first == second
     assert len(first) <= 8
