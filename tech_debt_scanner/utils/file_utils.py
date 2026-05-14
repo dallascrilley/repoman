@@ -71,6 +71,40 @@ COMMENT_SYNTAX: dict[str, tuple[str, str | None]] = {
     "sql": ("--", "/*"),
 }
 
+WORKSPACE_ROOT_HINTS: tuple[str, ...] = (
+    "apps",
+    "packages",
+    "services",
+    "libs",
+    "modules",
+    "desktop",
+    "mobile",
+    "web",
+    "api",
+    "backend",
+    "frontend",
+    "server",
+    "client",
+    "conductor",
+    "cloud_modal",
+)
+WORKSPACE_MARKER_FILES: tuple[str, ...] = (
+    "pnpm-workspace.yaml",
+    "turbo.json",
+    "nx.json",
+    "lerna.json",
+)
+PACKAGE_MARKER_FILES: tuple[str, ...] = (
+    "package.json",
+    "pyproject.toml",
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+    "requirements.txt",
+    "setup.py",
+    "tsconfig.json",
+)
+
 # Common generated artifacts that create noisy, non-actionable debt findings.
 GENERATED_FILE_GLOBS: tuple[str, ...] = (
     "routeTree.gen.*",
@@ -154,6 +188,34 @@ class FileCollector:
             return unique
 
         if not root_was_covered:
+            inferred_roots = self._discover_workspace_roots(root)
+            if inferred_roots:
+                inferred = self._dedupe_sorted_paths(
+                    [
+                        file_path
+                        for inferred_root in inferred_roots
+                        for file_path in self._collect_tree(inferred_root)
+                    ]
+                )
+                if inferred:
+                    rel_roots = [str(path.relative_to(root)) for path in inferred_roots]
+                    self.collection_notes.append(
+                        f"No source files under configured include_dirs "
+                        f"{self.config.include_dirs!r}; scanned inferred workspace roots "
+                        f"{rel_roots!r} instead of the full project root. "
+                        "Narrow scope with target.include_dirs in config.yaml or --include-dirs."
+                    )
+                    return inferred
+
+            if not self._should_fallback_to_root(root):
+                self.collection_notes.append(
+                    f"No source files under configured include_dirs {self.config.include_dirs!r}; "
+                    "skipped full project-root fallback because the target looks like a large "
+                    "workspace/monorepo. Set target.include_dirs in config.yaml or pass "
+                    "--include-dirs to choose scope explicitly."
+                )
+                return []
+
             fallback = self._dedupe_sorted_paths(self._collect_tree(root))
             if fallback:
                 self.collection_notes.append(
@@ -182,6 +244,41 @@ class FileCollector:
             if file_path.is_file() and self._should_include(file_path):
                 out.append(file_path)
         return out
+
+    def _discover_workspace_roots(self, root: Path) -> list[Path]:
+        """Infer top-level workspace/package roots before scanning the full repo."""
+        roots: list[Path] = []
+        for child in sorted(root.iterdir(), key=lambda p: p.name):
+            if not child.is_dir() or self._is_excluded_dir(child):
+                continue
+
+            if child.name in WORKSPACE_ROOT_HINTS:
+                roots.append(child)
+                continue
+
+            if any((child / marker).exists() for marker in PACKAGE_MARKER_FILES):
+                roots.append(child)
+
+        return roots
+
+    def _should_fallback_to_root(self, root: Path) -> bool:
+        """Return True only for small/simple layouts where full-root fallback is safe."""
+        if any((root / marker).exists() for marker in WORKSPACE_MARKER_FILES):
+            return False
+
+        top_level_dirs = [
+            child
+            for child in root.iterdir()
+            if child.is_dir() and not self._is_excluded_dir(child)
+        ]
+        if len(top_level_dirs) > 8:
+            return False
+
+        return True
+
+    def _is_excluded_dir(self, path: Path) -> bool:
+        """Return True when a directory path matches configured excludes."""
+        return any(exclude in path.parts for exclude in self.config.exclude_dirs)
 
     @staticmethod
     def _dedupe_sorted_paths(paths: list[Path]) -> list[Path]:

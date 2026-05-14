@@ -162,6 +162,57 @@ def test_generated_suffix_alone_does_not_exclude_real_source_files(tmp_path: Pat
     assert [str(p.relative_to(tmp_path)) for p in files] == ["src/auth.generated.py"]
 
 
+def test_collect_prefers_inferred_workspace_roots_over_full_root_fallback(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "apps" / "web").mkdir(parents=True)
+    (tmp_path / "apps" / "web" / "page.ts").write_text(
+        "export const page = 1;\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "packages" / "ui").mkdir(parents=True)
+    (tmp_path / "packages" / "ui" / "button.ts").write_text(
+        "export const button = 1;\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".ts"],
+    )
+    collector = FileCollector(cfg)
+
+    files = collector.collect()
+
+    assert [str(p.relative_to(tmp_path)) for p in files] == [
+        "apps/web/page.ts",
+        "packages/ui/button.ts",
+    ]
+    assert len(collector.collection_notes) == 1
+    assert "inferred workspace roots" in collector.collection_notes[0]
+
+
+def test_collect_skips_full_root_fallback_for_large_workspace_without_inferred_roots(
+    tmp_path: Path,
+) -> None:
+    for idx in range(9):
+        workspace_dir = tmp_path / f"workspace_{idx}"
+        workspace_dir.mkdir()
+        (workspace_dir / f"module_{idx}.py").write_text("x = 1\n", encoding="utf-8")
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    collector = FileCollector(cfg)
+
+    files = collector.collect()
+
+    assert files == []
+    assert len(collector.collection_notes) == 1
+    assert "skipped full project-root fallback" in collector.collection_notes[0]
+
+
 @pytest.mark.parametrize(
     "inc",
     [".", "./"],
