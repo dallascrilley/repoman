@@ -269,6 +269,7 @@ class AgentNativeDebtScanner(BaseScanner):
 
     name = "agent_native_debt"
     category = "agent_native"
+    _MOBILE_PACK_IDS = {"mobile", "ios", "android", "react-native", "expo"}
 
     def scan(self, files: list[Path]) -> list[DebtFinding]:
         findings: list[DebtFinding] = []
@@ -296,6 +297,9 @@ class AgentNativeDebtScanner(BaseScanner):
 
         # 8. Agent testing — tests for agent workflows
         findings.extend(self._scan_agent_testing(files))
+
+        # 9. Optional mobile checks — only for explicitly enabled mobile packs
+        findings.extend(self._scan_mobile_checks(files))
 
         return findings
 
@@ -1684,3 +1688,173 @@ class AgentNativeDebtScanner(BaseScanner):
             )
 
         return findings
+
+    # ── Optional Mobile Checks ────────────────────────────────────────
+
+    def _scan_mobile_checks(self, files: list[Path]) -> list[DebtFinding]:
+        """Emit optional mobile-specific agent workflow findings.
+
+        These checks only run when a mobile-oriented rule pack is enabled and
+        the repository appears to contain mobile code. They stay advisory-first
+        to avoid creating noise for non-mobile projects.
+        """
+        findings: list[DebtFinding] = []
+        if not self._mobile_checks_enabled(files):
+            return findings
+
+        relevant = [
+            fp
+            for fp in files
+            if fp.suffix in {".swift", ".kt", ".java", ".ts", ".tsx", ".js", ".jsx"}
+        ]
+        text = "\n".join("".join(read_file_lines(fp)) for fp in relevant)
+        normalized = text.lower()
+
+        if not self._has_any(
+            normalized,
+            ("backgroundtask", "beginbackgroundtask", "workmanager", "bgapprefresh", "checkpoint", "save_state", "resume"),
+        ):
+            findings.append(
+                self._make_finding(
+                    rule="mobile-no-checkpoint",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.AGENT_EXECUTION,
+                    severity=Severity.LOW,
+                    title="Mobile flows lack visible checkpoint/resume signals",
+                    description=(
+                        "Mobile-targeted code was detected, but no clear background "
+                        "checkpoint/resume or state-save signals were found. Agents "
+                        "operating on long-running mobile workflows need explicit "
+                        "pause/resume boundaries."
+                    ),
+                    remediation=(
+                        "Add checkpoint/save-state hooks for long-running mobile "
+                        "operations and document how interrupted work resumes."
+                    ),
+                    effort_hours=2.0,
+                    confidence=0.55,
+                    evidence=[
+                        "Mobile pack enabled and mobile code detected, but no background task / checkpoint markers were found."
+                    ],
+                )
+            )
+
+        if self._has_any(normalized, ("permission", "permissionsandroid", "requestauthorization", "requestpermission")) and not self._has_any(
+            normalized, ("--json", "tool", "bridge", "command", "intent")
+        ):
+            findings.append(
+                self._make_finding(
+                    rule="mobile-permission-tool-gap",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.ACTION_PARITY,
+                    severity=Severity.LOW,
+                    title="Mobile permission flows lack obvious tool mediation",
+                    description=(
+                        "Permission-related mobile code was detected, but no clear "
+                        "tool/bridge mediation signals were found. Agents need a "
+                        "way to request or simulate permission-gated actions "
+                        "through explicit tools."
+                    ),
+                    remediation=(
+                        "Expose permission-dependent mobile actions through explicit "
+                        "tool/bridge surfaces and document expected permission states."
+                    ),
+                    effort_hours=2.0,
+                    confidence=0.55,
+                    evidence=[
+                        "Permission request markers detected without clear tool/bridge mediation markers."
+                    ],
+                )
+            )
+
+        if self._has_any(normalized, ("fetch(", "urlsession", "okhttp", "retrofit", "axios", "supabase")) and not self._has_any(
+            normalized, ("offline", "cache", "reachability", "netinfo", "nwpathmonitor")
+        ):
+            findings.append(
+                self._make_finding(
+                    rule="mobile-offline-gap",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.CONTEXT_PARITY,
+                    severity=Severity.LOW,
+                    title="Mobile network flows lack obvious offline degradation signals",
+                    description=(
+                        "Network-heavy mobile code was detected without clear "
+                        "offline/cache/reachability markers. Agents need to know "
+                        "how workflows degrade when connectivity drops."
+                    ),
+                    remediation=(
+                        "Add offline/cache/reachability handling or document how "
+                        "mobile flows degrade under poor connectivity."
+                    ),
+                    effort_hours=2.0,
+                    confidence=0.55,
+                    evidence=[
+                        "Network client markers detected without offline/cache/reachability markers."
+                    ],
+                )
+            )
+
+        if self._has_any(normalized, ("sync", "upload", "download", "fetch(", "urlsession", "retrofit")) and not self._has_any(
+            normalized, ("batch", "chunk", "debounce", "backoff", "retry")
+        ):
+            findings.append(
+                self._make_finding(
+                    rule="mobile-no-batching",
+                    category=DebtCategory.AGENT_NATIVE,
+                    subcategory=DebtSubcategory.TOOL_DESIGN,
+                    severity=Severity.LOW,
+                    title="Mobile sync flows lack obvious batching/backoff signals",
+                    description=(
+                        "Mobile sync/upload behavior was detected without clear "
+                        "batching, chunking, or backoff markers. Agents need "
+                        "cost-aware primitives for constrained mobile networks."
+                    ),
+                    remediation=(
+                        "Add batching/chunking/backoff controls for mobile sync "
+                        "operations or document how they are applied."
+                    ),
+                    effort_hours=2.0,
+                    confidence=0.55,
+                    evidence=[
+                        "Sync/upload/network markers detected without batching/backoff markers."
+                    ],
+                )
+            )
+
+        return findings
+
+    def _mobile_checks_enabled(self, files: list[Path]) -> bool:
+        """Return True only when mobile checks are explicitly enabled and relevant."""
+        enabled = {
+            pack.lower().strip()
+            for pack in getattr(self.config.rule_packs, "enabled", [])
+        }
+        if not (enabled & self._MOBILE_PACK_IDS):
+            return False
+
+        return self._has_mobile_markers(files)
+
+    def _has_mobile_markers(self, files: list[Path]) -> bool:
+        """Return True when the repo appears to contain mobile code/artifacts."""
+        root = self.config.project_root
+        if any((root / name).exists() for name in ("ios", "android", "app.json", "expo.json")):
+            return True
+
+        if any(fp.suffix in {".swift", ".kt"} for fp in files):
+            return True
+
+        package_json = root / "package.json"
+        if package_json.exists():
+            try:
+                package_text = package_json.read_text(encoding="utf-8").lower()
+            except Exception:
+                package_text = ""
+            if any(marker in package_text for marker in ("react-native", "\"expo\"", "@expo/")):
+                return True
+
+        return False
+
+    @staticmethod
+    def _has_any(text: str, markers: tuple[str, ...]) -> bool:
+        """Return True when any literal marker is present in normalized text."""
+        return any(marker in text for marker in markers)
