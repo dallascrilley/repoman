@@ -153,6 +153,7 @@ class DebtFinding:
     # Stable identity (td-66902d)
     rule: str = ""  # Detection rule id (e.g. "high-complexity")
     fingerprint: str = ""  # Cross-scan stable fingerprint (v1:...)
+    complexity_scope: str | None = None  # production | test (complexity-only)
 
     # Fingerprint dedupe (td-814a9f) — other finding ids merged into this row
     merged_from_finding_ids: list[str] = field(default_factory=list)
@@ -545,6 +546,8 @@ class ScanResult:
 
     # Collection diagnostics (e.g. include_dirs vs project-root fallback)
     scan_notes: list[str] = field(default_factory=list)
+    scan_quality: str = "high"  # high | medium | low
+    scan_quality_reasons: list[str] = field(default_factory=list)
 
     @property
     def critical_count(self) -> int:
@@ -613,6 +616,8 @@ class ScanResult:
             "files_scanned": self.total_files_scanned,
             "lines_scanned": self.total_lines_scanned,
             "scan_notes": list(self.scan_notes),
+            "scan_quality": self.scan_quality,
+            "scan_quality_reasons": list(self.scan_quality_reasons),
             "quick_wins": len(self.quick_wins),
             "findings": [self._finding_dict(f) for f in self.findings],
             "roadmap": self.roadmap,
@@ -654,6 +659,7 @@ class ScanResult:
             "category": finding.category.value,
             "subcategory": finding.subcategory.value,
             "rule": finding.rule,
+            "complexity_scope": finding.complexity_scope,
             "severity": finding.severity.value,
             "title": finding.title,
             "description": finding.description,

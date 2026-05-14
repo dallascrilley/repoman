@@ -61,9 +61,13 @@ def test_ndjson_outputs_summary_and_findings():
     result.score.total = 850
     result.score.grade = "B"
     result.total_files_scanned = 3
+    result.scan_quality = "high"
+    result.scan_quality_reasons = ["Configured include_dirs matched source files directly."]
 
     f1 = _fake_finding("src/a.py")
     f2 = _fake_finding("src/b.py")
+    f1.complexity_scope = "production"
+    f2.complexity_scope = "test"
     result.findings = [f1, f2]
 
     out = reporter.report(result)
@@ -73,11 +77,13 @@ def test_ndjson_outputs_summary_and_findings():
     summary = json.loads(lines[0])
     assert summary["type"] == "summary"
     assert summary["findings"] == 2
+    assert summary["scan_quality"] == "high"
 
     finding = json.loads(lines[1])
     assert finding["type"] == "finding"
     assert finding["fingerprint"]
     assert finding["rule"] == "high-complexity"
+    assert finding["complexity_scope"] == "production"
 
 
 def test_ndjson_writes_file(tmp_path: Path):
@@ -95,6 +101,8 @@ def test_ndjson_writes_file(tmp_path: Path):
     result.score.total = 1000
     result.score.grade = "A"
     result.total_files_scanned = 0
+    result.scan_quality = "low"
+    result.scan_quality_reasons = ["No files were scanned."]
     result.findings = []
 
     path = tmp_path / "out.ndjson"

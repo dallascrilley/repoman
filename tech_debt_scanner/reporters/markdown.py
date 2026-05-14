@@ -51,6 +51,11 @@ class MarkdownReporter:
         lines.append(f"**Files Scanned:** {result.total_files_scanned}")
         lines.append(f"**Lines Analyzed:** {result.total_lines_scanned:,}")
         lines.append(f"**Scan Duration:** {result.scan_duration_seconds:.1f}s")
+        lines.append(f"**Scan Quality:** {result.scan_quality.upper()}")
+        if result.scan_quality_reasons:
+            lines.append("**Scan Quality Rationale:**")
+            for reason in result.scan_quality_reasons:
+                lines.append(f"- {reason}")
         lines.append("")
         if result.scan_notes:
             lines.append("## Scan scope")
@@ -68,6 +73,7 @@ class MarkdownReporter:
             f"| **Debt Score** | {score.total} / 1000 ({score.grade}) — {score.level} |"
         )
         lines.append(f"| **Total Findings** | {result.total_findings} |")
+        lines.append(f"| **Scan Quality** | {result.scan_quality.upper()} |")
         if result.duplicates_consolidated:
             lines.append(
                 f"| **Duplicates consolidated** | {result.duplicates_consolidated} "
@@ -169,6 +175,7 @@ class MarkdownReporter:
             f"**{result.low_count}** | **{score.total}/1000** |"
         )
         lines.append("")
+        self._append_complexity_scope_breakdown(lines, result)
 
         # Critical Findings
         critical = result.findings_by_severity(Severity.CRITICAL)
@@ -448,6 +455,8 @@ class MarkdownReporter:
             f"- **Category:** {f.category.value} / {f.subcategory.value} (rule: `{f.rule}`)"
         )
         lines.append(f"- **Severity:** {f.severity.value}")
+        if f.complexity_scope:
+            lines.append(f"- **Complexity Scope:** {f.complexity_scope}")
         lines.append(f"- **Confidence:** {f.confidence_label} ({f.confidence:.0%})")
         lines.append(f"- **Impact Score:** {f.impact_score}")
         lines.append(f"- **Remediation Effort:** {f.effort_hours:.1f} hours")
@@ -471,3 +480,35 @@ class MarkdownReporter:
 
         lines.append("")
         return lines
+
+    def _append_complexity_scope_breakdown(
+        self, lines: list[str], result: "ScanResult"
+    ) -> None:
+        counts = {
+            "production": {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0},
+            "test": {"critical": 0, "high": 0, "medium": 0, "low": 0, "total": 0},
+        }
+        for finding in result.findings:
+            if finding.rule != "high-complexity":
+                continue
+            scope = finding.complexity_scope
+            if scope not in counts:
+                continue
+            sev = finding.severity.value
+            counts[scope][sev] += 1
+            counts[scope]["total"] += 1
+
+        if counts["production"]["total"] == 0 and counts["test"]["total"] == 0:
+            return
+
+        lines.append("## Complexity Scope Breakdown")
+        lines.append("")
+        lines.append("| Scope | Total | Critical | High | Medium | Low |")
+        lines.append("|-------|-------|----------|------|--------|-----|")
+        for scope in ("production", "test"):
+            row = counts[scope]
+            lines.append(
+                f"| {scope.title()} | {row['total']} | {row['critical']} | "
+                f"{row['high']} | {row['medium']} | {row['low']} |"
+            )
+        lines.append("")

@@ -107,6 +107,11 @@ Examples:
         help="Exit with error if any critical findings are detected",
     )
     parser.add_argument(
+        "--fail-on-low-signal",
+        action="store_true",
+        help="Exit with error if scan_quality is low (e.g. zero files scanned)",
+    )
+    parser.add_argument(
         "--no-history",
         action="store_true",
         help="Disable historical trend tracking",
@@ -351,6 +356,12 @@ Examples:
 
     # Generate reports
     scanner.report(result)
+
+    if args.fail_on_low_signal and result.scan_quality == "low":
+        print("\n❌ Low-signal scan detected.")
+        for reason in result.scan_quality_reasons:
+            print(f"   - {reason}")
+        sys.exit(1)
 
     # CI mode — check gates
     if args.ci:

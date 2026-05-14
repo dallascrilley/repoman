@@ -47,3 +47,37 @@ def test_portfolio_enabled_adds_single_repo_note(tmp_path: Path) -> None:
     result = scanner.run()
 
     assert any("portfolio normalization config is reserved" in note.lower() for note in result.scan_notes)
+
+
+def test_zero_file_scan_adds_scope_warning_note(tmp_path: Path) -> None:
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    scanner = TechDebtScanner(cfg)
+
+    result = scanner.run()
+
+    assert any(
+        "zero files were scanned" in note.lower()
+        for note in result.scan_notes
+    )
+    assert result.scan_quality == "low"
+    assert result.scan_quality_reasons
+
+
+def test_inferred_scope_scan_quality_is_medium(tmp_path: Path) -> None:
+    (tmp_path / "apps" / "web").mkdir(parents=True)
+    (tmp_path / "apps" / "web" / "main.py").write_text("x = 1\n", encoding="utf-8")
+    cfg = ScannerConfig(
+        project_root=tmp_path,
+        include_dirs=["src", "lib", "app"],
+        include_extensions=[".py"],
+    )
+    scanner = TechDebtScanner(cfg)
+
+    result = scanner.run()
+
+    assert result.scan_quality == "medium"
+    assert any("inferred workspace roots" in note.lower() for note in result.scan_notes)

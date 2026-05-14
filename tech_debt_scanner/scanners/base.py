@@ -46,6 +46,7 @@ class BaseScanner(ABC):
         remediation: str = "",
         effort_hours: float = 0.0,
         symbol: str | None = None,
+        complexity_scope: str | None = None,
         confidence: float = 1.0,
         evidence: list[str] | None = None,
     ) -> DebtFinding:
@@ -79,6 +80,7 @@ class BaseScanner(ABC):
             effort_hours=effort_hours,
             scanner=self.name,
             rule=rule,
+            complexity_scope=complexity_scope,
             confidence=confidence,
             evidence=evidence or [],
         )
