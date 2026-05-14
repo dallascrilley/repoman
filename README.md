@@ -106,6 +106,12 @@ tech-debt-scan --ci --fail-on-critical
 
 Exits with code `1` if gates fail (debt score too high, too many critical findings, etc.).
 
+Use `--fail-on-low-signal` to also exit non-zero when the scan itself is low-signal (e.g., zero files scanned or source coverage below the configured threshold). The thresholds live under `scan_quality` in `config.yaml`.
+
+```bash
+tech-debt-scan --ci --fail-on-low-signal
+```
+
 ### Precommit Mode
 
 Scan only changed/staged files for fast feedback:
@@ -304,24 +310,33 @@ tech_debt_scanner/
   config.py            # ScannerConfig + YAML loading
   baseline.py          # Baseline file management
   suppressions.py      # Suppression manager + inline parsing
+  dedupe.py            # Cross-scanner finding deduplication
+  work_packets.py      # Group findings into actionable work packets
+  report_differ.py     # JSON report A/B diff classifier
   scanners/
     base.py            # Abstract BaseScanner
     code_debt.py       # Duplication, complexity, code smells
-    architecture_debt.py # Dependencies, design flaws
-    testing_debt.py    # Coverage, missing tests
-    documentation_debt.py # Project docs, inline docs
-    infrastructure_debt.py # CI/CD, deployment, security
+    architecture_debt.py    # Dependencies, design flaws
+    testing_debt.py         # Coverage, missing tests
+    documentation_debt.py   # Project docs, inline docs
+    infrastructure_debt.py  # CI/CD, deployment, security
+    agent_native_debt.py    # Agent-readiness, AI tooling
   analyzers/
     impact.py          # Scoring, ROI, roadmap generation
     forecast.py        # Debt trajectory forecasting
   reporters/
-    console.py         # Rich terminal output
-    json_reporter.py   # Structured JSON output
-    markdown.py        # Full Markdown reports
+    console.py             # Rich terminal output
+    json_reporter.py       # Structured JSON output
+    markdown.py            # Full Markdown reports
+    ndjson_reporter.py     # Streaming NDJSON for hooks/agents
+    pr_review.py           # Concise PR comment Markdown
+    github_issue_packets.py# Issue-ready Markdown packets
+    cost_basis_text.py     # Shared cost-basis explanations
   utils/
-    file_utils.py      # File collection + language detection
-    git_utils.py       # Git history analysis
-    metrics.py         # Complexity, duplication, scoring
+    file_utils.py             # File collection + language detection
+    git_utils.py              # Git history analysis
+    metrics.py                # Complexity, duplication, scoring
+    remediation_suggestions.py# Suggested change generators
 ```
 
 ## Development

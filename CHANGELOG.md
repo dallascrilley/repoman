@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - CLI `tech-debt-scan` / `tds` with configurable YAML (`config.yaml`) and Rich console output
-- Scanners across code, architecture, testing, documentation, and infrastructure debt
+- Scanners across code, architecture, testing, documentation, infrastructure, and agent-native debt
 - Stable finding fingerprints, baselines (`.tds-baseline.json`), suppressions, and PR review mode
 - Precommit mode with NDJSON output for hooks and agents
 - JSON and Markdown reporters, debt history and forecast sections in reports
