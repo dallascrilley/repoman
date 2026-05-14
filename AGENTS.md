@@ -171,12 +171,13 @@ Reports land in `tech_debt_reports/` by default, with timestamped filenames:
 
 ## CI Mode
 
-Run with `--ci --fail-on-critical` for gated CI:
-- Checks debt score, critical count, and high count against thresholds
-- Exits 0 on pass, 1 on failure
-- Configure gates in `config.yaml` under `gates:`
-- Add `--fail-on-low-signal` to also fail when scan_quality is `low`
-  (e.g., zero files scanned or source coverage below `scan_quality.*` thresholds)
+Run with `--ci` for gated CI (YAML `gates:`). Total debt score must be **≥** `gates.max_debt_score`; counts must not exceed `max_critical_items` / `max_high_items` (see `TechDebtScanner.check_gates`).
+- Exits **0** on pass, **1** on gate failure; **130** on `KeyboardInterrupt`.
+- **`--fail-on-critical`**: only runs when **`--ci` is not used** (CLI exits immediately after the CI gate branch). For “zero critical” in CI, set `gates.max_critical_items: 0`.
+- **`--baseline --ci`:** gates apply to **new** findings after baseline diff.
+- **`--fail-on-low-signal`:** runs before CI gates; fails when `scan_quality` is `low`.
+
+Full cookbook (three policy profiles + exit codes + examples): `README.md` → **CI Mode** / **CI policy profiles**.
 
 ## Finding Fingerprint Schema
 

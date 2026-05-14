@@ -40,7 +40,7 @@ Examples:
   tech-debt-scan                          Scan current directory with defaults
   tech-debt-scan --project-root ./myapp   Scan a specific project
   tech-debt-scan --config my-config.yaml  Use a custom configuration
-  tech-debt-scan --ci --fail-on-critical  Run in CI mode with gates
+  tech-debt-scan --ci                     Run in CI mode with YAML quality gates
   tech-debt-scan --format json            Output only JSON
   tech-debt-scan --include-dirs src app   Scan specific directories
   tech-debt-scan --exclude-dirs artifacts .cache   Extra dirs to skip (merged with config)
@@ -108,7 +108,10 @@ Examples:
     parser.add_argument(
         "--fail-on-critical",
         action="store_true",
-        help="Exit with error if any critical findings are detected",
+        help=(
+            "Exit with error if any critical findings remain (after test-path weighting). "
+            "Not evaluated when --ci is set; use gates.max_critical_items for CI."
+        ),
     )
     parser.add_argument(
         "--test-path-weighting",
