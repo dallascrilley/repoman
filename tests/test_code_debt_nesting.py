@@ -6,6 +6,7 @@ from pathlib import Path
 
 from tech_debt_scanner.config import ScannerConfig
 from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
+from tech_debt_scanner.utils.file_utils import strip_comments
 from tech_debt_scanner.utils.metrics import calculate_nesting_depth
 
 
@@ -131,3 +132,60 @@ def test_code_debt_scanner_does_not_flag_tsx_markup_as_deep_nesting(
     findings = CodeDebtScanner(cfg).scan([file_path])
 
     assert all(f.rule != "deep-nesting" for f in findings)
+
+
+def test_calculate_nesting_depth_unknown_language_returns_zero() -> None:
+    """Unsupported language silently returns 0 (no nesting detected)."""
+    lines = [
+        "if condition {\n",
+        "    for item in list {\n",
+        "        process(item)\n",
+        "    }\n",
+        "}\n",
+    ]
+    assert calculate_nesting_depth(lines, "brainfuck") == 0
+
+
+def test_strip_comments_skips_marker_inside_string_literal() -> None:
+    """Comment marker inside a string should not cause stripping of that line."""
+    lines = [
+        'const msg = "if you try // seriously";\n',
+        "if (x) { // real comment\n",
+    ]
+    result = strip_comments(lines, "typescript")
+    assert result[0].strip() == 'const msg = "if you try // seriously";'
+    assert result[1].strip() == "if (x) {"
+
+
+def test_calculate_nesting_depth_ruby_block_comments_not_counted() -> None:
+    """Content inside =begin/=end Ruby block comments must not affect depth."""
+    lines = [
+        "=begin\n",
+        "if this_is_a_comment:\n",
+        "  for x in y:\n",
+        "=end\n",
+        "def real_method\n",
+        "  if condition\n",
+        "    puts 'hi'\n",
+        "  end\n",
+        "end\n",
+    ]
+    assert calculate_nesting_depth(lines, "ruby") == 1
+
+
+def test_calculate_nesting_depth_switch_case_not_double_counted() -> None:
+    """case labels inside switch should not inflate nesting depth."""
+    lines = [
+        "switch (cmd) {\n",
+        "  case 'quit':\n",
+        "    if (confirm) {\n",
+        "      cleanup();\n",
+        "    }\n",
+        "    break;\n",
+        "  case 'run':\n",
+        "    execute();\n",
+        "    break;\n",
+        "}\n",
+    ]
+    # switch=1, if=2 — case labels are NOT extra nesting
+    assert calculate_nesting_depth(lines, "typescript") == 2
