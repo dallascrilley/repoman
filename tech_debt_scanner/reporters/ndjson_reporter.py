@@ -63,8 +63,21 @@ class NDJSONReporter:
         }
         lines.append(json.dumps(summary, ensure_ascii=False))
 
+        # Stable, deterministic ordering for diff-friendly NDJSON streams (td-0c98a9)
+        findings_sorted = sorted(
+            result.findings,
+            key=lambda f: (
+                (f.fingerprint or ""),
+                f.rule or "",
+                f.title or "",
+                f.file_path or "",
+                f.line_start or 0,
+                f.severity.value,
+            ),
+        )
+
         # One compact finding per line
-        for finding in result.findings:
+        for finding in findings_sorted:
             rec = {
                 "type": "finding",
                 "fingerprint": finding.fingerprint,

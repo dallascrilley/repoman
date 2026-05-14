@@ -67,6 +67,34 @@ class ConsoleReporter:
         )
         console.print(header)
 
+        health_lines = [
+            f"Verdict: {result.scan_quality.upper()}",
+            (
+                "Files scanned: "
+                f"{result.total_files_scanned}/{result.candidate_source_files} "
+                f"({result.source_coverage_pct:.1f}% apparent coverage)"
+            ),
+            (
+                "Signal: HIGH = configured include dirs matched scan paths directly; "
+                "MEDIUM/LOW suggests inferred roots, partial coverage, or empty scope "
+                "(see scan quality panel)."
+            ),
+        ]
+        health_border = (
+            "green"
+            if result.scan_quality == "high"
+            else "yellow"
+            if result.scan_quality == "medium"
+            else "red"
+        )
+        console.print(
+            Panel(
+                Text("\n".join(health_lines), justify="left"),
+                title="Scan health",
+                border_style=health_border,
+            )
+        )
+
         if result.scan_quality_reasons:
             console.print(
                 Panel(
@@ -378,6 +406,17 @@ class ConsoleReporter:
             f"(coverage {result.source_coverage_pct:.1f}%)"
         )
         print(f"  Scan quality: {result.scan_quality.upper()}")
+
+        print("\n  SCAN HEALTH:")
+        print(
+            "    Interpretation: MED/HIGH verdicts summarize scope fidelity (include_dirs,"
+            " coverage, inferred workspace roots)."
+        )
+        print(
+            f"    Files vs candidates: {result.total_files_scanned}/"
+            f"{result.candidate_source_files} ({result.source_coverage_pct:.1f}%)"
+        )
+
         print("=" * 60)
         if result.scan_quality_reasons:
             print("  SCAN QUALITY RATIONALE:")
