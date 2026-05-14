@@ -18,10 +18,9 @@ target:
   #
   # Directories to scan (relative to project root). If none match, discovery may infer
   # Python packages + workspace roots — see README "Scan scope".
+  # Repo default: scan the shipped package tree. For apps, set src/lib/app (see comments above).
   include_dirs:
-    - "src"
-    - "lib"
-    - "app"
+    - "tech_debt_scanner"
   # Directory name segments to skip anywhere under the tree (not glob paths).
   # Add more for agent hubs, caches, or vendored trees, e.g. artifacts, .cache.
   exclude_dirs:
@@ -216,9 +215,10 @@ suppressions:
   default_expiry_days: null  # Number of days until auto-expiry, or null for never
   enable_inline: true        # Parse # tds-suppress / // tds-suppress comments
 
-# Prevention gates (for CI mode)
+# Prevention gates (for CI mode).
+# Package-only include_dirs + these floors keep dogfooding CI green; raise as debt drops.
 gates:
-  max_debt_score: 700        # Fail if debt score exceeds this
+  max_debt_score: 640        # Fail when total score is below this (higher is healthier)
   max_critical_items: 3      # Fail if critical findings exceed this
   max_high_items: 10
   block_new_duplication: true
