@@ -139,6 +139,8 @@ class ImpactAnalyzer:
         - Builds the remediation roadmap (with advisory section)
         - Calculates the overall debt score (advisory findings excluded)
         """
+        self._apply_micro_repo_severity_caps(result)
+
         churn_by_file = self._build_churn_index(result.findings)
 
         for finding in result.findings:
@@ -189,6 +191,51 @@ class ImpactAnalyzer:
                 paths.add(rel)
 
         return {rel: git.get_file_churn(rel, months=months) for rel in paths}
+
+    def _apply_micro_repo_severity_caps(self, result: ScanResult) -> None:
+        """Downgrade capped rules when corpus is beneath configured ceilings (td-191b4a)."""
+        cfg = self.config.impact.micro_repo_severity_caps
+        if not cfg.enabled:
+            return
+        if result.total_files_scanned > cfg.max_files_inclusive:
+            return
+        lines_cap = cfg.max_lines_inclusive
+        if lines_cap is not None and result.total_lines_scanned > lines_cap:
+            return
+
+        ceiling_map = {
+            "low": Severity.LOW,
+            "medium": Severity.MEDIUM,
+            "high": Severity.HIGH,
+            "critical": Severity.CRITICAL,
+        }
+        ceiling = ceiling_map.get(
+            cfg.ceiling_severity.strip().lower(),
+            Severity.MEDIUM,
+        )
+        capped_set = frozenset((r or "").strip() for r in cfg.capped_rules if r.strip())
+        n = 0
+        for f in result.findings:
+            rid = (f.rule or "").strip()
+            if rid not in capped_set:
+                continue
+            if f.severity.weight <= ceiling.weight:
+                continue
+            prev = f.severity.value.upper()
+            f.severity = ceiling
+            n += 1
+            msg = (
+                f"Micro-repo severity cap ({result.total_files_scanned} scanned files "
+                f"≤ {cfg.max_files_inclusive} ceiling): `{rid}` lowered from "
+                f"{prev} → {ceiling.value}."
+            )
+            if msg not in f.evidence:
+                f.evidence.append(msg)
+
+        if n > 0:
+            result.scan_notes.append(
+                f"Micro-repo scale cap (td-191b4a): adjusted severity on {n} finding(s)."
+            )
 
     def _strip_computed_cost_annotations(self, finding: DebtFinding) -> None:
         """Remove prior run's churn/cost lines so re-analysis (e.g. baseline) does not duplicate."""
