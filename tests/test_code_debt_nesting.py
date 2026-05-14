@@ -82,6 +82,22 @@ def test_calculate_nesting_depth_ignores_single_line_control_without_block() -> 
     assert calculate_nesting_depth(lines, "typescript") == 0
 
 
+def test_calculate_nesting_depth_does_not_inflate_python_match_case() -> None:
+    """case arms inside match should not count as independent nesting levels."""
+    lines = [
+        "match command:\n",
+        "    case 'quit':\n",
+        "        if should_confirm:\n",
+        "            for item in pending:\n",
+        "                cleanup(item)\n",
+        "    case 'run':\n",
+        "        execute()\n",
+    ]
+
+    # match=1, if=2, for=3 — 'case' arms are NOT additional nesting
+    assert calculate_nesting_depth(lines, "python") == 3
+
+
 def test_code_debt_scanner_does_not_flag_tsx_markup_as_deep_nesting(
     tmp_path: Path,
 ) -> None:

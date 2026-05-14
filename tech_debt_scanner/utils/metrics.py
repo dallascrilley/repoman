@@ -304,7 +304,7 @@ def calculate_nesting_depth(lines: list[str], language: str) -> int:
 def _calculate_python_nesting_depth(lines: list[str]) -> int:
     """Track nesting only for Python control-flow blocks."""
     control_pattern = re.compile(
-        r"^(if|elif|else|for|while|try|except|finally|with|match|case)\b"
+        r"^(if|elif|else|for|while|try|except|finally|with|match)\b"
     )
     block_stack: list[int] = []
     max_depth = 0
