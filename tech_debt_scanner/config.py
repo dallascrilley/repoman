@@ -272,6 +272,10 @@ class ScannerConfig:
     )
     # Rich console: full per-phase roadmap item tables (--verbose); default is summary + top-N preview.
     console_verbose: bool = False
+    # Optional LLM polish pass for human-facing prose (titles, remediation).
+    # Off by default; requires GOOGLE_API_KEY / GEMINI_API_KEY + google-genai.
+    llm_polish_enabled: bool = False
+    llm_polish_model: str = "gemini-3.1-flash"
     # NDJSON finding records: add composite primary_location (path:line) when enabled.
     ndjson_primary_location: bool = False
     issue_targets: list[str] = field(default_factory=list)

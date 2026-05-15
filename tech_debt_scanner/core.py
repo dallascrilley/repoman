@@ -82,9 +82,14 @@ class TechDebtScanner:
         self.analyzer = ImpactAnalyzer(self.config)
         self.forecast_analyzer = ForecastAnalyzer(self.config)
 
+        # Optional LLM polisher (gated; constructed lazily to avoid SDK import
+        # when feature is off and to keep failure modes localized).
+        self._polisher = self._build_polisher()
+
         # Reporters
         self.console_reporter = ConsoleReporter(
             verbose_roadmap=self.config.console_verbose,
+            polisher=self._polisher,
         )
         self.github_issue_packets_reporter = GitHubIssuePacketsReporter()
         self.json_reporter = JSONReporter()
@@ -92,6 +97,36 @@ class TechDebtScanner:
         self.html_reporter = HTMLReporter()
         self.ndjson_reporter = NDJSONReporter()
         self.pr_review_reporter = PRReviewReporter()
+
+    def _build_polisher(self):
+        """Construct an LLM polisher when enabled and a key is available.
+
+        Returns ``None`` when the feature is off or prerequisites are missing
+        (no API key, SDK not installed); reporters then render raw prose.
+        """
+        if not getattr(self.config, "llm_polish_enabled", False):
+            return None
+        import os
+
+        api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get(
+            "GEMINI_API_KEY"
+        )
+        if not api_key:
+            print(
+                "  ⚠️ --llm-polish requested but GOOGLE_API_KEY / GEMINI_API_KEY "
+                "is not set; skipping polish."
+            )
+            return None
+        try:
+            from tech_debt_scanner.polishers.cache import PolishCache
+            from tech_debt_scanner.polishers.gemini import GeminiPolisher
+        except ImportError:
+            return None
+        cache_path = Path(self.config.output_dir) / ".llm_polish_cache.jsonl"
+        return GeminiPolisher(
+            model_id=self.config.llm_polish_model,
+            cache=PolishCache(cache_path),
+        )
 
     def run(self, baseline_mode: str | None = None) -> ScanResult:
         """Execute the full tech debt scanning pipeline.

@@ -36,6 +36,9 @@ dev = [
     "ruff>=0.1",
     "black>=26.3,<27",
 ]
+llm = [
+    "google-genai>=0.3",
+]
 
 [project.scripts]
 tech-debt-scan = "tech_debt_scanner.cli:main"

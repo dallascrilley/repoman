@@ -46,6 +46,11 @@ tech-debt-scan --format json
 # Open-in-browser HTML report (self-contained, no external assets)
 tech-debt-scan --format html
 
+# Optional: polish human-facing prose via Gemini (requires GOOGLE_API_KEY)
+#   pip install "tech-debt-scanner[llm]"
+#   export GOOGLE_API_KEY=...
+tech-debt-scan --llm-polish --llm-model gemini-3.1-flash
+
 # Export issue-ready Markdown packets from the current scan
 tech-debt-scan --format github-issues
 
