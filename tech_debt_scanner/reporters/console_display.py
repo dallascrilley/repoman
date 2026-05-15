@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections import OrderedDict
 from pathlib import Path
 
-from tech_debt_scanner.models import DebtFinding, complexity_scope_breakdown_counts
+from tech_debt_scanner.models import (
+    DebtFinding,
+    ScanResult,
+    complexity_scope_breakdown_counts,
+)
 
 
 def relativize_known_root(text: str, root: Path | None) -> str:
@@ -94,11 +98,9 @@ def grade_signal_bridge_text() -> str:
     return "\n".join(GRADE_SIGNAL_BRIDGE_LINES)
 
 
-def _repo_has_root_candidate_tests_dir(project_root: Path) -> bool:
-    """True when common top-level test folders exist (signal only, not scan coverage)."""
-    return any(
-        (project_root / name).is_dir() for name in ("tests", "test", "__tests__")
-    )
+def _repo_has_root_tests_subtree(project_root: Path) -> bool:
+    """Strict trigger: repository root contains ``tests/`` subtree only."""
+    return (project_root / "tests").is_dir()
 
 
 def complexity_scope_tests_dir_skew_note(
@@ -116,7 +118,7 @@ def complexity_scope_tests_dir_skew_note(
         pr = Path(project_root).resolve()
     except OSError:
         pr = Path(project_root)
-    if not _repo_has_root_candidate_tests_dir(pr):
+    if not _repo_has_root_tests_subtree(pr):
         return None
 
     counts = complexity_scope_breakdown_counts(findings)
@@ -127,13 +129,21 @@ def complexity_scope_tests_dir_skew_note(
         return None
 
     return (
-        "Repository has a conventional top-level test directory (tests/, test/, or "
-        "__tests__/), but Complexity Scope shows Test=0. The Test bucket only counts "
-        "complexity findings attributed via CodeDebtScanner._is_test_related_file "
-        "(path segments like tests/test/spec plus test-oriented filenames). Files that "
-        "do not match stay under Production or Unknown—Test=0 is not proof that tests "
-        "lack complexity."
+        "Repository has a top-level tests/ directory, but Complexity Scope shows "
+        "Test=0. The Test bucket only counts complexity findings attributed via "
+        "CodeDebtScanner._is_test_related_file (path segments like tests/test/spec "
+        "plus test-oriented filenames). Files that do not match stay under Production "
+        "or Unknown—Test=0 is not proof that tests lack complexity."
     )
+
+
+def append_complexity_scope_skew_scan_note(result: ScanResult) -> None:
+    """Append same prose as reporter footers to ``scan_notes`` for JSON/NDJSON."""
+    note = complexity_scope_tests_dir_skew_note(
+        result.findings, project_root=result.project_root
+    )
+    if note:
+        result.scan_notes.append(note)
 
 
 def primary_location_hint(
