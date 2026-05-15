@@ -43,6 +43,9 @@ tech-debt-scan --project-root ./myapp
 # Output as JSON
 tech-debt-scan --format json
 
+# Open-in-browser HTML report (self-contained, no external assets)
+tech-debt-scan --format html
+
 # Export issue-ready Markdown packets from the current scan
 tech-debt-scan --format github-issues
 

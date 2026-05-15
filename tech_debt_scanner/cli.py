@@ -69,6 +69,7 @@ Examples:
             "console",
             "json",
             "markdown",
+            "html",
             "ndjson",
             "pr-review",
             "github-issues",
