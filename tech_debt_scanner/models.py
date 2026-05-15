@@ -6,6 +6,7 @@ import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from tech_debt_scanner.utils.file_utils import collection_notes_indicate_inferred_scope
@@ -599,6 +600,9 @@ class ScanResult:
     score_status: str = "applicable"  # applicable | not_applicable
     #: Single-line banner: scan scope vs grading (wired by reporters).
     scan_scope_banner: str = ""
+
+    #: Project root for stripping absolute paths from human-facing console output only.
+    project_root: Path | None = None
 
     @property
     def used_inferred_workspace_roots(self) -> bool:

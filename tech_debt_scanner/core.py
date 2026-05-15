@@ -103,6 +103,7 @@ class TechDebtScanner:
         project_name = self.config.project_root.name
 
         result = ScanResult(project_name=project_name)
+        result.project_root = self.config.project_root
         if getattr(self.config.portfolio, "enabled", False):
             result.scan_notes.append(
                 "Portfolio normalization config is reserved for future multi-repo reporting and does not affect this single-repo scan."

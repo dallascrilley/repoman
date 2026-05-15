@@ -9,6 +9,12 @@ from tech_debt_scanner.models import (
     Severity,
     complexity_scope_breakdown_counts,
 )
+from tech_debt_scanner.reporters.console_display import (
+    grade_signal_bridge_text,
+    relativize_known_root,
+    rollup_quick_wins_console,
+    should_show_grade_signal_bridge,
+)
 from tech_debt_scanner.reporters.cost_basis_text import (
     cost_basis_counts as _cost_basis_counts,
     format_cost_basis_summary as _format_cost_basis_summary,
@@ -44,6 +50,7 @@ class ConsoleReporter:
         from rich import box
 
         console = Console()
+        root = getattr(result, "project_root", None)
 
         # Header
         score = result.score
@@ -146,6 +153,19 @@ class ConsoleReporter:
             border_style=score_color,
         )
         console.print(score_panel)
+
+        if should_show_grade_signal_bridge(
+            score_status=result.score_status,
+            scan_quality=result.scan_quality,
+            grade=result.score.grade,
+        ):
+            console.print(
+                Panel(
+                    Text(grade_signal_bridge_text(), justify="left"),
+                    title="📌 Grade vs scan signal",
+                    border_style="cyan",
+                )
+            )
 
         if result.duplicates_consolidated:
             console.print(
@@ -275,7 +295,8 @@ class ConsoleReporter:
             crit_lines = []
             for f in result.findings_by_severity(Severity.CRITICAL)[:10]:
                 crit_lines.append(
-                    f"  {Severity.CRITICAL.emoji} [{f.severity.value.upper()}] {f.title}"
+                    f"  {Severity.CRITICAL.emoji} [{f.severity.value.upper()}] "
+                    f"{relativize_known_root(f.title, root)}"
                 )
                 if f.code_snippet:
                     snippet_preview = f.code_snippet.split("\n")[:4]
@@ -305,21 +326,26 @@ class ConsoleReporter:
             qw_table.add_column("ROI (months)", justify="right")
             qw_table.add_column("Annual Cost", justify="right")
 
-            for i, f in enumerate(result.quick_wins[:10], 1):
+            for i, (f_rep, _cnt, title_disp) in enumerate(
+                rollup_quick_wins_console(result.quick_wins, root=root)[:10], 1
+            ):
                 conf_style = (
                     "green"
-                    if f.confidence_tier == "strong"
-                    else "yellow" if f.confidence_tier == "moderate" else "red"
+                    if f_rep.confidence_tier == "strong"
+                    else "yellow" if f_rep.confidence_tier == "moderate" else "red"
+                )
+                title_cell = (
+                    title_disp if len(title_disp) <= 80 else f"{title_disp[:77]}..."
                 )
                 qw_table.add_row(
                     str(i),
-                    f.title[:80],
-                    f"[{conf_style}]{f.confidence_tier}[/{conf_style}] "
-                    f"({f.confidence_label})",
-                    str(f.impact_score),
-                    str(f.effort_hours),
-                    str(f.roi_months),
-                    f"${f.annual_cost:,.0f}",
+                    title_cell,
+                    f"[{conf_style}]{f_rep.confidence_tier}[/{conf_style}] "
+                    f"({f_rep.confidence_label})",
+                    str(f_rep.impact_score),
+                    str(f_rep.effort_hours),
+                    str(f_rep.roi_months),
+                    f"${f_rep.annual_cost:,.0f}",
                 )
             console.print(qw_table)
 
@@ -338,9 +364,10 @@ class ConsoleReporter:
             advisory = [f for f in result.findings if f.is_advisory]
             for i, f in enumerate(advisory[:10], 1):
                 evidence_str = f.evidence[0][:60] if f.evidence else "—"
+                title_plain = relativize_known_root(f.title, root)
                 adv_table.add_row(
                     str(i),
-                    f.title[:70],
+                    title_plain[:70],
                     f"[red]{f.confidence_tier}[/red] / {f.confidence_label} "
                     f"({f.confidence:.0%})",
                     evidence_str,
@@ -396,7 +423,7 @@ class ConsoleReporter:
                 wp_table.add_row(
                     str(p.priority),
                     f"{phase_emoji} {p.phase.replace('_', ' ').title()}",
-                    p.title[:60],
+                    relativize_known_root(p.title, root)[:60],
                     str(len(p.files)),
                     f"{p.total_effort_hours:.0f}h",
                     f"{p.combined_roi_months:.0f}",
@@ -456,6 +483,14 @@ class ConsoleReporter:
             f"{result.debt_total_display} / 1000 "
             f"[{result.grade_display}] — {result.level_display}"
         )
+        if should_show_grade_signal_bridge(
+            score_status=result.score_status,
+            scan_quality=result.scan_quality,
+            grade=result.score.grade,
+        ):
+            print("  NOTE (grade vs scan signal):")
+            for raw in grade_signal_bridge_text().split("\n"):
+                print(f"    {raw}")
         if result.duplicates_consolidated:
             print(
                 f"  🔗 {result.duplicates_consolidated} duplicate detector hit(s) "
@@ -585,8 +620,12 @@ class ConsoleReporter:
 
         if result.critical_count > 0:
             print("  CRITICAL FINDINGS:")
+            root_pf = getattr(result, "project_root", None)
             for f in result.findings_by_severity(Severity.CRITICAL)[:5]:
-                print(f"    🔴 [{f.subcategory.value}] {f.title}")
+                print(
+                    f"    🔴 [{f.subcategory.value}] "
+                    f"{relativize_known_root(f.title, root_pf)}"
+                )
                 if f.code_snippet:
                     for line in f.code_snippet.split("\n")[:5]:
                         print(f"       {line}")
@@ -597,9 +636,12 @@ class ConsoleReporter:
 
         if result.quick_wins:
             print("  QUICK WINS:")
-            for i, f in enumerate(result.quick_wins[:5], 1):
+            root_pw = getattr(result, "project_root", None)
+            for i, (f, _cnt, disp) in enumerate(
+                rollup_quick_wins_console(result.quick_wins, root=root_pw)[:5], 1
+            ):
                 print(
-                    f"    {i}. {f.title} (effort: {f.effort_hours}h, "
+                    f"    {i}. {disp} (effort: {f.effort_hours}h, "
                     f"annual cost: ${f.annual_cost:,.0f}, basis: {f.cost_basis})"
                 )
             print()
@@ -643,8 +685,10 @@ class ConsoleReporter:
                 phase = {"quick_win": "⚡", "short_term": "📋", "long_term": "🗓️"}.get(
                     p.phase, ""
                 )
+                root_pkt = getattr(result, "project_root", None)
+                title_show = relativize_known_root(p.title, root_pkt)[:60]
                 print(
-                    f"    #{p.priority} {phase} {p.title[:60]} "
+                    f"    #{p.priority} {phase} {title_show} "
                     f"({len(p.files)} files, {p.total_effort_hours:.0f}h, "
                     f"ROI {p.combined_roi_months:.0f}mo)"
                 )
