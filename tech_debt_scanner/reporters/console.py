@@ -10,6 +10,7 @@ from tech_debt_scanner.models import (
     complexity_scope_breakdown_counts,
 )
 from tech_debt_scanner.reporters.console_display import (
+    build_roadmap_collapsed_preview,
     grade_signal_bridge_text,
     relativize_known_root,
     rollup_quick_wins_console,
@@ -31,8 +32,14 @@ if TYPE_CHECKING:
 class ConsoleReporter:
     """Formats and prints scan results to the console with rich formatting."""
 
-    def __init__(self, use_rich: bool = True):
+    def __init__(
+        self,
+        use_rich: bool = True,
+        *,
+        verbose_roadmap: bool = False,
+    ):
         self.use_rich = use_rich
+        self.verbose_roadmap = verbose_roadmap
 
     def report(self, result: "ScanResult") -> None:
         """Print the full scan report to stdout."""
@@ -349,9 +356,7 @@ class ConsoleReporter:
                     str(f_rep.impact_score),
                     str(f_rep.effort_hours),
                     str(f_rep.roi_months),
-                    format_row_annual_cost_display(
-                        f_rep.annual_cost, f_rep.cost_basis
-                    ),
+                    format_row_annual_cost_display(f_rep.annual_cost, f_rep.cost_basis),
                 )
             console.print(qw_table)
 
@@ -417,6 +422,63 @@ class ConsoleReporter:
                     border_style="dim",
                 )
             )
+
+        phases_order = ["quick_wins", "short_term", "long_term"]
+        if any(len(road.get(p, [])) > 0 for p in phases_order):
+            if self.verbose_roadmap:
+                for phase in phases_order:
+                    items = road.get(phase, [])
+                    if not items:
+                        continue
+                    phase_label = {
+                        "quick_wins": "Week 1-2",
+                        "short_term": "Month 1-3",
+                        "long_term": "Quarter 2-4",
+                    }.get(phase, phase)
+                    detail = Table(
+                        title=f"📋 Roadmap — {phase_label} ({len(items)} items)",
+                        box=box.ROUNDED,
+                    )
+                    detail.add_column("#", justify="right", style="dim")
+                    detail.add_column("Sev", justify="right")
+                    detail.add_column("Finding")
+                    detail.add_column("Eff h", justify="right")
+                    detail.add_column("ROI mo", justify="right")
+                    detail.add_column("Annual", justify="right")
+                    for i, item in enumerate(items, 1):
+                        title_cell = relativize_known_root(
+                            str(item.get("title", "") or ""), root
+                        )
+                        if len(title_cell) > 78:
+                            title_cell = f"{title_cell[:75]}..."
+                        detail.add_row(
+                            str(i),
+                            str(item.get("severity", "") or "—"),
+                            title_cell,
+                            f"{float(item.get('effort_hours') or 0):.0f}",
+                            str(item.get("roi_months", "") or "—"),
+                            format_row_annual_cost_display(
+                                float(item.get("annual_cost") or 0),
+                                item.get("cost_basis"),
+                            ),
+                        )
+                    console.print(detail)
+            else:
+                preview = build_roadmap_collapsed_preview(road, root=root)
+                if preview:
+                    console.print(
+                        Panel(
+                            Text(preview, justify="left"),
+                            title="📋 Roadmap detail (top items per phase)",
+                            border_style="cyan",
+                        )
+                    )
+                    console.print(
+                        Text(
+                            "Tip: pass --verbose for full phased roadmap tables.",
+                            style="dim",
+                        )
+                    )
 
         # Work packets (td-c3dc78)
         wp = result.work_packets

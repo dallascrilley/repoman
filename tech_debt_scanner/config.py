@@ -270,6 +270,8 @@ class ScannerConfig:
     output_formats: list[str] = field(
         default_factory=lambda: ["console", "json", "markdown"]
     )
+    # Rich console: full per-phase roadmap item tables (--verbose); default is summary + top-N preview.
+    console_verbose: bool = False
     issue_targets: list[str] = field(default_factory=list)
     history_enabled: bool = True
     history_file: str = "debt_history.json"
@@ -377,6 +379,8 @@ class ScannerConfig:
                 config.trend_window_months = rep["trend"].get(
                     "window_months", config.trend_window_months
                 )
+            if "console_verbose" in rep:
+                config.console_verbose = bool(rep["console_verbose"])
 
         # Parse suppressions
         if "suppressions" in data:

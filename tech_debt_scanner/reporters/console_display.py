@@ -92,3 +92,39 @@ GRADE_SIGNAL_BRIDGE_LINES = (
 
 def grade_signal_bridge_text() -> str:
     return "\n".join(GRADE_SIGNAL_BRIDGE_LINES)
+
+
+ROADMAP_COLLAPSED_PREVIEW_N = 3
+
+_ROADMAP_PHASE_LABELS: dict[str, str] = {
+    "quick_wins": "Week 1-2",
+    "short_term": "Month 1-3",
+    "long_term": "Quarter 2-4",
+}
+
+
+def build_roadmap_collapsed_preview(
+    roadmap: dict[str, list[dict]],
+    *,
+    root: Path | None,
+    preview_n: int = ROADMAP_COLLAPSED_PREVIEW_N,
+    phases: tuple[str, ...] = ("quick_wins", "short_term", "long_term"),
+) -> str:
+    """Plain-text preview for Rich Panel when roadmap verbosity is collapsed."""
+    lines: list[str] = []
+    for phase in phases:
+        items = roadmap.get(phase) or []
+        if not items:
+            continue
+        label = _ROADMAP_PHASE_LABELS.get(phase, phase)
+        shown = min(preview_n, len(items))
+        lines.append(f"{label} — {len(items)} items (showing top {shown})")
+        for item in items[:preview_n]:
+            raw_title = str(item.get("title", "") or "")
+            title = relativize_known_root(raw_title, root).strip()
+            if len(title) > 90:
+                title = title[:87] + "..."
+            sev = item.get("severity", "") or "?"
+            lines.append(f"  • {sev}: {title}")
+        lines.append("")
+    return "\n".join(lines).rstrip()
