@@ -180,6 +180,19 @@ class DebtFinding:
             return "low"
 
     @property
+    def confidence_tier(self) -> str:
+        """Stable tier for JSON/agents vs :meth:`confidence_label` (high/medium/low).
+
+        Breakpoints intentionally match ``confidence_label`` bands:
+        strong (≥0.9), moderate (≥0.6), heuristic (<0.6).
+        """
+        if self.confidence >= 0.9:
+            return "strong"
+        if self.confidence >= 0.6:
+            return "moderate"
+        return "heuristic"
+
+    @property
     def is_advisory(self) -> bool:
         """True if this finding is low-confidence and should be treated as advisory-only."""
         return self.confidence < 0.6
@@ -759,6 +772,7 @@ class ScanResult:
             "cost_basis": finding.cost_basis,
             "roi_months": finding.roi_months,
             "confidence": finding.confidence,
+            "confidence_tier": finding.confidence_tier,
             "evidence": finding.evidence,
             **(
                 {"merged_from_finding_ids": finding.merged_from_finding_ids}

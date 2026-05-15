@@ -173,6 +173,7 @@ def test_pr_review_snapshot_scan_signal_medium_with_finding() -> None:
         "- **Location:** `src/main.py:10`\n"
         "- **Rule:** `high-complexity`\n"
         "- **Remediation:** Extract helpers\n"
+        "- **Confidence tier:** strong\n"
         "- **Fingerprint:** `v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8`\n\n"
         "---\n\n"
         "*If a finding is a false positive or intentionally accepted, suppress it with:*\n"

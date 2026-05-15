@@ -93,6 +93,18 @@ tech_debt_scanner/
 - **`DebtScore`** — total 0-1000, per-category scores, delta from previous, letter grade (A-F)
 - **`ScanResult`** — project name, findings list, score, quick wins, roadmap, history, trend
 
+### Confidence tiers (`DebtFinding.confidence_tier`)
+
+Numeric **`confidence`** (0.0–1.0) drives both **`confidence_label`** (human-facing `high` / `medium` / `low`) and **`confidence_tier`** (machine-facing `strong` / `moderate` / `heuristic`). Breakpoints align:
+
+| Tier | When | Same band as label |
+|------|------|--------------------|
+| `strong` | `confidence ≥ 0.9` | `high` |
+| `moderate` | `0.6 ≤ confidence < 0.9` | `medium` |
+| `heuristic` | `confidence < 0.6` | `low` |
+
+JSON / NDJSON findings and roadmap items include **`confidence_tier`** for agents and CI consumers. Detector-specific overrides can still adjust **`confidence`** (e.g. low-signal downgrades); the tier recomputes from the final value.
+
 ### Scanner Pattern
 
 All scanners inherit from `BaseScanner` and implement:
