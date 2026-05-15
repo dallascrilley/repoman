@@ -541,7 +541,10 @@ def _print_explanation(finding, result) -> None:
         print(f"    Est. annual $:  ${float(est):,.0f}")
     print(f"    Effort:         {finding.effort_hours:.1f} hours")
     print(f"    ROI:            {finding.roi_months:.1f} months")
-    print(f"    Confidence:     {finding.confidence:.0%} ({finding.confidence_label})")
+    print(
+        f"    Confidence:     {finding.confidence:.0%} ({finding.confidence_label}); "
+        f"tier {finding.confidence_tier}"
+    )
     print()
 
     if finding.suggested_changes:

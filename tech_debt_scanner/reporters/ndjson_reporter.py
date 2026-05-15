@@ -104,6 +104,7 @@ class NDJSONReporter:
                 "complexity_scope": finding.complexity_scope,
                 "remediation": finding.remediation,
                 "confidence": finding.confidence,
+                "confidence_tier": finding.confidence_tier,
             }
             lines.append(json.dumps(rec, ensure_ascii=False))
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `confidence_tier` on findings (`strong` / `moderate` / `heuristic`) — included in JSON summary, NDJSON, roadmap rows, PR review detail, Markdown, console, `--explain`; see `AGENTS.md` for mapping vs numeric `confidence` and `confidence_label`.
 - [docs/migration-existing-repos.md](docs/migration-existing-repos.md) — brownfield checklist (scope, baselines, gates, CI, rollback) and a dry-run record.
 
 ### Fixed

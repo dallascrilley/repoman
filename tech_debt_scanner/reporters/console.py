@@ -299,7 +299,7 @@ class ConsoleReporter:
             )
             qw_table.add_column("#", justify="right")
             qw_table.add_column("Finding")
-            qw_table.add_column("Confidence", justify="right")
+            qw_table.add_column("Tier", justify="right")
             qw_table.add_column("Impact", justify="right")
             qw_table.add_column("Effort (hrs)", justify="right")
             qw_table.add_column("ROI (months)", justify="right")
@@ -308,13 +308,14 @@ class ConsoleReporter:
             for i, f in enumerate(result.quick_wins[:10], 1):
                 conf_style = (
                     "green"
-                    if f.confidence >= 0.9
-                    else "yellow" if f.confidence >= 0.6 else "red"
+                    if f.confidence_tier == "strong"
+                    else "yellow" if f.confidence_tier == "moderate" else "red"
                 )
                 qw_table.add_row(
                     str(i),
                     f.title[:80],
-                    f"[{conf_style}]{f.confidence_label}[/{conf_style}]",
+                    f"[{conf_style}]{f.confidence_tier}[/{conf_style}] "
+                    f"({f.confidence_label})",
                     str(f.impact_score),
                     str(f.effort_hours),
                     str(f.roi_months),
@@ -331,7 +332,7 @@ class ConsoleReporter:
             )
             adv_table.add_column("#", justify="right")
             adv_table.add_column("Finding")
-            adv_table.add_column("Confidence", justify="right")
+            adv_table.add_column("Tier / label", justify="right")
             adv_table.add_column("Evidence", style="dim")
 
             advisory = [f for f in result.findings if f.is_advisory]
@@ -340,7 +341,8 @@ class ConsoleReporter:
                 adv_table.add_row(
                     str(i),
                     f.title[:70],
-                    f"[red]{f.confidence_label}[/red] ({f.confidence:.0%})",
+                    f"[red]{f.confidence_tier}[/red] / {f.confidence_label} "
+                    f"({f.confidence:.0%})",
                     evidence_str,
                 )
             console.print(adv_table)

@@ -95,6 +95,7 @@ def test_ndjson_outputs_summary_and_findings():
     assert finding["fingerprint"]
     assert finding["rule"] == "high-complexity"
     assert finding["complexity_scope"] == "production"
+    assert finding["confidence_tier"] == "strong"
 
 
 def test_ndjson_writes_file(tmp_path: Path):

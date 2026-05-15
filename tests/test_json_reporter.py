@@ -35,3 +35,4 @@ def test_json_report_includes_complexity_scope_breakdown() -> None:
         payload["complexity_scope_breakdown"] == summary["complexity_scope_breakdown"]
     )
     assert payload["complexity_scope_breakdown"]["production"]["total"] == 1
+    assert payload["findings"][0]["confidence_tier"] == "strong"

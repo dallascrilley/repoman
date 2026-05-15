@@ -308,7 +308,8 @@ class GitHubIssuePacketsReporter:
                 if finding.roi_months
                 else "- ROI: not yet estimated"
             ),
-            f"- Confidence: {finding.confidence_label} ({finding.confidence:.2f})",
+            f"- Confidence: {finding.confidence_label} ({finding.confidence:.2f}); "
+            f"tier `{finding.confidence_tier}`",
         ]
 
         if finding.evidence:

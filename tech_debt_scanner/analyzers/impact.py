@@ -474,6 +474,7 @@ class ImpactAnalyzer:
                 "file_path": f.file_path,
                 "confidence": f.confidence,
                 "confidence_label": f.confidence_label,
+                "confidence_tier": f.confidence_tier,
                 "churn_commits": churn_commits_for_action_rank(f),
             }
 
@@ -501,6 +502,7 @@ class ImpactAnalyzer:
                     "file_path": f.file_path,
                     "confidence": f.confidence,
                     "confidence_label": f.confidence_label,
+                    "confidence_tier": f.confidence_tier,
                     "evidence": f.evidence,
                     "churn_commits": churn_commits_for_action_rank(f),
                 }

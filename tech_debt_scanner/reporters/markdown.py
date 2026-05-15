@@ -478,7 +478,10 @@ class MarkdownReporter:
         lines.append(f"- **Severity:** {f.severity.value}")
         if f.complexity_scope:
             lines.append(f"- **Complexity Scope:** {f.complexity_scope}")
-        lines.append(f"- **Confidence:** {f.confidence_label} ({f.confidence:.0%})")
+        lines.append(
+            f"- **Confidence:** {f.confidence_label} ({f.confidence:.0%}); "
+            f"tier `{f.confidence_tier}`"
+        )
         lines.append(f"- **Impact Score:** {f.impact_score}")
         lines.append(f"- **Remediation Effort:** {f.effort_hours:.1f} hours")
         lines.append(
