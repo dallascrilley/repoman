@@ -11,3 +11,4 @@ tech_debt_reports/
 .sidecar-base
 .td-root
 temp/
+.claude/scheduled_tasks.lock
