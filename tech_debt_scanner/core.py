@@ -22,6 +22,9 @@ from tech_debt_scanner.dedupe import (
 from tech_debt_scanner.models import ScanResult
 from tech_debt_scanner.suppressions import SuppressionManager
 from tech_debt_scanner.reporters.console import ConsoleReporter
+from tech_debt_scanner.reporters.console_display import (
+    append_complexity_scope_skew_scan_note,
+)
 from tech_debt_scanner.reporters.github_issue_packets import (
     GitHubIssuePacketsReporter,
 )
@@ -238,6 +241,8 @@ class TechDebtScanner:
             result.findings = active_findings
             result.suppressed_count = result.suppressions.total_suppressed
             result.expired_suppressions = result.suppressions.expired
+
+        append_complexity_scope_skew_scan_note(result)
 
         # Step 4: Load historical data (skip in precommit for speed)
         if self.config.history_enabled and not self.config.precommit_mode:
