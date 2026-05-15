@@ -28,6 +28,7 @@ from tech_debt_scanner.reporters.console_display import (
 from tech_debt_scanner.reporters.github_issue_packets import (
     GitHubIssuePacketsReporter,
 )
+from tech_debt_scanner.reporters.html import HTMLReporter
 from tech_debt_scanner.reporters.json_reporter import JSONReporter
 from tech_debt_scanner.reporters.markdown import MarkdownReporter
 from tech_debt_scanner.reporters.ndjson_reporter import NDJSONReporter
@@ -88,6 +89,7 @@ class TechDebtScanner:
         self.github_issue_packets_reporter = GitHubIssuePacketsReporter()
         self.json_reporter = JSONReporter()
         self.markdown_reporter = MarkdownReporter()
+        self.html_reporter = HTMLReporter()
         self.ndjson_reporter = NDJSONReporter()
         self.pr_review_reporter = PRReviewReporter()
 
@@ -381,6 +383,11 @@ class TechDebtScanner:
                 md_path = output_dir / f"debt_report_{timestamp}.md"
                 self.markdown_reporter.report(result, md_path)
                 print(f"  📝 Markdown report saved to: {md_path}")
+
+            elif fmt == "html":
+                html_path = output_dir / f"debt_report_{timestamp}.html"
+                self.html_reporter.report(result, html_path)
+                print(f"  🌐 HTML report saved to: {html_path}")
 
             elif fmt == "ndjson":
                 ndjson_path = output_dir / f"debt_report_{timestamp}.ndjson"
