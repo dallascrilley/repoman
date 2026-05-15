@@ -11,6 +11,7 @@ from tech_debt_scanner.models import (
     Severity,
     complexity_scope_breakdown_counts,
 )
+from tech_debt_scanner.reporters.console_display import primary_location_hint
 from tech_debt_scanner.reporters.cost_basis_text import (
     cost_basis_counts,
     format_cost_basis_summary,
@@ -382,6 +383,21 @@ class MarkdownReporter:
                 f"*{len(advisory)} findings with confidence < 0.6. These are heuristic "
                 f"detections that warrant human review but do not count against the debt score.*"
             )
+            lines.append("")
+            lines.append("### Advisory summary")
+            lines.append("")
+            lines.append("| # | Location | Finding |")
+            lines.append("| --- | --- | --- |")
+            root_md = getattr(result, "project_root", None)
+            for i, f in enumerate(advisory[:15], 1):
+                loc = primary_location_hint(
+                    f.file_path, f.line_start, root=root_md, max_len=72
+                )
+                esc = loc.replace("`", "\\`")
+                tit = f.title.replace("|", "\\|")
+                if len(tit) > 90:
+                    tit = tit[:87] + "…"
+                lines.append(f"| {i} | `{esc}` | {tit} |")
             lines.append("")
             for f in advisory:
                 lines.extend(self._finding_markdown(f, result))

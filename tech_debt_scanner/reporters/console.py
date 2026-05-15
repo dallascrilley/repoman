@@ -12,6 +12,7 @@ from tech_debt_scanner.models import (
 from tech_debt_scanner.reporters.console_display import (
     build_roadmap_collapsed_preview,
     grade_signal_bridge_text,
+    primary_location_hint,
     relativize_known_root,
     rollup_quick_wins_console,
     should_show_grade_signal_bridge,
@@ -368,6 +369,7 @@ class ConsoleReporter:
                 box=box.ROUNDED,
             )
             adv_table.add_column("#", justify="right")
+            adv_table.add_column("Where", style="dim", max_width=28)
             adv_table.add_column("Finding")
             adv_table.add_column("Tier / label", justify="right")
             adv_table.add_column("Evidence", style="dim")
@@ -378,6 +380,7 @@ class ConsoleReporter:
                 title_plain = relativize_known_root(f.title, root)
                 adv_table.add_row(
                     str(i),
+                    primary_location_hint(f.file_path, f.line_start, root=root),
                     title_plain[:70],
                     f"[red]{f.confidence_tier}[/red] / {f.confidence_label} "
                     f"({f.confidence:.0%})",
@@ -727,6 +730,17 @@ class ConsoleReporter:
                     f"    {i}. {disp} (effort: {f.effort_hours}h, "
                     f"annual cost: {annual_show}, basis: {f.cost_basis})"
                 )
+            print()
+
+        if result.advisory_count > 0:
+            print("  ADVISORY (low confidence — review only):")
+            root_adv = getattr(result, "project_root", None)
+            advisory_pf = [f for f in result.findings if f.is_advisory][:8]
+            for i, f in enumerate(advisory_pf, 1):
+                loc = primary_location_hint(f.file_path, f.line_start, root=root_adv)
+                tit = relativize_known_root(f.title, root_adv)
+                tit_short = tit[:68] + ("…" if len(tit) > 69 else "")
+                print(f"    {i}. [{loc}] {tit_short}")
             print()
 
         # Forecast (td-0b0992)

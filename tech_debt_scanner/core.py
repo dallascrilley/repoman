@@ -379,7 +379,11 @@ class TechDebtScanner:
 
             elif fmt == "ndjson":
                 ndjson_path = output_dir / f"debt_report_{timestamp}.ndjson"
-                self.ndjson_reporter.report(result, ndjson_path)
+                self.ndjson_reporter.report(
+                    result,
+                    ndjson_path,
+                    primary_location=self.config.ndjson_primary_location,
+                )
                 print(f"  📄 NDJSON report saved to: {ndjson_path}")
 
             elif fmt == "pr-review":

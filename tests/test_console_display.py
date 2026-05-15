@@ -17,6 +17,7 @@ from tech_debt_scanner.core import TechDebtScanner
 from tech_debt_scanner.reporters.console_display import (
     ROADMAP_COLLAPSED_PREVIEW_N,
     build_roadmap_collapsed_preview,
+    primary_location_hint,
     relativize_known_root,
     rollup_quick_wins_console,
     should_show_grade_signal_bridge,
@@ -133,3 +134,21 @@ def test_scanner_threads_console_verbose_to_reporter() -> None:
     cfg.console_verbose = True
     scanner = TechDebtScanner(cfg)
     assert scanner.console_reporter.verbose_roadmap is True
+
+
+def test_primary_location_hint_with_line(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    p = root / "agents.md"
+    p.write_text("x\n")
+    hint = primary_location_hint(str(p), 42, root=root)
+    assert hint == "agents.md:42"
+
+
+def test_primary_location_hint_truncates(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    deep = root / "a" / "b" / "c" / "long_name_here.py"
+    deep.parent.mkdir(parents=True)
+    deep.write_text("1")
+    hint = primary_location_hint(str(deep), 99, root=root, max_len=20)
+    assert hint.endswith("…")
+    assert len(hint) == 20

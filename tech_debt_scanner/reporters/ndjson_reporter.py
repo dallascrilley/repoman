@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from tech_debt_scanner.models import ScanResult
 
+from tech_debt_scanner.reporters.console_display import primary_location_hint
+
 
 def _pick_str_attr(obj: object, name: str, default: str = "") -> str:
     raw = getattr(obj, name, default)
@@ -28,7 +30,11 @@ class NDJSONReporter:
     """
 
     def report(
-        self, result: "ScanResult", output_path: str | Path | None = None
+        self,
+        result: "ScanResult",
+        output_path: str | Path | None = None,
+        *,
+        primary_location: bool = False,
     ) -> str:
         """Generate NDJSON output.
 
@@ -106,6 +112,16 @@ class NDJSONReporter:
                 "confidence": finding.confidence,
                 "confidence_tier": finding.confidence_tier,
             }
+            if primary_location:
+                root = getattr(result, "project_root", None)
+                hint = primary_location_hint(
+                    finding.file_path,
+                    finding.line_start,
+                    root=root,
+                    max_len=512,
+                )
+                if hint != "—":
+                    rec["primary_location"] = hint
             lines.append(json.dumps(rec, ensure_ascii=False))
 
         ndjson_str = "\n".join(lines) + "\n"

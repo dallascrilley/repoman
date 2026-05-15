@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from tech_debt_scanner.models import (
     DebtCategory,
     DebtFinding,
@@ -59,3 +61,36 @@ def test_ndjson_summary_null_score_when_not_applicable() -> None:
     assert summary["score"] is None
     assert summary["grade"] == "NA"
     assert summary["scan_scope_banner"] == "Debt score not assessed."
+
+
+def test_ndjson_primary_location_flag_adds_composite_field(tmp_path: Path) -> None:
+    import json
+
+    root = tmp_path.resolve()
+    src = root / "agents.md"
+    src.write_text("x\n")
+    result = ScanResult(project_name="proj")
+    result.score = DebtScore()
+    result.project_root = root
+    result.findings = [
+        DebtFinding(
+            id="a",
+            category=DebtCategory.CODE,
+            subcategory=DebtSubcategory.COMPLEXITY,
+            severity=Severity.LOW,
+            title="t",
+            description="",
+            rule="r",
+            fingerprint="v1:x",
+            file_path=str(src),
+            line_start=9,
+        ),
+    ]
+
+    plain = NDJSONReporter().report(result, primary_location=False)
+    row_plain = json.loads(plain.strip().split("\n")[1])
+    assert "primary_location" not in row_plain
+
+    rich = NDJSONReporter().report(result, primary_location=True)
+    row_rich = json.loads(rich.strip().split("\n")[1])
+    assert row_rich["primary_location"] == "agents.md:9"
