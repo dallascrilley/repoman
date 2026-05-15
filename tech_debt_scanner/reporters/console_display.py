@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from pathlib import Path
 
-from tech_debt_scanner.models import DebtFinding
+from tech_debt_scanner.models import DebtFinding, complexity_scope_breakdown_counts
 
 
 def relativize_known_root(text: str, root: Path | None) -> str:
@@ -92,6 +92,48 @@ GRADE_SIGNAL_BRIDGE_LINES = (
 
 def grade_signal_bridge_text() -> str:
     return "\n".join(GRADE_SIGNAL_BRIDGE_LINES)
+
+
+def _repo_has_root_candidate_tests_dir(project_root: Path) -> bool:
+    """True when common top-level test folders exist (signal only, not scan coverage)."""
+    return any(
+        (project_root / name).is_dir() for name in ("tests", "test", "__tests__")
+    )
+
+
+def complexity_scope_tests_dir_skew_note(
+    findings: list[DebtFinding],
+    *,
+    project_root: Path | None,
+) -> str | None:
+    """Footer when test dirs exist on disk but no complexity is bucketed as test.
+
+    Avoids misreading Test=0 as “tests have no complexity” when attribution is path-based.
+    """
+    if not project_root:
+        return None
+    try:
+        pr = Path(project_root).resolve()
+    except OSError:
+        pr = Path(project_root)
+    if not _repo_has_root_candidate_tests_dir(pr):
+        return None
+
+    counts = complexity_scope_breakdown_counts(findings)
+    if counts["test"]["total"] != 0:
+        return None
+    other = counts["production"]["total"] + counts["unknown"]["total"]
+    if other <= 0:
+        return None
+
+    return (
+        "Repository has a conventional top-level test directory (tests/, test/, or "
+        "__tests__/), but Complexity Scope shows Test=0. The Test bucket only counts "
+        "complexity findings attributed via CodeDebtScanner._is_test_related_file "
+        "(path segments like tests/test/spec plus test-oriented filenames). Files that "
+        "do not match stay under Production or Unknown—Test=0 is not proof that tests "
+        "lack complexity."
+    )
 
 
 def primary_location_hint(
