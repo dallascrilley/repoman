@@ -466,8 +466,8 @@ class ImpactAnalyzer:
                 return True
             return False
 
-        for f in scored:
-            item = {
+        def _item(f: DebtFinding) -> dict:
+            return {
                 "id": f.id,
                 "fingerprint": f.fingerprint,
                 "title": f.title,
@@ -485,12 +485,29 @@ class ImpactAnalyzer:
                 "churn_commits": churn_commits_for_action_rank(f),
             }
 
+        # First pass: peel off per-finding quick wins (ROI-driven, not file-bucketed)
+        deferred: list[DebtFinding] = []
+        for f in scored:
             if _is_quick_win(f):
-                roadmap["quick_wins"].append(item)
-            elif f.effort_hours <= road.short_term_max_effort:
-                roadmap["short_term"].append(item)
+                roadmap["quick_wins"].append(_item(f))
             else:
-                roadmap["long_term"].append(item)
+                deferred.append(f)
+
+        # Second pass: bucket remaining findings by per-file aggregate effort.
+        # Multiple findings on one file share a single refactor pass — using the
+        # stacked file total (not per-finding hours) keeps long_term reachable
+        # and routes deep-refactor work where it belongs.
+        file_effort: dict[str, float] = {}
+        for f in deferred:
+            key = f.file_path or f"__nofile__:{f.fingerprint}"
+            file_effort[key] = file_effort.get(key, 0.0) + float(f.effort_hours or 0.0)
+
+        for f in deferred:
+            key = f.file_path or f"__nofile__:{f.fingerprint}"
+            if file_effort[key] > road.short_term_max_effort:
+                roadmap["long_term"].append(_item(f))
+            else:
+                roadmap["short_term"].append(_item(f))
 
         # Advisory findings — low-confidence, for manual review only
         for f in advisory:
