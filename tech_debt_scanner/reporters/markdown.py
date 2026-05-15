@@ -15,6 +15,12 @@ from tech_debt_scanner.reporters.cost_basis_text import (
     cost_basis_counts,
     format_cost_basis_summary,
 )
+from tech_debt_scanner.reporters.economics_display import (
+    format_aggregate_scan_annual_display,
+    format_roadmap_phase_annual_display,
+    format_row_annual_cost_display,
+    format_work_packets_total_display,
+)
 
 if TYPE_CHECKING:
     from tech_debt_scanner.models import DebtFinding, ScanResult
@@ -47,6 +53,7 @@ class MarkdownReporter:
     def _build_report(self, result: "ScanResult") -> str:
         score = result.score
         lines = []
+        economics_notes: list[str] = []
 
         lines.append("# Technical Debt Analysis Report")
         lines.append("")
@@ -106,9 +113,11 @@ class MarkdownReporter:
 
         # Get total remediation effort and cost
         total_effort = sum(f.effort_hours for f in result.findings)
-        total_annual_cost = sum(f.annual_cost for f in result.findings)
+        annual_disp, annual_note = format_aggregate_scan_annual_display(result.findings)
         lines.append(f"| **Total Remediation Effort** | {total_effort:.0f} hours |")
-        lines.append(f"| **Estimated Annual Waste** | ${total_annual_cost:,.0f} |")
+        lines.append(f"| **Estimated Annual Waste** | {annual_disp} |")
+        if annual_note:
+            economics_notes.append(annual_note)
         if result.findings:
             cb = cost_basis_counts(result.findings)
             lines.append(f"| **Cost basis mix** | {format_cost_basis_summary(cb)} |")
@@ -231,10 +240,13 @@ class MarkdownReporter:
                 "|---|---------|--------|--------|-----|-------------|------------|"
             )
             for i, f in enumerate(result.quick_wins[:10], 1):
+                annual_cell = format_row_annual_cost_display(
+                    f.annual_cost, f.cost_basis
+                )
                 lines.append(
                     f"| {i} | {f.title[:70]} | {f.impact_score:.0f} | "
-                    f"{f.effort_hours:.0f}h | {f.roi_months:.0f}mo | ${f.annual_cost:,.0f} | "
-                    f"`{f.cost_basis}` |"
+                    f"{f.effort_hours:.0f}h | {f.roi_months:.0f}mo | "
+                    f"{annual_cell} | `{f.cost_basis}` |"
                 )
             lines.append("")
 
@@ -312,10 +324,14 @@ class MarkdownReporter:
             if not items:
                 continue
             total_effort = sum(i["effort_hours"] for i in items)
+            agg_cost, agg_note = format_roadmap_phase_annual_display(items)
+            if agg_note:
+                economics_notes.append(agg_note)
             lines.append(f"### {label}")
             lines.append("")
             lines.append(
-                f"**Items:** {len(items)} | **Total Effort:** {total_effort:.0f} hours"
+                f"**Items:** {len(items)} | **Total Effort:** {total_effort:.0f} hours "
+                f"| **Estimated Annual (aggregate):** {agg_cost}"
             )
             lines.append("")
             for i, item in enumerate(items[:5], 1):
@@ -327,9 +343,12 @@ class MarkdownReporter:
                 }.get(item["severity"], "")
                 lines.append(f"{i}. {sev_emoji} **{item['title']}**")
                 basis = item.get("cost_basis", "severity_heuristic")
+                row_cost = format_row_annual_cost_display(
+                    float(item["annual_cost"]), basis
+                )
                 lines.append(
                     f"   - Effort: {item['effort_hours']:.0f}h | ROI: {item['roi_months']}mo | "
-                    f"Annual cost: ${item['annual_cost']:,.0f} | Basis: `{basis}`"
+                    f"Annual cost: {row_cost} | Basis: `{basis}`"
                 )
                 if item.get("remediation"):
                     lines.append(f"   - Fix: {item['remediation'][:120]}")
@@ -373,10 +392,15 @@ class MarkdownReporter:
         if wp.packets:
             lines.append("## 📦 Remediation Work Packets")
             lines.append("")
+            wp_cost_disp, wp_note = format_work_packets_total_display(
+                wp.packets, result.findings
+            )
+            if wp_note:
+                economics_notes.append(wp_note)
             lines.append(
                 f"**Total packets:** {len(wp.packets)} | "
                 f"**Total effort:** {wp.total_effort:.0f}h | "
-                f"**Total annual cost:** ${wp.total_annual_cost:,.0f}"
+                f"**Total annual cost (aggregate display):** {wp_cost_disp}"
             )
             lines.append("")
 
@@ -446,6 +470,21 @@ class MarkdownReporter:
         )
         lines.append("")
 
+        if economics_notes:
+            lines.append("---")
+            lines.append("")
+            lines.append("### Annual cost calibration")
+            lines.append("")
+            lines.append(
+                "> Human-facing Markdown/console totals may cap stacked **severity heuristic** "
+                "estimates when they exceed calibrated thresholds; JSON payloads keep exact "
+                "numeric fields per finding."
+            )
+            lines.append("")
+            for note in dict.fromkeys(economics_notes):
+                lines.append(f"> {note}")
+                lines.append("")
+
         lines.append("---")
         lines.append(
             f"*Report generated by [Tech Debt Scanner](https://github.com/user/tech-debt-scanner) "
@@ -485,7 +524,8 @@ class MarkdownReporter:
         lines.append(f"- **Impact Score:** {f.impact_score}")
         lines.append(f"- **Remediation Effort:** {f.effort_hours:.1f} hours")
         lines.append(
-            f"- **Annual cost:** ${f.annual_cost:,.0f} (basis: `{f.cost_basis}`)"
+            f"- **Annual cost:** {format_row_annual_cost_display(f.annual_cost, f.cost_basis)} "
+            f"(basis: `{f.cost_basis}`)"
         )
         lines.append(f"- **ROI:** {f.roi_months} months to break even")
 

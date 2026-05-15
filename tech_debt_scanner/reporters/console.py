@@ -19,6 +19,10 @@ from tech_debt_scanner.reporters.cost_basis_text import (
     cost_basis_counts as _cost_basis_counts,
     format_cost_basis_summary as _format_cost_basis_summary,
 )
+from tech_debt_scanner.reporters.economics_display import (
+    format_roadmap_phase_annual_display,
+    format_row_annual_cost_display,
+)
 
 if TYPE_CHECKING:
     from tech_debt_scanner.models import ScanResult
@@ -345,7 +349,9 @@ class ConsoleReporter:
                     str(f_rep.impact_score),
                     str(f_rep.effort_hours),
                     str(f_rep.roi_months),
-                    f"${f_rep.annual_cost:,.0f}",
+                    format_row_annual_cost_display(
+                        f_rep.annual_cost, f_rep.cost_basis
+                    ),
                 )
             console.print(qw_table)
 
@@ -383,10 +389,13 @@ class ConsoleReporter:
         roadmap_table.add_column("Total Effort (hrs)")
         roadmap_table.add_column("Total Annual Cost")
 
+        roadmap_cost_notes: list[str] = []
         for phase in ["quick_wins", "short_term", "long_term"]:
             items = road.get(phase, [])
             total_effort = sum(i["effort_hours"] for i in items)
-            total_cost = sum(i["annual_cost"] for i in items)
+            cost_cell, cost_note = format_roadmap_phase_annual_display(items)
+            if cost_note:
+                roadmap_cost_notes.append(cost_note)
             phase_label = {
                 "quick_wins": "Week 1-2",
                 "short_term": "Month 1-3",
@@ -396,9 +405,18 @@ class ConsoleReporter:
                 phase_label,
                 str(len(items)),
                 f"{total_effort:.0f}",
-                f"${total_cost:,.0f}",
+                cost_cell,
             )
         console.print(roadmap_table)
+        if roadmap_cost_notes:
+            foot = "\n".join(dict.fromkeys(roadmap_cost_notes))
+            console.print(
+                Panel(
+                    Text(foot),
+                    title="Annual cost (display calibration)",
+                    border_style="dim",
+                )
+            )
 
         # Work packets (td-c3dc78)
         wp = result.work_packets
@@ -640,9 +658,12 @@ class ConsoleReporter:
             for i, (f, _cnt, disp) in enumerate(
                 rollup_quick_wins_console(result.quick_wins, root=root_pw)[:5], 1
             ):
+                annual_show = format_row_annual_cost_display(
+                    f.annual_cost, f.cost_basis
+                )
                 print(
                     f"    {i}. {disp} (effort: {f.effort_hours}h, "
-                    f"annual cost: ${f.annual_cost:,.0f}, basis: {f.cost_basis})"
+                    f"annual cost: {annual_show}, basis: {f.cost_basis})"
                 )
             print()
 
