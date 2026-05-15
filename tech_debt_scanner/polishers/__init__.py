@@ -6,6 +6,7 @@ fingerprint, confidence). Disabled by default — gate via CLI / env.
 """
 
 from tech_debt_scanner.polishers.base import (
+    Judgment,
     NullPolisher,
     PolishedText,
     Polisher,
@@ -14,6 +15,7 @@ from tech_debt_scanner.polishers.base import (
 from tech_debt_scanner.polishers.cache import PolishCache
 
 __all__ = [
+    "Judgment",
     "NullPolisher",
     "PolishCache",
     "PolishInput",

@@ -46,7 +46,14 @@ tech-debt-scan --format json
 # Open-in-browser HTML report (self-contained, no external assets)
 tech-debt-scan --format html
 
-# Optional: polish human-facing prose via Gemini (requires GOOGLE_API_KEY)
+# Optional: LLM polish + bogus-filter pass (requires GOOGLE_API_KEY)
+#   - tightens prose on critical/high findings
+#   - flags severity/impact mismatches and hides them from human reports
+#     (the LLM cannot fabricate severity, paths, line numbers, or costs —
+#     it can only mark a finding as bogus and explain why)
+#   - filtered findings are written to debt_report_<ts>.llm_filtered.jsonl
+#     with the model's reason for audit
+#   - JSON / NDJSON outputs stay raw and untouched
 #   pip install "tech-debt-scanner[llm]"
 #   export GOOGLE_API_KEY=...
 tech-debt-scan --llm-polish --llm-model gemini-3.1-flash

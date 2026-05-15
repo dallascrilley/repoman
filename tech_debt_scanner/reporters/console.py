@@ -353,8 +353,14 @@ class ConsoleReporter:
                     if f_rep.confidence_tier == "strong"
                     else "yellow" if f_rep.confidence_tier == "moderate" else "red"
                 )
-                if self.polisher is not None:
-                    title_disp = self._polish_title(f_rep, title_disp)
+                # Prefer polished prose when the orchestrator wrote one for
+                # this fingerprint — raw stays on the finding for fallback.
+                pol = result.llm_polished.get(
+                    getattr(f_rep, "fingerprint", "") or ""
+                )
+                if pol and pol.get("title"):
+                    title_disp = pol["title"]
+                    self._polished_count += 1
                 title_cell = (
                     title_disp if len(title_disp) <= 80 else f"{title_disp[:77]}..."
                 )
@@ -538,16 +544,30 @@ class ConsoleReporter:
                 )
             console.print(wp_table)
 
-        if self.polisher is not None and self._polished_count > 0:
+        filtered_n = len(getattr(result, "llm_filtered_fingerprints", set()) or set())
+        polished_n = self._polished_count or len(
+            getattr(result, "llm_polished", {}) or {}
+        )
+        if self.polisher is not None and (polished_n > 0 or filtered_n > 0):
+            details = []
+            if polished_n > 0:
+                details.append(f"{polished_n} item(s) tightened")
+            if filtered_n > 0:
+                details.append(
+                    f"{filtered_n} item(s) hidden as severity/impact mismatch — "
+                    "see debt_report_<ts>.llm_filtered.jsonl for reasons"
+                )
             console.print(
                 Panel(
                     Text(
-                        f"LLM polish applied to {self._polished_count} item(s) "
-                        f"using {self.polisher.model_id} "
+                        "LLM polish "
+                        + " · ".join(details)
+                        + f". Model: {self.polisher.model_id} "
                         f"(prompt {self.polisher.prompt_version}). Severity, "
                         "file paths, line numbers, and costs come from the "
-                        "scanner — the model only rewrites human-facing prose. "
-                        "Raw findings stay intact in JSON / NDJSON outputs."
+                        "scanner — the model only rewrites human-facing prose "
+                        "and flags severity mismatches. Raw findings stay "
+                        "intact in JSON / NDJSON outputs."
                     ),
                     title="LLM polish",
                     border_style="dim",
@@ -556,28 +576,6 @@ class ConsoleReporter:
 
         console.print()
 
-    def _polish_title(self, finding, original_title: str) -> str:
-        """Polish a finding's title via the configured polisher (cache-backed).
-
-        Falls back to the original title on any error so a polish failure
-        never breaks rendering."""
-        if self.polisher is None:
-            return original_title
-        from tech_debt_scanner.polishers.base import PolishInput
-
-        try:
-            item = PolishInput(
-                title=original_title,
-                remediation=getattr(finding, "remediation", "") or "",
-                category=str(getattr(finding, "category", "") or ""),
-                rule=str(getattr(finding, "rule", "") or ""),
-            )
-            polished = self.polisher.polish(item)
-        except Exception:
-            return original_title
-        if polished.title and polished.title != original_title:
-            self._polished_count += 1
-        return polished.title or original_title
 
     def _report_plain(self, result: "ScanResult") -> None:
         """Plain text fallback when rich is not available."""

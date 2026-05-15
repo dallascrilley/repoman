@@ -80,7 +80,10 @@ def _client_returning(payload: str) -> Any:
 
 
 def test_gemini_polisher_uses_cache_on_second_call() -> None:
-    client = _client_returning('{"title": "Polished", "remediation": "Tightened"}')
+    client = _client_returning(
+        '{"title": "Polished", "remediation": "Tightened", '
+        '"is_bogus": false, "bogus_reason": ""}'
+    )
     polisher = GeminiPolisher(client_factory=lambda: client)
     src = PolishInput(title="long winded title", remediation="vague fix")
 
@@ -94,20 +97,47 @@ def test_gemini_polisher_uses_cache_on_second_call() -> None:
 
 def test_gemini_polisher_ignores_extra_fields_from_model() -> None:
     """Defense in depth — even if the model emits keys outside the schema,
-    only title and remediation should make it into the output."""
+    only title, remediation, is_bogus, and bogus_reason make it into output."""
     payload = (
-        '{"title": "T", "remediation": "R", "severity": "critical", '
+        '{"title": "T", "remediation": "R", "is_bogus": false, '
+        '"bogus_reason": "", "severity": "critical", '
         '"file_path": "/etc/passwd", "annual_cost": 999999}'
     )
     polisher = GeminiPolisher(client_factory=lambda: _client_returning(payload))
-    out = polisher.polish(PolishInput(title="t", remediation="r"))
+    out = polisher.polish(PolishInput(title="t", remediation="r", severity="high"))
     assert out.title == "T"
     assert out.remediation == "R"
-    # The dataclass only has title + remediation — there's no way for the model
-    # to inject severity/file_path/cost into the output type.
+    # The Judgment dataclass has no severity/file_path/annual_cost fields —
+    # there's no way for the model to inject machine fields into the output.
     assert not hasattr(out, "severity")
     assert not hasattr(out, "file_path")
     assert not hasattr(out, "annual_cost")
+
+
+def test_gemini_polisher_drops_bogus_flag_for_non_critical_severities() -> None:
+    """is_bogus is hard-clamped to false when severity is not critical/high.
+    A misbehaving model cannot flag a medium / low finding as bogus."""
+    payload = (
+        '{"title": "T", "remediation": "R", "is_bogus": true, '
+        '"bogus_reason": "trying to suppress"}'
+    )
+    polisher = GeminiPolisher(client_factory=lambda: _client_returning(payload))
+    for sev in ("medium", "low", "info", ""):
+        out = polisher.polish(PolishInput(title="t", remediation="r", severity=sev))
+        assert out.is_bogus is False, f"is_bogus must be False for severity={sev!r}"
+        assert out.bogus_reason == ""
+
+
+def test_gemini_polisher_honors_bogus_flag_for_critical_high() -> None:
+    payload = (
+        '{"title": "T", "remediation": "R", "is_bogus": true, '
+        '"bogus_reason": "trivial commented import flagged as critical"}'
+    )
+    polisher = GeminiPolisher(client_factory=lambda: _client_returning(payload))
+    for sev in ("critical", "high"):
+        out = polisher.polish(PolishInput(title="t", remediation="r", severity=sev))
+        assert out.is_bogus is True
+        assert "trivial" in out.bogus_reason
 
 
 def test_gemini_polisher_falls_back_to_input_on_empty_output() -> None:
@@ -116,6 +146,7 @@ def test_gemini_polisher_falls_back_to_input_on_empty_output() -> None:
     out = polisher.polish(src)
     assert out.title == "original"
     assert out.remediation == "original fix"
+    assert out.is_bogus is False
 
 
 def test_gemini_polisher_falls_back_on_invalid_json() -> None:
@@ -125,13 +156,14 @@ def test_gemini_polisher_falls_back_on_invalid_json() -> None:
     assert out.title == "original"
 
 
-def test_response_schema_restricts_to_prose_fields() -> None:
-    """The schema sent to Gemini is itself a contract — it must only allow
-    title + remediation, no other keys, so the model can't return machine
-    fields even if asked."""
+def test_response_schema_restricts_to_prose_and_bogus_flag() -> None:
+    """The schema sent to Gemini is the contract — only title, remediation,
+    is_bogus, and bogus_reason are allowed. Severity, paths, line numbers,
+    costs and fingerprints cannot be returned by the model."""
     assert RESPONSE_SCHEMA["additionalProperties"] is False
-    assert set(RESPONSE_SCHEMA["required"]) == {"title", "remediation"}
-    assert set(RESPONSE_SCHEMA["properties"]) == {"title", "remediation"}
+    expected = {"title", "remediation", "is_bogus", "bogus_reason"}
+    assert set(RESPONSE_SCHEMA["required"]) == expected
+    assert set(RESPONSE_SCHEMA["properties"]) == expected
 
 
 def test_default_model_id_is_gemini_3_1_flash() -> None:
@@ -193,52 +225,229 @@ def test_scanner_warns_when_polish_on_but_console_not_in_formats(
     assert "markdown" in captured.out
 
 
-def test_console_reporter_polish_title_uses_polisher() -> None:
-    from tech_debt_scanner.reporters.console import ConsoleReporter
+# ── Orchestrator (polish + filter pass) ────────────────────────────────────
 
+
+def _fake_finding(
+    fingerprint: str,
+    title: str,
+    severity: str,
+    *,
+    remediation: str = "do thing",
+    category: str = "code",
+    rule: str = "some-rule",
+    file_path: str | None = None,
+):
+    class _Sev:
+        value = severity
+
+    class _F:
+        pass
+
+    f = _F()
+    f.fingerprint = fingerprint
+    f.title = title
+    f.severity = _Sev()
+    f.remediation = remediation
+    f.category = category
+    f.rule = rule
+    f.file_path = file_path
+    return f
+
+
+def _fake_scan_result(findings: list):
+    class _R:
+        pass
+
+    r = _R()
+    r.findings = list(findings)
+    r.quick_wins = list(findings)
+    r.roadmap = {
+        "quick_wins": [{"fingerprint": f.fingerprint, "title": f.title} for f in findings],
+        "short_term": [],
+        "long_term": [],
+        "advisory": [],
+    }
+    r.llm_filtered_fingerprints = set()
+    r.llm_polished = {}
+    return r
+
+
+def test_orchestrator_only_runs_polisher_on_critical_and_high() -> None:
+    """Medium and low findings are skipped — they can't be 'dressed up as
+    critical' by definition, so we don't spend tokens on them."""
+    from tech_debt_scanner.polishers.orchestrator import polish_and_filter
+
+    findings = [
+        _fake_finding("fp-c", "critical thing", "critical"),
+        _fake_finding("fp-h", "high thing", "high"),
+        _fake_finding("fp-m", "medium thing", "medium"),
+        _fake_finding("fp-l", "low thing", "low"),
+    ]
+    result = _fake_scan_result(findings)
     polisher = GeminiPolisher(
         client_factory=lambda: _client_returning(
-            '{"title": "POLISHED", "remediation": "FIXED"}'
+            '{"title": "X", "remediation": "Y", "is_bogus": false, "bogus_reason": ""}'
         )
     )
-    reporter = ConsoleReporter(polisher=polisher)
-
-    class _Finding:
-        remediation = "do the thing"
-        category = "code"
-        rule = "high-complexity"
-
-    polished = reporter._polish_title(_Finding(), "long-winded title")
-    assert polished == "POLISHED"
-    assert reporter._polished_count == 1
+    polish_and_filter(result, polisher)
+    # Only critical + high should be in the polished map / have hit the model.
+    # The model is shared so we check the polished map directly.
+    assert set(result.llm_polished.keys()) == {"fp-c", "fp-h"}
 
 
-def test_console_reporter_polish_title_passes_through_when_polisher_none() -> None:
+def test_orchestrator_writes_filtered_sidecar(tmp_path: Path) -> None:
+    """Bogus findings land in the sidecar JSONL with reason + fingerprint
+    so a user can audit what the LLM hid."""
+    from tech_debt_scanner.polishers.orchestrator import polish_and_filter
+
+    finding = _fake_finding(
+        "fp-bogus", "Comment near `# TODO` in test file", "critical"
+    )
+    result = _fake_scan_result([finding])
+    polisher = GeminiPolisher(
+        client_factory=lambda: _client_returning(
+            '{"title": "T", "remediation": "R", "is_bogus": true, '
+            '"bogus_reason": "single TODO comment is not a critical issue"}'
+        )
+    )
+    sidecar = tmp_path / "filtered.jsonl"
+    polished, filtered = polish_and_filter(result, polisher, sidecar_path=sidecar)
+    assert filtered == 1
+    assert "fp-bogus" in result.llm_filtered_fingerprints
+    assert sidecar.exists()
+    rows = [
+        __import__("json").loads(line) for line in sidecar.read_text().splitlines() if line
+    ]
+    assert rows[0]["fingerprint"] == "fp-bogus"
+    assert "TODO" in rows[0]["bogus_reason"]
+    assert rows[0]["model_id"] == "gemini-3.1-flash"
+
+
+def test_orchestrator_polish_failure_does_not_abort_scan() -> None:
+    """A raised exception from the polisher on one finding must not abort
+    the rest of the pass."""
+    from tech_debt_scanner.polishers.orchestrator import polish_and_filter
+
+    findings = [
+        _fake_finding("fp-1", "A", "critical"),
+        _fake_finding("fp-2", "B", "high"),
+    ]
+    result = _fake_scan_result(findings)
+
+    call_count = {"n": 0}
+
+    class _FlakyPolisher:
+        model_id = "gemini-3.1-flash"
+        prompt_version = "v2"
+
+        def polish(self, item):
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                raise RuntimeError("transient")
+            return PolishedText(
+                title="OK", remediation="OK", is_bogus=False, bogus_reason=""
+            )
+
+    polished, _ = polish_and_filter(result, _FlakyPolisher())
+    # fp-1 silently dropped, fp-2 succeeded
+    assert polished == 1
+
+
+def test_apply_filter_view_strips_findings_quick_wins_and_roadmap() -> None:
+    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
+
+    findings = [
+        _fake_finding("fp-keep", "keep", "critical"),
+        _fake_finding("fp-drop", "drop", "critical"),
+    ]
+    result = _fake_scan_result(findings)
+    result.llm_filtered_fingerprints = {"fp-drop"}
+    apply_filter_view(result)
+    fps = {f.fingerprint for f in result.findings}
+    assert fps == {"fp-keep"}
+    assert {f.fingerprint for f in result.quick_wins} == {"fp-keep"}
+    assert all(
+        item["fingerprint"] == "fp-keep"
+        for item in result.roadmap["quick_wins"]
+    )
+
+
+def test_apply_filter_view_is_no_op_when_filter_set_empty() -> None:
+    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
+
+    findings = [_fake_finding("fp-a", "a", "critical")]
+    result = _fake_scan_result(findings)
+    apply_filter_view(result)
+    assert len(result.findings) == 1
+
+
+# Re-import for the test_orchestrator_polish_failure helper above
+from tech_debt_scanner.polishers.base import PolishedText  # noqa: E402  (test helper)
+
+
+# ── End-to-end: filter pass hides bogus findings from human reports ─────────
+
+
+def test_markdown_reporter_hides_llm_filtered_findings(tmp_path: Path) -> None:
+    """After apply_filter_view runs, a finding tagged bogus must not appear
+    in the markdown report at all (title, remediation, anywhere)."""
+    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
+    from tech_debt_scanner.reporters.markdown import MarkdownReporter
+
+    from tech_debt_scanner.config import ScannerConfig
+    from tech_debt_scanner.core import TechDebtScanner
+
+    config = ScannerConfig()
+    config.project_root = Path(__file__).resolve().parents[1]
+    result = TechDebtScanner(config).run()
+    if not result.findings:
+        pytest.skip("scan produced no findings; cannot exercise filter wire")
+    # Pick a critical or high finding to filter; if none, fall back to first.
+    target = next(
+        (f for f in result.findings if str(f.severity.value).lower() in {"critical", "high"}),
+        result.findings[0],
+    )
+    drop_fp = target.fingerprint
+    unique_marker = target.title  # the exact title we expect to NOT appear in MD output
+
+    result.llm_filtered_fingerprints = {drop_fp}
+    apply_filter_view(result)
+
+    md = MarkdownReporter().report(result, tmp_path / "r.md")
+    # The filtered title must not appear in the human-facing markdown report.
+    assert unique_marker not in md, (
+        f"Filtered finding title leaked into Markdown output: {unique_marker!r}"
+    )
+    # The fingerprint must not appear in any category, quick-wins, or roadmap section.
+    assert drop_fp not in md
+
+
+def test_console_reporter_does_not_require_polisher_for_filter_to_work(
+    tmp_path: Path,
+) -> None:
+    """The filter pass populates ScanResult fields BEFORE the console reporter
+    runs. The reporter need not know about the polisher — it just iterates
+    result.findings / quick_wins / roadmap (already pruned by apply_filter_view)."""
+    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
     from tech_debt_scanner.reporters.console import ConsoleReporter
 
-    reporter = ConsoleReporter(polisher=None)
-    assert reporter._polish_title(object(), "verbatim") == "verbatim"
-    assert reporter._polished_count == 0
+    from tech_debt_scanner.config import ScannerConfig
+    from tech_debt_scanner.core import TechDebtScanner
 
-
-def test_console_reporter_polish_title_falls_back_on_polisher_error() -> None:
-    """A polish failure must never break rendering — fall back to raw."""
-    from tech_debt_scanner.reporters.console import ConsoleReporter
-
-    broken = MagicMock()
-    broken.polish.side_effect = RuntimeError("API down")
-    broken.model_id = "gemini-3.1-flash"
-    broken.prompt_version = "v1"
-
-    reporter = ConsoleReporter(polisher=broken)
-
-    class _Finding:
-        remediation = "fix"
-        category = "code"
-        rule = "x"
-
-    out = reporter._polish_title(_Finding(), "raw title")
-    assert out == "raw title"
+    config = ScannerConfig()
+    config.project_root = Path(__file__).resolve().parents[1]
+    result = TechDebtScanner(config).run()
+    before = len(result.findings)
+    if before == 0:
+        pytest.skip("scan produced no findings")
+    drop_fp = result.findings[0].fingerprint
+    result.llm_filtered_fingerprints = {drop_fp}
+    apply_filter_view(result)
+    after = len(result.findings)
+    assert after == before - 1
+    # Console reporter runs without exception even with polisher=None.
+    ConsoleReporter(use_rich=False, polisher=None).report(result)
 
 
 # ── NDJSON / JSON are untouched by polisher ────────────────────────────────
