@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from tech_debt_scanner.models import (
     DebtCategory,
     DebtFinding,
@@ -151,3 +153,29 @@ def test_scan_result_used_inferred_workspace_roots() -> None:
         "scanned discovered Python package directories (inferred scope) ['demo']."
     )
     assert r2.used_inferred_workspace_roots is True
+
+
+def test_markdown_advisory_summary_includes_primary_location(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    agents = root / "agents.md"
+    agents.write_text("line\n")
+    adv = DebtFinding(
+        id="a1",
+        category=DebtCategory.CODE,
+        subcategory=DebtSubcategory.COMPLEXITY,
+        severity=Severity.LOW,
+        title="Heuristic static constraint",
+        description="d",
+        rule="r1",
+        fingerprint="fp-adv",
+        confidence=0.4,
+        file_path=str(agents),
+        line_start=2,
+    )
+    assert adv.is_advisory
+    result = ScanResult(project_name="proj", findings=[adv])
+    result.project_root = root
+    result.score.total = 920
+    md = MarkdownReporter().report(result)
+    assert "### Advisory summary" in md
+    assert "agents.md:2" in md

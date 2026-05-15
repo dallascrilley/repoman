@@ -94,6 +94,23 @@ def grade_signal_bridge_text() -> str:
     return "\n".join(GRADE_SIGNAL_BRIDGE_LINES)
 
 
+def primary_location_hint(
+    file_path: str | None,
+    line_start: int | None,
+    *,
+    root: Path | None,
+    max_len: int = 48,
+) -> str:
+    """Repo-relative ``path`` or ``path:line`` for compact console / NDJSON hints."""
+    if not file_path:
+        return "—"
+    rel = relativize_known_root(str(file_path), root).strip() or str(file_path)
+    tail = f"{rel}:{line_start}" if line_start else rel
+    if len(tail) > max_len:
+        return tail[: max_len - 1] + "…"
+    return tail
+
+
 ROADMAP_COLLAPSED_PREVIEW_N = 3
 
 _ROADMAP_PHASE_LABELS: dict[str, str] = {

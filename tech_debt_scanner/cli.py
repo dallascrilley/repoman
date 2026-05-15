@@ -43,7 +43,7 @@ Examples:
   tech-debt-scan --project-root ./myapp   Scan a specific project
   tech-debt-scan --config my-config.yaml  Use a custom configuration
   tech-debt-scan --ci                     Run in CI mode with YAML quality gates
-  tech-debt-scan --format json            Output only JSON
+  tech-debt-scan --format ndjson --ndjson-primary-location   NDJSON with primary_location hints
   tech-debt-scan --include-dirs src app   Scan specific directories
   tech-debt-scan --exclude-dirs artifacts .cache   Extra dirs to skip (merged with config)
         """,
@@ -271,6 +271,14 @@ Examples:
         help="Expiry date for suppression, ISO8601 (used with --suppress)",
     )
     parser.add_argument(
+        "--ndjson-primary-location",
+        action="store_true",
+        help=(
+            "NDJSON finding lines include composite primary_location "
+            "(repo-relative path:line when known)."
+        ),
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help=(
@@ -338,6 +346,8 @@ Examples:
         config.trust_low_signal_findings = True
     if args.verbose:
         config.console_verbose = True
+    if args.ndjson_primary_location:
+        config.ndjson_primary_location = True
     if args.no_history:
         config.history_enabled = False
     if args.precommit:

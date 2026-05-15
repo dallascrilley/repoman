@@ -272,6 +272,8 @@ class ScannerConfig:
     )
     # Rich console: full per-phase roadmap item tables (--verbose); default is summary + top-N preview.
     console_verbose: bool = False
+    # NDJSON finding records: add composite primary_location (path:line) when enabled.
+    ndjson_primary_location: bool = False
     issue_targets: list[str] = field(default_factory=list)
     history_enabled: bool = True
     history_file: str = "debt_history.json"
@@ -381,6 +383,8 @@ class ScannerConfig:
                 )
             if "console_verbose" in rep:
                 config.console_verbose = bool(rep["console_verbose"])
+            if "ndjson_primary_location" in rep:
+                config.ndjson_primary_location = bool(rep["ndjson_primary_location"])
 
         # Parse suppressions
         if "suppressions" in data:
