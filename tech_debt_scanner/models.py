@@ -600,6 +600,8 @@ class ScanResult:
     score_status: str = "applicable"  # applicable | not_applicable
     #: Single-line banner: scan scope vs grading (wired by reporters).
     scan_scope_banner: str = ""
+    #: Findings whose severity was lowered by micro-repo caps (td-191b4a / td-d12523).
+    micro_repo_cap_findings_adjusted: int = 0
 
     #: Project root for stripping absolute paths from human-facing console output only.
     project_root: Path | None = None
@@ -712,6 +714,7 @@ class ScanResult:
             "source_coverage_pct": round(self.source_coverage_pct, 1),
             "lines_scanned": self.total_lines_scanned,
             "scan_notes": list(self.scan_notes),
+            "micro_repo_cap_findings_adjusted": self.micro_repo_cap_findings_adjusted,
             "scan_quality": self.scan_quality,
             "scan_quality_reasons": list(self.scan_quality_reasons),
             "complexity_scope_breakdown": complexity_scope_breakdown_counts(

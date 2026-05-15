@@ -752,15 +752,25 @@ def build_scan_scope_banner(result: Any) -> str:
     score_status = getattr(result, "score_status", "applicable")
 
     if score_status == "not_applicable":
-        return (
+        base = (
             f"Debt score not assessed: scanned {scanned} file(s). "
             f"Hypothetical extension-matched repo files seen during probe: {cand}. "
             f"Inferred/discovered roots during collection: {'yes' if inferred else 'no'}."
         )
+    else:
+        base = (
+            f"Grade/debt computed from {scanned} scanned file(s) vs {cand} candidate-eligible files "
+            f"({cov:.1f}% coverage); inferred/discovered roots: {'yes' if inferred else 'no'}."
+        )
 
+    cap_adj = int(getattr(result, "micro_repo_cap_findings_adjusted", 0) or 0)
+    if cap_adj <= 0:
+        return base
     return (
-        f"Grade/debt computed from {scanned} scanned file(s) vs {cand} candidate-eligible files "
-        f"({cov:.1f}% coverage); inferred/discovered roots: {'yes' if inferred else 'no'}."
+        f"{base} "
+        f"This scan applied the micro-repo severity ceiling to {cap_adj} finding(s)—"
+        f"broad corpus rules were capped because the codebase is small "
+        f"(configure impact.micro_repo_severity_caps in config.yaml)."
     )
 
 

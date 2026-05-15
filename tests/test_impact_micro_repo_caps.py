@@ -13,6 +13,7 @@ from tech_debt_scanner.models import (
     ScanResult,
     Severity,
 )
+from tech_debt_scanner.utils.file_utils import build_scan_scope_banner
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,8 +44,26 @@ def test_micro_repo_cap_downgrades_capped_rules() -> None:
     ImpactAnalyzer(cfg).analyze(scan)
 
     assert scan.findings[0].severity == Severity.MEDIUM
+    assert scan.micro_repo_cap_findings_adjusted == 1
     assert any("micro-repo" in e.lower() for e in scan.findings[0].evidence)
-    assert any("micro-repo" in n.lower() for n in scan.scan_notes)
+    assert any("td-191b4a" in n for n in scan.scan_notes)
+    assert any(
+        "impact.micro_repo_severity_caps.capped_rules" in n for n in scan.scan_notes
+    )
+    banner = build_scan_scope_banner(scan)
+    assert "impact.micro_repo_severity_caps" in banner
+    assert "ceiling" in banner.lower()
+
+
+def test_banner_skips_micro_repo_sentence_when_no_adjustments() -> None:
+    scan = ScanResult(project_name="p")
+    scan.score_status = "applicable"
+    scan.total_files_scanned = 50
+    scan.candidate_source_files = 50
+    scan.source_coverage_pct = 100.0
+    scan.micro_repo_cap_findings_adjusted = 0
+    banner = build_scan_scope_banner(scan)
+    assert "micro-repo severity ceiling" not in banner.lower()
 
 
 def test_micro_repo_cap_skips_above_file_ceiling() -> None:
