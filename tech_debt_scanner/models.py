@@ -606,6 +606,14 @@ class ScanResult:
     #: Project root for stripping absolute paths from human-facing console output only.
     project_root: Path | None = None
 
+    #: Fingerprints the optional LLM polish pass judged "bogus" (severity/impact
+    #: mismatch). Human reporters skip these; machine outputs (JSON / NDJSON)
+    #: render everything as before. Populated only when --llm-polish is on.
+    llm_filtered_fingerprints: set[str] = field(default_factory=set)
+    #: Per-fingerprint polished prose from the LLM pass. Empty when polish is
+    #: off. Reporters look up by fingerprint; missing keys mean render raw.
+    llm_polished: dict[str, dict[str, str]] = field(default_factory=dict)
+
     @property
     def used_inferred_workspace_roots(self) -> bool:
         """True when collection used inferred workspace roots or Python layout discovery."""

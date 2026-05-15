@@ -415,46 +415,86 @@ class TechDebtScanner:
 
         timestamp = result.scan_timestamp.replace(":", "-").replace("T", "_")[:19]
 
-        for fmt in formats:
-            if fmt == "console":
-                self.console_reporter.report(result)
+        # Run LLM polish + bogus-filter pass once (before any reporter) so all
+        # human formats see the same polished prose and filtered fingerprints.
+        # Machine reporters (json, ndjson) run on the raw result FIRST; human
+        # reporters run after apply_filter_view strips bogus findings.
+        machine_formats = {"json", "ndjson"}
+        polish_applied = False
+        if self._polisher is not None:
+            from tech_debt_scanner.polishers.orchestrator import polish_and_filter
 
-            elif fmt == "json":
-                json_path = output_dir / f"debt_report_{timestamp}.json"
-                self.json_reporter.report(result, json_path)
-                print(f"  📄 JSON report saved to: {json_path}")
-
-            elif fmt == "markdown":
-                md_path = output_dir / f"debt_report_{timestamp}.md"
-                self.markdown_reporter.report(result, md_path)
-                print(f"  📝 Markdown report saved to: {md_path}")
-
-            elif fmt == "html":
-                html_path = output_dir / f"debt_report_{timestamp}.html"
-                self.html_reporter.report(result, html_path)
-                print(f"  🌐 HTML report saved to: {html_path}")
-
-            elif fmt == "ndjson":
-                ndjson_path = output_dir / f"debt_report_{timestamp}.ndjson"
-                self.ndjson_reporter.report(
-                    result,
-                    ndjson_path,
-                    primary_location=self.config.ndjson_primary_location,
+            sidecar = output_dir / f"debt_report_{timestamp}.llm_filtered.jsonl"
+            polished, filtered = polish_and_filter(
+                result, self._polisher, sidecar_path=sidecar
+            )
+            polish_applied = True
+            if filtered:
+                print(
+                    f"  🪄 LLM polish: {polished} finding(s) tightened, "
+                    f"{filtered} flagged bogus → {sidecar}"
                 )
-                print(f"  📄 NDJSON report saved to: {ndjson_path}")
+            elif polished:
+                print(f"  🪄 LLM polish: {polished} finding(s) tightened")
 
-            elif fmt == "pr-review":
-                comment = self.pr_review_reporter.report(result)
-                print(comment)
+        # Order pass 1: machine formats see RAW findings (filter set lives in
+        # llm_filtered_fingerprints — they can render it if they want).
+        ordered_machine = [f for f in formats if f in machine_formats]
+        ordered_human = [f for f in formats if f not in machine_formats]
 
-            elif fmt == "github-issues":
-                packet_path = output_dir / f"debt_report_{timestamp}.issues.md"
-                self.github_issue_packets_reporter.report(
-                    result,
-                    packet_path,
-                    issue_targets=self.config.issue_targets,
-                )
-                print(f"  📝 GitHub issue packets saved to: {packet_path}")
+        for fmt in ordered_machine:
+            self._emit_format(fmt, result, output_dir, timestamp)
+
+        if polish_applied:
+            from tech_debt_scanner.polishers.orchestrator import apply_filter_view
+
+            apply_filter_view(result)
+
+        for fmt in ordered_human:
+            self._emit_format(fmt, result, output_dir, timestamp)
+
+    def _emit_format(
+        self,
+        fmt: str,
+        result: ScanResult,
+        output_dir: Path,
+        timestamp: str,
+    ) -> None:
+        """Render one output format. Extracted so the polish + filter pass
+        between machine and human formats stays readable."""
+        if fmt == "console":
+            self.console_reporter.report(result)
+        elif fmt == "json":
+            json_path = output_dir / f"debt_report_{timestamp}.json"
+            self.json_reporter.report(result, json_path)
+            print(f"  📄 JSON report saved to: {json_path}")
+        elif fmt == "markdown":
+            md_path = output_dir / f"debt_report_{timestamp}.md"
+            self.markdown_reporter.report(result, md_path)
+            print(f"  📝 Markdown report saved to: {md_path}")
+        elif fmt == "html":
+            html_path = output_dir / f"debt_report_{timestamp}.html"
+            self.html_reporter.report(result, html_path)
+            print(f"  🌐 HTML report saved to: {html_path}")
+        elif fmt == "ndjson":
+            ndjson_path = output_dir / f"debt_report_{timestamp}.ndjson"
+            self.ndjson_reporter.report(
+                result,
+                ndjson_path,
+                primary_location=self.config.ndjson_primary_location,
+            )
+            print(f"  📄 NDJSON report saved to: {ndjson_path}")
+        elif fmt == "pr-review":
+            comment = self.pr_review_reporter.report(result)
+            print(comment)
+        elif fmt == "github-issues":
+            packet_path = output_dir / f"debt_report_{timestamp}.issues.md"
+            self.github_issue_packets_reporter.report(
+                result,
+                packet_path,
+                issue_targets=self.config.issue_targets,
+            )
+            print(f"  📝 GitHub issue packets saved to: {packet_path}")
 
     def check_gates(self, result: ScanResult) -> tuple[bool, list[str]]:
         """Check if the result passes configured quality gates.

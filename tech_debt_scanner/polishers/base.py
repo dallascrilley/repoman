@@ -1,4 +1,12 @@
-"""Polisher protocol + null implementation."""
+"""Polisher protocol + null implementation.
+
+A polisher both tightens prose AND (narrowly) judges whether a finding is
+bogus — specifically when its severity claim is mismatched with its prose
+("trivial dressed up as critical"). Machine fields (severity, file paths,
+line numbers, costs, fingerprints) are deliberately kept OUT of the
+polisher's writable surface — the schema only allows ``title``,
+``remediation``, ``is_bogus``, and ``bogus_reason``.
+"""
 
 from __future__ import annotations
 
@@ -8,30 +16,38 @@ from typing import Protocol
 
 @dataclass(frozen=True)
 class PolishInput:
-    """Prose-only inputs sent to an LLM polisher.
-
-    Machine fields (severity, paths, line numbers, costs, fingerprints) are
-    deliberately NOT included so the polisher cannot fabricate them.
-    """
+    """Prose + read-only context sent to a polisher."""
 
     title: str
     remediation: str
-    # Optional context (read-only) the model may use to phrase prose, but must
-    # not echo verbatim or rewrite into machine fields:
+    # Read-only context the model may use to JUDGE (e.g. severity/impact
+    # mismatch) but must not rewrite into machine fields.
+    severity: str = ""
     category: str = ""
     rule: str = ""
 
 
 @dataclass(frozen=True)
-class PolishedText:
-    """Polisher output. Only contains prose fields; everything else stays as-is."""
+class Judgment:
+    """Polisher output. Prose tightening + narrow bogus-flag.
+
+    The dataclass shape is itself a contract — no severity, paths, line
+    numbers, costs, or fingerprints live here, so they cannot be fabricated
+    even if the model misbehaves.
+    """
 
     title: str
     remediation: str
+    is_bogus: bool = False
+    bogus_reason: str = ""
 
     @classmethod
-    def passthrough(cls, src: PolishInput) -> "PolishedText":
+    def passthrough(cls, src: PolishInput) -> "Judgment":
         return cls(title=src.title, remediation=src.remediation)
+
+
+# Back-compat alias so older imports keep working through this rename.
+PolishedText = Judgment
 
 
 class Polisher(Protocol):
@@ -40,14 +56,14 @@ class Polisher(Protocol):
     model_id: str
     prompt_version: str
 
-    def polish(self, item: PolishInput) -> PolishedText: ...
+    def polish(self, item: PolishInput) -> Judgment: ...
 
 
 class NullPolisher:
-    """A no-op polisher — returns input verbatim. Used when the feature is off."""
+    """A no-op polisher — returns input verbatim, never flags bogus."""
 
     model_id: str = "none"
     prompt_version: str = "v0"
 
-    def polish(self, item: PolishInput) -> PolishedText:
-        return PolishedText.passthrough(item)
+    def polish(self, item: PolishInput) -> Judgment:
+        return Judgment.passthrough(item)

@@ -12,11 +12,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from tech_debt_scanner.polishers.base import PolishedText, PolishInput
+from tech_debt_scanner.polishers.base import Judgment, PolishInput
 
 
 def _hash_input(item: PolishInput) -> str:
-    payload = f"{item.title}\x00{item.remediation}\x00{item.category}\x00{item.rule}"
+    payload = (
+        f"{item.title}\x00{item.remediation}\x00"
+        f"{item.severity}\x00{item.category}\x00{item.rule}"
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -24,7 +27,7 @@ class PolishCache:
     """Append-only JSONL cache. In-memory dict for the active session."""
 
     def __init__(self, path: Path | str | None = None):
-        self._mem: dict[str, PolishedText] = {}
+        self._mem: dict[str, Judgment] = {}
         self._path = Path(path) if path else None
         if self._path and self._path.exists():
             self._load()
@@ -35,7 +38,7 @@ class PolishCache:
 
     def get(
         self, model_id: str, prompt_version: str, item: PolishInput
-    ) -> PolishedText | None:
+    ) -> Judgment | None:
         return self._mem.get(self.key(model_id, prompt_version, item))
 
     def put(
@@ -43,20 +46,22 @@ class PolishCache:
         model_id: str,
         prompt_version: str,
         item: PolishInput,
-        polished: PolishedText,
+        judgment: Judgment,
     ) -> None:
         k = self.key(model_id, prompt_version, item)
-        self._mem[k] = polished
+        self._mem[k] = judgment
         if self._path:
-            self._append(k, polished)
+            self._append(k, judgment)
 
-    def _append(self, key: str, polished: PolishedText) -> None:
+    def _append(self, key: str, judgment: Judgment) -> None:
         assert self._path is not None
         self._path.parent.mkdir(parents=True, exist_ok=True)
         row: dict[str, Any] = {
             "key": key,
-            "title": polished.title,
-            "remediation": polished.remediation,
+            "title": judgment.title,
+            "remediation": judgment.remediation,
+            "is_bogus": judgment.is_bogus,
+            "bogus_reason": judgment.bogus_reason,
         }
         with self._path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -75,9 +80,11 @@ class PolishCache:
                 key = row.get("key")
                 if not key:
                     continue
-                self._mem[key] = PolishedText(
+                self._mem[key] = Judgment(
                     title=row.get("title", ""),
                     remediation=row.get("remediation", ""),
+                    is_bogus=bool(row.get("is_bogus", False)),
+                    bogus_reason=row.get("bogus_reason", ""),
                 )
 
     def __len__(self) -> int:
