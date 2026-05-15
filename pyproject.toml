@@ -37,7 +37,7 @@ dev = [
     "black>=26.3,<27",
 ]
 llm = [
-    "google-genai>=0.3",
+    "google-genai>=1.0",
 ]
 
 [project.scripts]

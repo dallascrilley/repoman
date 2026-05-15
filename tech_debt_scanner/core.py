@@ -117,6 +117,16 @@ class TechDebtScanner:
                 "is not set; skipping polish."
             )
             return None
+        # Polish is currently wired into the console reporter only — warn when
+        # the user asks for polish but won't see any (e.g. --format markdown
+        # without console). Avoids a silent-no-op failure mode.
+        if "console" not in self.config.output_formats:
+            print(
+                "  ⚠️ --llm-polish has no visible effect for formats "
+                f"{self.config.output_formats} — only the console reporter "
+                "renders polished prose today. Markdown / HTML wires are a "
+                "follow-up. Add --format console to see polished output."
+            )
         try:
             from tech_debt_scanner.polishers.cache import PolishCache
             from tech_debt_scanner.polishers.gemini import GeminiPolisher

@@ -173,6 +173,26 @@ def test_scanner_skips_polisher_when_enabled_but_no_api_key(
 # ── Console reporter wire ───────────────────────────────────────────────────
 
 
+def test_scanner_warns_when_polish_on_but_console_not_in_formats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without this warning, --llm-polish on a markdown-only run is a silent
+    no-op (only console renders polished prose today)."""
+    from tech_debt_scanner.config import ScannerConfig
+    from tech_debt_scanner.core import TechDebtScanner
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "dummy")
+
+    config = ScannerConfig()
+    config.project_root = tmp_path
+    config.llm_polish_enabled = True
+    config.output_formats = ["markdown"]  # no console
+    TechDebtScanner(config)
+    captured = capsys.readouterr()
+    assert "no visible effect" in captured.out
+    assert "markdown" in captured.out
+
+
 def test_console_reporter_polish_title_uses_polisher() -> None:
     from tech_debt_scanner.reporters.console import ConsoleReporter
 
