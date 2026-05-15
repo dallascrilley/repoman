@@ -11,6 +11,7 @@ from tech_debt_scanner.models import (
 )
 from tech_debt_scanner.reporters.console_display import (
     build_roadmap_collapsed_preview,
+    complexity_scope_tests_dir_skew_note,
     grade_signal_bridge_text,
     primary_location_hint,
     relativize_known_root,
@@ -672,6 +673,13 @@ class ConsoleReporter:
                 str(row["low"]),
             )
         console.print(table)
+        skew = complexity_scope_tests_dir_skew_note(
+            result.findings, project_root=getattr(result, "project_root", None)
+        )
+        if skew:
+            from rich.text import Text
+
+            console.print(Text(skew, style="dim"))
 
     def _print_complexity_scope_breakdown_plain(self, result: "ScanResult") -> None:
         counts = self._complexity_scope_counts(result)
@@ -693,6 +701,13 @@ class ConsoleReporter:
                 f"crit={row['critical']} high={row['high']} "
                 f"med={row['medium']} low={row['low']}"
             )
+
+        skew = complexity_scope_tests_dir_skew_note(
+            result.findings, project_root=getattr(result, "project_root", None)
+        )
+        if skew:
+            print()
+            print(f"  Complexity scope note: {skew}")
 
         if result.findings:
             print("  COST ESTIMATE BASIS (annual $ mix):")

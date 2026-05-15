@@ -11,7 +11,10 @@ from tech_debt_scanner.models import (
     Severity,
     complexity_scope_breakdown_counts,
 )
-from tech_debt_scanner.reporters.console_display import primary_location_hint
+from tech_debt_scanner.reporters.console_display import (
+    complexity_scope_tests_dir_skew_note,
+    primary_location_hint,
+)
 from tech_debt_scanner.reporters.cost_basis_text import (
     cost_basis_counts,
     format_cost_basis_summary,
@@ -586,4 +589,10 @@ class MarkdownReporter:
                 f"| {label} | {row['total']} | {row['critical']} | "
                 f"{row['high']} | {row['medium']} | {row['low']} |"
             )
+        skew = complexity_scope_tests_dir_skew_note(
+            result.findings, project_root=getattr(result, "project_root", None)
+        )
+        if skew:
+            lines.append("")
+            lines.append(f"> {skew}")
         lines.append("")
