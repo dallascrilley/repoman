@@ -85,7 +85,9 @@ class GeminiPolisher:
     ):
         self.model_id = model_id
         self.prompt_version = prompt_version
-        self.cache = cache or PolishCache()
+        # Empty PolishCache is falsy via __len__; use explicit None check so
+        # a first-run cache (zero entries) still keeps its file path.
+        self.cache = cache if cache is not None else PolishCache()
         self._client_factory = client_factory
         self._client: Any | None = None
 

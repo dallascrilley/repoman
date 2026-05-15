@@ -108,35 +108,64 @@ class TechDebtScanner:
             return None
         import os
 
-        api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get(
-            "GEMINI_API_KEY"
-        )
-        if not api_key:
-            print(
-                "  ⚠️ --llm-polish requested but GOOGLE_API_KEY / GEMINI_API_KEY "
-                "is not set; skipping polish."
+        from tech_debt_scanner.polishers.cache import PolishCache
+
+        provider = (
+            getattr(self.config, "llm_polish_provider", "openrouter") or "openrouter"
+        ).lower()
+        cache_path = Path(self.config.output_dir) / ".llm_polish_cache.jsonl"
+
+        if provider == "openrouter":
+            api_key = os.environ.get("OPENROUTER_API_KEY")
+            if not api_key:
+                print(
+                    "  ⚠️ --llm-polish (openrouter) requested but "
+                    "OPENROUTER_API_KEY is not set; skipping polish."
+                )
+                return None
+            from tech_debt_scanner.polishers.openrouter import (
+                DEFAULT_MODEL_ID as OR_DEFAULT,
+                OpenRouterPolisher,
             )
+
+            polisher = OpenRouterPolisher(
+                model_id=self.config.llm_polish_model or OR_DEFAULT,
+                api_key=api_key,
+                cache=PolishCache(cache_path),
+            )
+        elif provider == "gemini":
+            api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get(
+                "GEMINI_API_KEY"
+            )
+            if not api_key:
+                print(
+                    "  ⚠️ --llm-polish (gemini) requested but GOOGLE_API_KEY / "
+                    "GEMINI_API_KEY is not set; skipping polish."
+                )
+                return None
+            from tech_debt_scanner.polishers.gemini import (
+                DEFAULT_MODEL_ID as GEMINI_DEFAULT,
+                GeminiPolisher,
+            )
+
+            polisher = GeminiPolisher(
+                model_id=self.config.llm_polish_model or GEMINI_DEFAULT,
+                cache=PolishCache(cache_path),
+            )
+        else:
+            print(f"  ⚠️ unknown --llm-provider {provider!r}; skipping polish.")
             return None
-        # Polish is currently wired into the console reporter only — warn when
-        # the user asks for polish but won't see any (e.g. --format markdown
-        # without console). Avoids a silent-no-op failure mode.
-        if "console" not in self.config.output_formats:
+
+        # Warn when no human reporter is enabled to consume polished output.
+        human_formats = {"console", "markdown", "html"}
+        if not human_formats.intersection(self.config.output_formats):
             print(
                 "  ⚠️ --llm-polish has no visible effect for formats "
-                f"{self.config.output_formats} — only the console reporter "
-                "renders polished prose today. Markdown / HTML wires are a "
-                "follow-up. Add --format console to see polished output."
+                f"{self.config.output_formats} — polished prose only renders "
+                "in console / markdown / html. Bogus-filter sidecar still "
+                "writes if any findings get flagged."
             )
-        try:
-            from tech_debt_scanner.polishers.cache import PolishCache
-            from tech_debt_scanner.polishers.gemini import GeminiPolisher
-        except ImportError:
-            return None
-        cache_path = Path(self.config.output_dir) / ".llm_polish_cache.jsonl"
-        return GeminiPolisher(
-            model_id=self.config.llm_polish_model,
-            cache=PolishCache(cache_path),
-        )
+        return polisher
 
     def run(self, baseline_mode: str | None = None) -> ScanResult:
         """Execute the full tech debt scanning pipeline.

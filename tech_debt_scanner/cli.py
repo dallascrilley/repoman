@@ -243,16 +243,31 @@ Examples:
         "--llm-polish",
         action="store_true",
         help=(
-            "Polish finding prose (titles, remediation) via Gemini before "
-            "human-facing console / Markdown / HTML render. Requires "
-            "GOOGLE_API_KEY (or GEMINI_API_KEY) and the google-genai package. "
-            "Raw findings remain intact in JSON / NDJSON outputs. Default: off."
+            "Polish finding prose (titles, remediation) AND flag severity / "
+            "impact mismatches before human-facing console / Markdown / HTML "
+            "render. Bogus findings are hidden and logged to "
+            "debt_report_<ts>.llm_filtered.jsonl. Raw findings remain intact "
+            "in JSON / NDJSON outputs. Default: off."
+        ),
+    )
+    parser.add_argument(
+        "--llm-provider",
+        choices=["openrouter", "gemini"],
+        default="openrouter",
+        help=(
+            "LLM provider for --llm-polish (default: openrouter). "
+            "openrouter → OPENROUTER_API_KEY, no extra deps. "
+            "gemini → GOOGLE_API_KEY / GEMINI_API_KEY + google-genai SDK."
         ),
     )
     parser.add_argument(
         "--llm-model",
-        default="gemini-3.1-flash",
-        help="LLM model id for --llm-polish (default: gemini-3.1-flash)",
+        default=None,
+        help=(
+            "LLM model id for --llm-polish. Defaults to the provider's "
+            "current cheap Flash variant (openrouter: google/gemini-2.5-flash; "
+            "gemini-direct: gemini-3.1-flash)."
+        ),
     )
     parser.add_argument(
         "--show-suppressed",
@@ -358,6 +373,8 @@ Examples:
             config.output_formats = ["github-issues"]
     if getattr(args, "llm_polish", False):
         config.llm_polish_enabled = True
+    if getattr(args, "llm_provider", None):
+        config.llm_polish_provider = args.llm_provider
     if getattr(args, "llm_model", None):
         config.llm_polish_model = args.llm_model
     if args.test_path_weighting:

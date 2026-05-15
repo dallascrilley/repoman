@@ -190,39 +190,41 @@ def test_scanner_skips_polisher_when_enabled_but_no_api_key(
     from tech_debt_scanner.config import ScannerConfig
     from tech_debt_scanner.core import TechDebtScanner
 
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     config = ScannerConfig()
     config.project_root = tmp_path
-    config.llm_polish_enabled = True
+    config.llm_polish_enabled = True  # default provider = openrouter
     scanner = TechDebtScanner(config)
     assert scanner._polisher is None
     captured = capsys.readouterr()
-    assert "GOOGLE_API_KEY" in captured.out or "GEMINI_API_KEY" in captured.out
+    assert "OPENROUTER_API_KEY" in captured.out
 
 
 # ── Console reporter wire ───────────────────────────────────────────────────
 
 
-def test_scanner_warns_when_polish_on_but_console_not_in_formats(
+def test_scanner_warns_when_polish_on_but_no_human_format(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Without this warning, --llm-polish on a markdown-only run is a silent
-    no-op (only console renders polished prose today)."""
+    """Polish only renders into human formats (console / markdown / html). If
+    the user asks for polish with only machine outputs, warn — otherwise it
+    looks like a silent no-op (the sidecar still writes if anything is flagged
+    bogus, but polished prose has no consumer)."""
     from tech_debt_scanner.config import ScannerConfig
     from tech_debt_scanner.core import TechDebtScanner
 
-    monkeypatch.setenv("GOOGLE_API_KEY", "dummy")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "dummy")
 
     config = ScannerConfig()
     config.project_root = tmp_path
     config.llm_polish_enabled = True
-    config.output_formats = ["markdown"]  # no console
+    config.output_formats = ["json", "ndjson"]  # no human reporter
     TechDebtScanner(config)
     captured = capsys.readouterr()
     assert "no visible effect" in captured.out
-    assert "markdown" in captured.out
 
 
 # ── Orchestrator (polish + filter pass) ────────────────────────────────────
@@ -384,6 +386,166 @@ def test_apply_filter_view_is_no_op_when_filter_set_empty() -> None:
 
 # Re-import for the test_orchestrator_polish_failure helper above
 from tech_debt_scanner.polishers.base import PolishedText  # noqa: E402  (test helper)
+
+
+# ── OpenRouter polisher (default provider; no SDK) ──────────────────────────
+
+
+def _openrouter_fake_response(content: str) -> dict[str, Any]:
+    return {"choices": [{"message": {"content": content}}]}
+
+
+def test_openrouter_polisher_sends_openai_style_request_with_schema() -> None:
+    """OpenRouter is OpenAI-compatible; the polisher must POST a chat
+    completion with response_format.json_schema pinned to our schema."""
+    from tech_debt_scanner.polishers.openrouter import (
+        OPENROUTER_BASE_URL,
+        OpenRouterPolisher,
+    )
+
+    captured: dict[str, Any] = {}
+
+    def fake_post(url: str, headers: dict[str, str], payload: dict[str, Any]):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["payload"] = payload
+        return _openrouter_fake_response(
+            '{"title": "POLISHED", "remediation": "TIGHT", '
+            '"is_bogus": false, "bogus_reason": ""}'
+        )
+
+    polisher = OpenRouterPolisher(
+        api_key="sk-or-test",
+        http_post=fake_post,
+        model_id="google/gemini-2.5-flash",
+    )
+    out = polisher.polish(
+        PolishInput(title="wordy title", remediation="vague", severity="high")
+    )
+    assert out.title == "POLISHED"
+    assert out.is_bogus is False
+    assert captured["url"] == f"{OPENROUTER_BASE_URL}/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer sk-or-test"
+    # Strict json_schema mode requested
+    rf = captured["payload"]["response_format"]
+    assert rf["type"] == "json_schema"
+    assert rf["json_schema"]["strict"] is True
+    assert rf["json_schema"]["schema"]["required"] == [
+        "title",
+        "remediation",
+        "is_bogus",
+        "bogus_reason",
+    ]
+
+
+def test_openrouter_polisher_clamps_bogus_for_non_critical_severities() -> None:
+    """Same client-side guarantee as the Gemini polisher: is_bogus → false
+    for any severity other than critical/high, even if the model says true."""
+    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+
+    def fake_post(url, headers, payload):
+        return _openrouter_fake_response(
+            '{"title": "T", "remediation": "R", "is_bogus": true, '
+            '"bogus_reason": "trying to suppress"}'
+        )
+
+    polisher = OpenRouterPolisher(api_key="sk-or-test", http_post=fake_post)
+    for sev in ("medium", "low", "info", ""):
+        out = polisher.polish(PolishInput(title="t", remediation="r", severity=sev))
+        assert out.is_bogus is False, f"is_bogus must clamp for severity={sev!r}"
+
+
+def test_openrouter_polisher_falls_back_to_json_object_on_400() -> None:
+    """Some models don't support strict json_schema. Polisher should retry
+    once with the looser json_object response_format."""
+    import urllib.error
+    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+
+    call_count = {"n": 0}
+
+    def fake_post(url, headers, payload):
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            assert payload["response_format"]["type"] == "json_schema"
+            raise urllib.error.HTTPError(
+                url, 400, "schema not supported", {}, None  # type: ignore[arg-type]
+            )
+        assert payload["response_format"] == {"type": "json_object"}
+        return _openrouter_fake_response(
+            '{"title": "RetryOK", "remediation": "R", '
+            '"is_bogus": false, "bogus_reason": ""}'
+        )
+
+    polisher = OpenRouterPolisher(api_key="sk-or-test", http_post=fake_post)
+    out = polisher.polish(PolishInput(title="t", remediation="r", severity="high"))
+    assert out.title == "RetryOK"
+    assert call_count["n"] == 2
+
+
+def test_openrouter_polisher_keeps_empty_cache_path(tmp_path: Path) -> None:
+    """Regression: an empty PolishCache is falsy via __len__ — using
+    ``cache or PolishCache()`` silently dropped the file path on first run,
+    so 29 polish calls produced zero cache persistence. Verify the path
+    survives constructor injection."""
+    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+
+    cache_path = tmp_path / ".llm_polish_cache.jsonl"
+    cache = PolishCache(cache_path)
+    assert not bool(cache), "test premise: empty cache must be falsy"
+    polisher = OpenRouterPolisher(api_key="sk-test", cache=cache)
+    assert polisher.cache._path == cache_path
+
+
+def test_gemini_polisher_keeps_empty_cache_path(tmp_path: Path) -> None:
+    cache_path = tmp_path / ".llm_polish_cache.jsonl"
+    cache = PolishCache(cache_path)
+    polisher = GeminiPolisher(cache=cache)
+    assert polisher.cache._path == cache_path
+
+
+def test_openrouter_polisher_requires_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    polisher = OpenRouterPolisher(api_key="")
+    with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
+        polisher.polish(PolishInput(title="t", remediation="r", severity="high"))
+
+
+def test_scanner_builds_openrouter_polisher_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tech_debt_scanner.config import ScannerConfig
+    from tech_debt_scanner.core import TechDebtScanner
+    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    config = ScannerConfig()
+    config.project_root = tmp_path
+    config.llm_polish_enabled = True
+    config.output_formats = ["console"]
+    scanner = TechDebtScanner(config)
+    assert isinstance(scanner._polisher, OpenRouterPolisher)
+
+
+def test_scanner_can_still_pick_gemini_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tech_debt_scanner.config import ScannerConfig
+    from tech_debt_scanner.core import TechDebtScanner
+    from tech_debt_scanner.polishers.gemini import GeminiPolisher
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "key")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    config = ScannerConfig()
+    config.project_root = tmp_path
+    config.llm_polish_enabled = True
+    config.llm_polish_provider = "gemini"
+    config.output_formats = ["console"]
+    scanner = TechDebtScanner(config)
+    assert isinstance(scanner._polisher, GeminiPolisher)
 
 
 # ── End-to-end: filter pass hides bogus findings from human reports ─────────
