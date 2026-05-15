@@ -31,6 +31,7 @@ from tech_debt_scanner.reporters.economics_display import (
 
 if TYPE_CHECKING:
     from tech_debt_scanner.models import ScanResult
+    from tech_debt_scanner.polishers.base import Polisher
 
 
 class ConsoleReporter:
@@ -41,9 +42,12 @@ class ConsoleReporter:
         use_rich: bool = True,
         *,
         verbose_roadmap: bool = False,
+        polisher: "Polisher | None" = None,
     ):
         self.use_rich = use_rich
         self.verbose_roadmap = verbose_roadmap
+        self.polisher = polisher
+        self._polished_count = 0
 
     def report(self, result: "ScanResult") -> None:
         """Print the full scan report to stdout."""
@@ -349,6 +353,8 @@ class ConsoleReporter:
                     if f_rep.confidence_tier == "strong"
                     else "yellow" if f_rep.confidence_tier == "moderate" else "red"
                 )
+                if self.polisher is not None:
+                    title_disp = self._polish_title(f_rep, title_disp)
                 title_cell = (
                     title_disp if len(title_disp) <= 80 else f"{title_disp[:77]}..."
                 )
@@ -532,7 +538,46 @@ class ConsoleReporter:
                 )
             console.print(wp_table)
 
+        if self.polisher is not None and self._polished_count > 0:
+            console.print(
+                Panel(
+                    Text(
+                        f"LLM polish applied to {self._polished_count} item(s) "
+                        f"using {self.polisher.model_id} "
+                        f"(prompt {self.polisher.prompt_version}). Severity, "
+                        "file paths, line numbers, and costs come from the "
+                        "scanner — the model only rewrites human-facing prose. "
+                        "Raw findings stay intact in JSON / NDJSON outputs."
+                    ),
+                    title="LLM polish",
+                    border_style="dim",
+                )
+            )
+
         console.print()
+
+    def _polish_title(self, finding, original_title: str) -> str:
+        """Polish a finding's title via the configured polisher (cache-backed).
+
+        Falls back to the original title on any error so a polish failure
+        never breaks rendering."""
+        if self.polisher is None:
+            return original_title
+        from tech_debt_scanner.polishers.base import PolishInput
+
+        try:
+            item = PolishInput(
+                title=original_title,
+                remediation=getattr(finding, "remediation", "") or "",
+                category=str(getattr(finding, "category", "") or ""),
+                rule=str(getattr(finding, "rule", "") or ""),
+            )
+            polished = self.polisher.polish(item)
+        except Exception:
+            return original_title
+        if polished.title and polished.title != original_title:
+            self._polished_count += 1
+        return polished.title or original_title
 
     def _report_plain(self, result: "ScanResult") -> None:
         """Plain text fallback when rich is not available."""

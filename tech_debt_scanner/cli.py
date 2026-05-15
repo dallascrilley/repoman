@@ -240,6 +240,21 @@ Examples:
         ),
     )
     parser.add_argument(
+        "--llm-polish",
+        action="store_true",
+        help=(
+            "Polish finding prose (titles, remediation) via Gemini before "
+            "human-facing console / Markdown / HTML render. Requires "
+            "GOOGLE_API_KEY (or GEMINI_API_KEY) and the google-genai package. "
+            "Raw findings remain intact in JSON / NDJSON outputs. Default: off."
+        ),
+    )
+    parser.add_argument(
+        "--llm-model",
+        default="gemini-3.1-flash",
+        help="LLM model id for --llm-polish (default: gemini-3.1-flash)",
+    )
+    parser.add_argument(
         "--show-suppressed",
         action="store_true",
         help="Include suppressed findings in reports (normally hidden)",
@@ -341,6 +356,10 @@ Examples:
         config.issue_targets = args.issue_targets
         if not args.formats:
             config.output_formats = ["github-issues"]
+    if getattr(args, "llm_polish", False):
+        config.llm_polish_enabled = True
+    if getattr(args, "llm_model", None):
+        config.llm_polish_model = args.llm_model
     if args.test_path_weighting:
         config.impact.test_path_weighting.mode = args.test_path_weighting
     if args.trust_low_signal_findings:
