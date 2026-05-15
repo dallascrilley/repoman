@@ -18,6 +18,10 @@ from tech_debt_scanner.reporters.economics_display import (
     format_row_annual_cost_display,
     phase_effort_hours_with_per_file_cap,
 )
+from tech_debt_scanner.reporters.polish_lookup import (
+    polished_remediation,
+    polished_title,
+)
 
 if TYPE_CHECKING:
     from tech_debt_scanner.models import ScanResult
@@ -253,14 +257,16 @@ class HTMLReporter:
             )
             for item in items:
                 sev = str(item.get("severity") or "—")
-                title = str(item.get("title") or "")
+                fp = item.get("fingerprint", "")
+                title = polished_title(result, fp, str(item.get("title") or ""))
                 eff = float(item.get("effort_hours") or 0.0)
                 roi = item.get("roi_months", "—")
                 cost = format_row_annual_cost_display(
                     float(item.get("annual_cost") or 0.0),
                     item.get("cost_basis"),
                 )
-                fix = (item.get("remediation") or "")[:160]
+                raw_fix = item.get("remediation") or ""
+                fix = polished_remediation(result, fp, raw_fix)[:160]
                 out.append(
                     f"<tr><td>{_severity_badge(sev)}</td>"
                     f"<td>{_esc(title)}</td>"
@@ -282,9 +288,14 @@ class HTMLReporter:
                 "<th>Confidence</th></tr></thead><tbody>"
             )
             for item in advisory:
+                adv_title = polished_title(
+                    result,
+                    item.get("fingerprint", ""),
+                    str(item.get("title") or ""),
+                )
                 out.append(
                     f"<tr><td>{_severity_badge(str(item.get('severity') or '—'))}</td>"
-                    f"<td>{_esc(item.get('title') or '')}</td>"
+                    f"<td>{_esc(adv_title)}</td>"
                     f"<td>{_esc(item.get('confidence_label') or '—')}</td></tr>"
                 )
             out.append("</tbody></table></details>")
@@ -323,9 +334,12 @@ class HTMLReporter:
                     float(getattr(f, "annual_cost", 0) or 0),
                     getattr(f, "cost_basis", None),
                 )
+                fin_title = polished_title(
+                    result, getattr(f, "fingerprint", ""), f.title
+                )
                 out.append(
                     f"<tr><td>{_severity_badge(sev)}</td>"
-                    f"<td>{_esc(f.title)}</td>"
+                    f"<td>{_esc(fin_title)}</td>"
                     f"<td class='path mono'>{_esc(loc)}</td>"
                     f"<td class='num'>{getattr(f, 'effort_hours', 0):.0f}h</td>"
                     f"<td class='num'>{_esc(cost)}</td></tr>"

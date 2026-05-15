@@ -27,6 +27,10 @@ from tech_debt_scanner.reporters.economics_display import (
     format_work_packets_total_display,
     phase_effort_hours_with_per_file_cap,
 )
+from tech_debt_scanner.reporters.polish_lookup import (
+    polished_remediation,
+    polished_title,
+)
 
 if TYPE_CHECKING:
     from tech_debt_scanner.models import DebtFinding, ScanResult
@@ -249,8 +253,9 @@ class MarkdownReporter:
                 annual_cell = format_row_annual_cost_display(
                     f.annual_cost, f.cost_basis
                 )
+                title_cell = polished_title(result, f.fingerprint, f.title)[:70]
                 lines.append(
-                    f"| {i} | {f.title[:70]} | {f.impact_score:.0f} | "
+                    f"| {i} | {title_cell} | {f.impact_score:.0f} | "
                     f"{f.effort_hours:.0f}h | {f.roi_months:.0f}mo | "
                     f"{annual_cell} | `{f.cost_basis}` |"
                 )
@@ -352,7 +357,9 @@ class MarkdownReporter:
                     "medium": "🟡",
                     "low": "🟢",
                 }.get(item["severity"], "")
-                lines.append(f"{i}. {sev_emoji} **{item['title']}**")
+                fp = item.get("fingerprint", "")
+                title_disp = polished_title(result, fp, item.get("title", ""))
+                lines.append(f"{i}. {sev_emoji} **{title_disp}**")
                 basis = item.get("cost_basis", "severity_heuristic")
                 row_cost = format_row_annual_cost_display(
                     float(item["annual_cost"]), basis
@@ -361,8 +368,10 @@ class MarkdownReporter:
                     f"   - Effort: {item['effort_hours']:.0f}h | ROI: {item['roi_months']}mo | "
                     f"Annual cost: {row_cost} | Basis: `{basis}`"
                 )
-                if item.get("remediation"):
-                    lines.append(f"   - Fix: {item['remediation'][:120]}")
+                raw_remed = item.get("remediation") or ""
+                if raw_remed:
+                    rem = polished_remediation(result, fp, raw_remed)
+                    lines.append(f"   - Fix: {rem[:120]}")
                 lines.append("")
             if len(items) > 5:
                 lines.append(f"*({len(items) - 5} more items)*")
@@ -404,7 +413,8 @@ class MarkdownReporter:
                     f.file_path, f.line_start, root=root_md, max_len=72
                 )
                 esc = loc.replace("`", "\\`")
-                tit = f.title.replace("|", "\\|")
+                raw_tit = polished_title(result, f.fingerprint, f.title)
+                tit = raw_tit.replace("|", "\\|")
                 if len(tit) > 90:
                     tit = tit[:87] + "…"
                 lines.append(f"| {i} | `{esc}` | {tit} |")
@@ -538,7 +548,8 @@ class MarkdownReporter:
     def _finding_markdown(self, f: "DebtFinding", result: "ScanResult") -> list[str]:
         """Generate markdown for a single finding."""
         lines = []
-        lines.append(f"#### {f.severity.emoji} {f.title}")
+        title_disp = polished_title(result, f.fingerprint, f.title)
+        lines.append(f"#### {f.severity.emoji} {title_disp}")
         lines.append("")
         lines.append(f"{f.description}")
         lines.append("")
@@ -576,7 +587,8 @@ class MarkdownReporter:
                 lines.append(f"  - {ev}")
 
         if f.remediation:
-            lines.append(f"- **Fix:** {f.remediation}")
+            remed = polished_remediation(result, f.fingerprint, f.remediation)
+            lines.append(f"- **Fix:** {remed}")
 
         if f.metrics:
             lines.append("- **Metrics:**")
