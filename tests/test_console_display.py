@@ -12,7 +12,11 @@ from tech_debt_scanner.models import (
     DebtSubcategory,
     Severity,
 )
+from tech_debt_scanner.config import ScannerConfig
+from tech_debt_scanner.core import TechDebtScanner
 from tech_debt_scanner.reporters.console_display import (
+    ROADMAP_COLLAPSED_PREVIEW_N,
+    build_roadmap_collapsed_preview,
     relativize_known_root,
     rollup_quick_wins_console,
     should_show_grade_signal_bridge,
@@ -107,3 +111,25 @@ def test_rollup_quick_wins_merges_identical_buckets(tmp_path: Path) -> None:
     _rep, cnt, disp = rolled[0]
     assert cnt == 3
     assert "(×3)" in disp
+
+
+def test_build_roadmap_collapsed_preview_limits_rows(tmp_path: Path) -> None:
+    road = {
+        "quick_wins": [{"title": f"T{i}", "severity": "high"} for i in range(5)],
+        "short_term": [],
+        "long_term": [],
+    }
+    txt = build_roadmap_collapsed_preview(
+        road, root=tmp_path, preview_n=ROADMAP_COLLAPSED_PREVIEW_N
+    )
+    assert "5 items (showing top 3)" in txt
+    assert "high: T0" in txt and "high: T2" in txt
+    assert "high: T3" not in txt
+
+
+def test_scanner_threads_console_verbose_to_reporter() -> None:
+    cfg = ScannerConfig.default()
+    assert cfg.console_verbose is False
+    cfg.console_verbose = True
+    scanner = TechDebtScanner(cfg)
+    assert scanner.console_reporter.verbose_roadmap is True

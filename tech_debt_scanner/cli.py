@@ -39,6 +39,7 @@ def main() -> None:
         epilog="""
 Examples:
   tech-debt-scan                          Scan current directory with defaults
+  tech-debt-scan --verbose                Rich console with full phased roadmap item tables
   tech-debt-scan --project-root ./myapp   Scan a specific project
   tech-debt-scan --config my-config.yaml  Use a custom configuration
   tech-debt-scan --ci                     Run in CI mode with YAML quality gates
@@ -270,6 +271,15 @@ Examples:
         help="Expiry date for suppression, ISO8601 (used with --suppress)",
     )
     parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help=(
+            "Verbose Rich console: print full phased remediation roadmap tables "
+            "(every item per phase). Default shows aggregates plus a short top-N preview "
+            "per phase."
+        ),
+    )
+    parser.add_argument(
         "--diff",
         "-d",
         nargs=2,
@@ -326,6 +336,8 @@ Examples:
         config.impact.test_path_weighting.mode = args.test_path_weighting
     if args.trust_low_signal_findings:
         config.trust_low_signal_findings = True
+    if args.verbose:
+        config.console_verbose = True
     if args.no_history:
         config.history_enabled = False
     if args.precommit:

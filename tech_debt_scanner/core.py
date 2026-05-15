@@ -79,7 +79,9 @@ class TechDebtScanner:
         self.forecast_analyzer = ForecastAnalyzer(self.config)
 
         # Reporters
-        self.console_reporter = ConsoleReporter()
+        self.console_reporter = ConsoleReporter(
+            verbose_roadmap=self.config.console_verbose,
+        )
         self.github_issue_packets_reporter = GitHubIssuePacketsReporter()
         self.json_reporter = JSONReporter()
         self.markdown_reporter = MarkdownReporter()
