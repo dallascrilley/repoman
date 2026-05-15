@@ -23,8 +23,10 @@ from tech_debt_scanner.reporters.cost_basis_text import (
     format_cost_basis_summary as _format_cost_basis_summary,
 )
 from tech_debt_scanner.reporters.economics_display import (
+    PHASE_PER_FILE_EFFORT_CAP_HOURS,
     format_roadmap_phase_annual_display,
     format_row_annual_cost_display,
+    phase_effort_hours_with_per_file_cap,
 )
 
 if TYPE_CHECKING:
@@ -399,9 +401,12 @@ class ConsoleReporter:
         roadmap_table.add_column("Total Annual Cost")
 
         roadmap_cost_notes: list[str] = []
+        any_effort_capped = False
         for phase in ["quick_wins", "short_term", "long_term"]:
             items = road.get(phase, [])
-            total_effort = sum(i["effort_hours"] for i in items)
+            raw_effort, capped_effort = phase_effort_hours_with_per_file_cap(items)
+            if capped_effort < raw_effort:
+                any_effort_capped = True
             cost_cell, cost_note = format_roadmap_phase_annual_display(items)
             if cost_note:
                 roadmap_cost_notes.append(cost_note)
@@ -410,19 +415,32 @@ class ConsoleReporter:
                 "short_term": "Month 1-3",
                 "long_term": "Quarter 2-4",
             }.get(phase, phase)
+            effort_cell = (
+                f"{capped_effort:.0f} (raw {raw_effort:.0f})"
+                if capped_effort < raw_effort
+                else f"{capped_effort:.0f}"
+            )
             roadmap_table.add_row(
                 phase_label,
                 str(len(items)),
-                f"{total_effort:.0f}",
+                effort_cell,
                 cost_cell,
             )
         console.print(roadmap_table)
+        calibration_notes: list[str] = []
+        if any_effort_capped:
+            calibration_notes.append(
+                f"Effort: per-file cap of {PHASE_PER_FILE_EFFORT_CAP_HOURS:.0f}h "
+                "applied — multiple findings on one file share a single refactor "
+                "pass. \"raw\" is the un-capped stacked sum."
+            )
         if roadmap_cost_notes:
-            foot = "\n".join(dict.fromkeys(roadmap_cost_notes))
+            calibration_notes.extend(dict.fromkeys(roadmap_cost_notes))
+        if calibration_notes:
             console.print(
                 Panel(
-                    Text(foot),
-                    title="Annual cost (display calibration)",
+                    Text("\n".join(calibration_notes)),
+                    title="Roadmap calibration",
                     border_style="dim",
                 )
             )

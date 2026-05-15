@@ -12,6 +12,41 @@ PHASE_ABSURD_STACKED_TOTAL_USD = 350_000
 ROW_HEURISTIC_CAP_USD = 35_000
 ROW_CHURN_SOFT_CAP_USD = 500_000
 
+# Multiple findings on one file are almost always resolved in one refactor pass —
+# they share setup, context, review, and test costs. Cap a single file's
+# contribution to phase-aggregate effort at one engineer-week so the roadmap
+# reflects realistic remediation budgets, not stacked per-finding hour sums.
+PHASE_PER_FILE_EFFORT_CAP_HOURS = 40.0
+
+
+def phase_effort_hours_with_per_file_cap(
+    items: list[dict[str, Any]],
+    *,
+    per_file_cap_hours: float = PHASE_PER_FILE_EFFORT_CAP_HOURS,
+) -> tuple[float, float]:
+    """Return (raw_sum, capped_sum) hours for a roadmap phase.
+
+    ``capped_sum`` applies ``per_file_cap_hours`` per ``file_path`` so a single
+    file with N stacked findings contributes at most one engineer-week, instead
+    of the naive sum (which over-counts shared refactor context). Findings
+    without a ``file_path`` (cross-cutting / repo-level) keep their full hours.
+    """
+    if not items:
+        return 0.0, 0.0
+    raw = 0.0
+    standalone = 0.0
+    by_file: dict[str, float] = {}
+    for i in items:
+        eff = float(i.get("effort_hours") or 0.0)
+        raw += eff
+        fp = i.get("file_path")
+        if not fp:
+            standalone += eff
+        else:
+            by_file[fp] = by_file.get(fp, 0.0) + eff
+    capped = standalone + sum(min(v, per_file_cap_hours) for v in by_file.values())
+    return round(raw, 1), round(capped, 1)
+
 
 def _items_from_findings(findings: list[Any]) -> list[dict[str, Any]]:
     return [
@@ -54,11 +89,25 @@ def format_roadmap_phase_annual_display(
         or total >= PHASE_ABSURD_STACKED_TOTAL_USD
     ):
         return (
-            f"≤${PHASE_DISPLAY_CAP_USD:,.0f}*",
-            f"*Nominal stacked sum ${total:,.0f}; display caps heuristic-heavy aggregates. "
-            f"Machine-readable outputs keep exact `annual_cost` per finding.*",
+            f"≤${PHASE_DISPLAY_CAP_USD:,.0f}* (raw ${_short_usd(total)})",
+            f"*Cap fires when stacked sum exceeds ${PHASE_DISPLAY_CAP_USD:,.0f} "
+            "AND the phase is heuristic-heavy (≥55% severity-heuristic basis) or "
+            f"absurd (>${PHASE_ABSURD_STACKED_TOTAL_USD:,.0f}). The raw stacked "
+            "sum over-counts because severity-heuristic costs lack churn / manual "
+            "calibration. Machine-readable outputs keep exact `annual_cost` per "
+            "finding.*",
         )
     return f"${total:,.0f}", None
+
+
+def _short_usd(amount: float) -> str:
+    """Compact USD format for inline display: 520380 → '520k', 1_250_000 → '1.3M'."""
+    a = float(amount)
+    if a >= 1_000_000:
+        return f"{a / 1_000_000:.1f}M"
+    if a >= 1_000:
+        return f"{a / 1_000:.0f}k"
+    return f"{a:.0f}"
 
 
 def format_aggregate_scan_annual_display(

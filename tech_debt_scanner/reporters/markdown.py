@@ -20,10 +20,12 @@ from tech_debt_scanner.reporters.cost_basis_text import (
     format_cost_basis_summary,
 )
 from tech_debt_scanner.reporters.economics_display import (
+    PHASE_PER_FILE_EFFORT_CAP_HOURS,
     format_aggregate_scan_annual_display,
     format_roadmap_phase_annual_display,
     format_row_annual_cost_display,
     format_work_packets_total_display,
+    phase_effort_hours_with_per_file_cap,
 )
 
 if TYPE_CHECKING:
@@ -327,14 +329,19 @@ class MarkdownReporter:
             items = road.get(phase, [])
             if not items:
                 continue
-            total_effort = sum(i["effort_hours"] for i in items)
+            raw_effort, capped_effort = phase_effort_hours_with_per_file_cap(items)
+            effort_display = (
+                f"{capped_effort:.0f} hours (raw {raw_effort:.0f}h, per-file capped)"
+                if capped_effort < raw_effort
+                else f"{capped_effort:.0f} hours"
+            )
             agg_cost, agg_note = format_roadmap_phase_annual_display(items)
             if agg_note:
                 economics_notes.append(agg_note)
             lines.append(f"### {label}")
             lines.append("")
             lines.append(
-                f"**Items:** {len(items)} | **Total Effort:** {total_effort:.0f} hours "
+                f"**Items:** {len(items)} | **Total Effort:** {effort_display} "
                 f"| **Estimated Annual (aggregate):** {agg_cost}"
             )
             lines.append("")
@@ -489,15 +496,30 @@ class MarkdownReporter:
         )
         lines.append("")
 
+        lines.append("---")
+        lines.append("")
+        lines.append("### Roadmap calibration")
+        lines.append("")
+        lines.append(
+            "> **Effort hours**: per-file capped at "
+            f"{PHASE_PER_FILE_EFFORT_CAP_HOURS:.0f}h (one engineer-week). Multiple "
+            "findings on the same file share a single refactor pass (setup, "
+            "context, review, tests). The \"raw\" figure is the un-capped stacked "
+            "sum and over-counts shared context. JSON / NDJSON outputs preserve "
+            "exact per-finding `effort_hours`."
+        )
+        lines.append("")
+        lines.append(
+            "> **Roadmap bucketing**: a file's stacked effort (not per-finding "
+            "hours) decides whether its findings land in Short-Term or Long-Term. "
+            "Quick wins remain ROI-driven per finding."
+        )
+        lines.append("")
         if economics_notes:
-            lines.append("---")
-            lines.append("")
-            lines.append("### Annual cost calibration")
-            lines.append("")
             lines.append(
-                "> Human-facing Markdown/console totals may cap stacked **severity heuristic** "
-                "estimates when they exceed calibrated thresholds; JSON payloads keep exact "
-                "numeric fields per finding."
+                "> **Annual cost**: human-facing totals may cap stacked **severity "
+                "heuristic** estimates when they exceed calibrated thresholds; "
+                "JSON payloads keep exact numeric fields per finding."
             )
             lines.append("")
             for note in dict.fromkeys(economics_notes):
