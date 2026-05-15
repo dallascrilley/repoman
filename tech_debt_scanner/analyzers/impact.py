@@ -320,8 +320,15 @@ class ImpactAnalyzer:
                 f.evidence.append(msg)
 
         if n > 0:
+            result.micro_repo_cap_findings_adjusted = n
+            trigger_parts = [f"scanned_files≤{cfg.max_files_inclusive}"]
+            if lines_cap is not None:
+                trigger_parts.append(f"scanned_lines≤{lines_cap}")
+            trigger = ", ".join(trigger_parts)
             result.scan_notes.append(
-                f"Micro-repo scale cap (td-191b4a): adjusted severity on {n} finding(s)."
+                f"Micro-repo scale cap (td-191b4a): lowered severity on {n} finding(s) "
+                f"matching rules listed in impact.micro_repo_severity_caps.capped_rules "
+                f"(trigger: {trigger})."
             )
 
     def _strip_computed_cost_annotations(self, finding: DebtFinding) -> None:
