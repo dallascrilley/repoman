@@ -227,6 +227,52 @@ def test_pr_review_low_signal_generic_hint_when_no_scan_note() -> None:
     assert "**Include-dir hint**" in out
     assert "--include-dirs src tests" in out
 
+def test_pr_review_defaults_unknown_scan_quality_to_high() -> None:
+    reporter = PRReviewReporter()
+    result = MagicMock()
+    result.baseline_diff = None
+    result.findings = []
+    result.scan_quality = "mystery"
+    result.scan_quality_reasons = []
+
+    out = reporter.report(result)
+
+    assert "### Scan signal: 🟢 **HIGH**" in out
+    assert "**Include-dir hint**" not in out
+
+
+def test_pr_review_omits_extra_actionable_and_advisory_rows() -> None:
+    reporter = PRReviewReporter()
+    result = MagicMock()
+    result.baseline_diff = MagicMock()
+    actionable = [
+        _fake_finding(
+            Severity.CRITICAL if idx % 2 == 0 else Severity.HIGH,
+            fingerprint=f"fp-action-{idx}",
+        )
+        for idx in range(11)
+    ]
+    advisory = [
+        _fake_finding(
+            Severity.MEDIUM if idx % 2 == 0 else Severity.LOW,
+            file_path=f"src/advisory_{idx}.py",
+            line_start=idx + 1,
+            fingerprint=f"fp-advisory-{idx}",
+        )
+        for idx in range(6)
+    ]
+    result.baseline_diff.new_findings = actionable + advisory
+    result.scan_quality = "high"
+    result.scan_quality_reasons = []
+
+    out = reporter.report(result)
+
+    assert out.count("**[CRITICAL]**") == 6
+    assert out.count("**[HIGH]**") == 4
+    assert "*(1 more actionable findings omitted)*" in out
+    assert out.count("— `src/advisory_") == 5
+    assert "- *(1 more advisory findings omitted)*" in out
+
 
 # ── CLI integration ────────────────────────────────────────────────────
 
