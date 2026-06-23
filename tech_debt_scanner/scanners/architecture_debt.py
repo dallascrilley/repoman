@@ -438,9 +438,10 @@ class ArchitectureDebtScanner(BaseScanner):
         """Detect outdated technology usage."""
         findings: list[DebtFinding] = []
 
-        # Check for Python 2 patterns
+        # Check for Python 2 patterns. Keep matches statement-shaped so help/doc strings
+        # mentioning "print ..." do not get flagged as legacy syntax.
         py2_patterns = {
-            r"print\s+[^(]": "Python 2 print statement (use print() function)",
+            r"(?m)^\s*print\s+[^\(\n][^\n]*$": "Python 2 print statement (use print() function)",
             r"except\s+\w+\s*,\s*\w+": "Python 2 exception syntax (use 'except X as e')",
             r"\.has_key\(": "Python 2 dict.has_key() (use 'in' operator)",
             r"unicode\(": "Python 2 unicode() call",
