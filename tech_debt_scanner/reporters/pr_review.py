@@ -121,9 +121,7 @@ class PRReviewReporter:
                 lines.append(f"- **Rule:** `{f.rule}`")
                 if f.remediation:
                     lines.append(f"- **Remediation:** {f.remediation}")
-                lines.append(
-                    f"- **Confidence tier:** {f.confidence_tier}"
-                )
+                lines.append(f"- **Confidence tier:** {f.confidence_tier}")
                 lines.append(f"- **Fingerprint:** `{f.fingerprint}`")
                 lines.append("")
             if len(actionable) > 10:

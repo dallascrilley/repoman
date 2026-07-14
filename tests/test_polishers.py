@@ -265,7 +265,9 @@ def _fake_scan_result(findings: list):
     r.findings = list(findings)
     r.quick_wins = list(findings)
     r.roadmap = {
-        "quick_wins": [{"fingerprint": f.fingerprint, "title": f.title} for f in findings],
+        "quick_wins": [
+            {"fingerprint": f.fingerprint, "title": f.title} for f in findings
+        ],
         "short_term": [],
         "long_term": [],
         "advisory": [],
@@ -319,7 +321,9 @@ def test_orchestrator_writes_filtered_sidecar(tmp_path: Path) -> None:
     assert "fp-bogus" in result.llm_filtered_fingerprints
     assert sidecar.exists()
     rows = [
-        __import__("json").loads(line) for line in sidecar.read_text().splitlines() if line
+        __import__("json").loads(line)
+        for line in sidecar.read_text().splitlines()
+        if line
     ]
     assert rows[0]["fingerprint"] == "fp-bogus"
     assert "TODO" in rows[0]["bogus_reason"]
@@ -370,8 +374,7 @@ def test_apply_filter_view_strips_findings_quick_wins_and_roadmap() -> None:
     assert fps == {"fp-keep"}
     assert {f.fingerprint for f in result.quick_wins} == {"fp-keep"}
     assert all(
-        item["fingerprint"] == "fp-keep"
-        for item in result.roadmap["quick_wins"]
+        item["fingerprint"] == "fp-keep" for item in result.roadmap["quick_wins"]
     )
 
 
@@ -382,10 +385,6 @@ def test_apply_filter_view_is_no_op_when_filter_set_empty() -> None:
     result = _fake_scan_result(findings)
     apply_filter_view(result)
     assert len(result.findings) == 1
-
-
-# Re-import for the test_orchestrator_polish_failure helper above
-from tech_debt_scanner.polishers.base import PolishedText  # noqa: E402  (test helper)
 
 
 # ── OpenRouter polisher (default provider; no SDK) ──────────────────────────
@@ -468,7 +467,11 @@ def test_openrouter_polisher_falls_back_to_json_object_on_400() -> None:
         if call_count["n"] == 1:
             assert payload["response_format"]["type"] == "json_schema"
             raise urllib.error.HTTPError(
-                url, 400, "schema not supported", {}, None  # type: ignore[arg-type]
+                url,
+                400,
+                "schema not supported",
+                {},
+                None,  # type: ignore[arg-type]
             )
         assert payload["response_format"] == {"type": "json_object"}
         return _openrouter_fake_response(
@@ -567,7 +570,11 @@ def test_markdown_reporter_hides_llm_filtered_findings(tmp_path: Path) -> None:
         pytest.skip("scan produced no findings; cannot exercise filter wire")
     # Pick a critical or high finding to filter; if none, fall back to first.
     target = next(
-        (f for f in result.findings if str(f.severity.value).lower() in {"critical", "high"}),
+        (
+            f
+            for f in result.findings
+            if str(f.severity.value).lower() in {"critical", "high"}
+        ),
         result.findings[0],
     )
     drop_fp = target.fingerprint
@@ -596,7 +603,11 @@ def test_markdown_reporter_substitutes_polished_prose(tmp_path: Path) -> None:
     config.project_root = Path(__file__).resolve().parents[1]
     result = TechDebtScanner(config).run()
     target = next(
-        (f for f in result.findings if str(f.severity.value).lower() in {"critical", "high"}),
+        (
+            f
+            for f in result.findings
+            if str(f.severity.value).lower() in {"critical", "high"}
+        ),
         result.findings[0] if result.findings else None,
     )
     if target is None:
@@ -627,7 +638,11 @@ def test_html_reporter_substitutes_polished_prose(tmp_path: Path) -> None:
     config.project_root = Path(__file__).resolve().parents[1]
     result = TechDebtScanner(config).run()
     target = next(
-        (f for f in result.findings if str(f.severity.value).lower() in {"critical", "high"}),
+        (
+            f
+            for f in result.findings
+            if str(f.severity.value).lower() in {"critical", "high"}
+        ),
         result.findings[0] if result.findings else None,
     )
     if target is None:

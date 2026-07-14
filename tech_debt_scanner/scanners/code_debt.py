@@ -98,7 +98,9 @@ class CodeDebtScanner(BaseScanner):
                 else (
                     Severity.HIGH
                     if lines_dup > 200
-                    else Severity.MEDIUM if lines_dup > 50 else Severity.LOW
+                    else Severity.MEDIUM
+                    if lines_dup > 50
+                    else Severity.LOW
                 )
             )
 
@@ -208,7 +210,9 @@ class CodeDebtScanner(BaseScanner):
                     severity = (
                         Severity.CRITICAL
                         if func_cc > 30
-                        else Severity.HIGH if func_cc > 20 else Severity.MEDIUM
+                        else Severity.HIGH
+                        if func_cc > 20
+                        else Severity.MEDIUM
                     )
                     if self._is_test_related_file(file_path):
                         # Test complexity is still signal, but not as urgent as
@@ -561,7 +565,9 @@ class CodeDebtScanner(BaseScanner):
                 severity = (
                     Severity.CRITICAL
                     if class_lines > 2000
-                    else Severity.HIGH if class_lines > 1000 else Severity.MEDIUM
+                    else Severity.HIGH
+                    if class_lines > 1000
+                    else Severity.MEDIUM
                 )
                 start_line = text[:start_pos].count("\n") + 1
                 end_line = start_line + class_lines

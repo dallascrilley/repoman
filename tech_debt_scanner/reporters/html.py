@@ -119,15 +119,13 @@ class HTMLReporter:
         parts: list[str] = []
         parts.append("<!doctype html>")
         parts.append('<html lang="en"><head><meta charset="utf-8">')
-        parts.append(
-            f"<title>Tech Debt Report — {_esc(result.project_name)}</title>"
-        )
+        parts.append(f"<title>Tech Debt Report — {_esc(result.project_name)}</title>")
         parts.append(
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
         )
         parts.append(f"<style>{_CSS}</style></head><body>")
 
-        parts.append(f"<h1>Technical Debt Report</h1>")
+        parts.append("<h1>Technical Debt Report</h1>")
         parts.append(
             f'<div class="meta">'
             f"Project: <strong>{_esc(result.project_name)}</strong> · "
@@ -174,7 +172,7 @@ class HTMLReporter:
         agg_cost, agg_note = format_aggregate_scan_annual_display(result.findings)
         if agg_cost and agg_cost != "—":
             out.append(
-                f'<p><strong>Estimated annual cost (aggregate):</strong> '
+                f"<p><strong>Estimated annual cost (aggregate):</strong> "
                 f"{_esc(agg_cost)}</p>"
             )
         if agg_note:
@@ -183,7 +181,7 @@ class HTMLReporter:
         cb_counts = cost_basis_counts(result.findings)
         if cb_counts:
             out.append(
-                '<p><strong>Cost basis distribution:</strong> '
+                "<p><strong>Cost basis distribution:</strong> "
                 f"{_esc(format_cost_basis_summary(cb_counts))}</p>"
             )
         return out
@@ -204,8 +202,7 @@ class HTMLReporter:
             out.append("</ul>")
         if result.scan_notes:
             out.append(
-                '<details><summary>Scan notes '
-                f"({len(result.scan_notes)})</summary><ul>"
+                f"<details><summary>Scan notes ({len(result.scan_notes)})</summary><ul>"
             )
             for note in result.scan_notes:
                 out.append(f"<li>{_esc(note)}</li>")
@@ -215,7 +212,7 @@ class HTMLReporter:
     def _roadmap(self, result: "ScanResult") -> list[str]:
         road = result.roadmap
         out = ["<h2>Remediation Roadmap</h2>"]
-        out.append('<table><thead><tr>')
+        out.append("<table><thead><tr>")
         out.append(
             "<th>Phase</th><th class='num'>Items</th>"
             "<th class='num'>Effort (hrs)</th>"
@@ -307,11 +304,7 @@ class HTMLReporter:
             return []
         by_category: dict[str, list] = {}
         for f in result.findings:
-            cat = (
-                f.category.value
-                if hasattr(f.category, "value")
-                else str(f.category)
-            )
+            cat = f.category.value if hasattr(f.category, "value") else str(f.category)
             by_category.setdefault(cat, []).append(f)
 
         out = ["<h2>Findings by Category</h2>"]
@@ -326,7 +319,11 @@ class HTMLReporter:
                 "<th class='num'>Annual $</th></tr></thead><tbody>"
             )
             for f in items:
-                sev = f.severity.value if hasattr(f.severity, "value") else str(f.severity)
+                sev = (
+                    f.severity.value
+                    if hasattr(f.severity, "value")
+                    else str(f.severity)
+                )
                 loc = f.file_path or "—"
                 if getattr(f, "line_start", None):
                     loc = f"{loc}:{f.line_start}"

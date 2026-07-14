@@ -372,9 +372,7 @@ def test_python_src_layout_roots_runs_before_package_marker_strategy(
         include_dirs=["src"],
         include_extensions=[".py"],
     )
-    names = [
-        s.name for s in FileCollector(cfg)._workspace_root_strategies()
-    ]  # noqa: SLF001
+    names = [s.name for s in FileCollector(cfg)._workspace_root_strategies()]  # noqa: SLF001
     assert names.index("python-src-layout-roots") < names.index("package-marker-roots")
 
 

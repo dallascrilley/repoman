@@ -30,7 +30,8 @@ jobs:
       - run: pnpm test -- --coverage
       - run: pnpm exec vitest run apps/etl
       - run: pnpm exec playwright test
-""".strip() + "\n",
+""".strip()
+        + "\n",
         encoding="utf-8",
     )
     cfg = ScannerConfig(project_root=tmp_path)
@@ -57,7 +58,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: curl -fsSL https://example.com/health
-""".strip() + "\n",
+""".strip()
+        + "\n",
         encoding="utf-8",
     )
     cfg = ScannerConfig(project_root=tmp_path)
@@ -86,7 +88,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-""".strip() + "\n",
+""".strip()
+        + "\n",
         encoding="utf-8",
     )
     cfg = ScannerConfig(project_root=tmp_path)
@@ -112,7 +115,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: dokploy deploy production
-""".strip() + "\n",
+""".strip()
+        + "\n",
         encoding="utf-8",
     )
     cfg = ScannerConfig(project_root=tmp_path)
@@ -140,7 +144,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: curl -I https://example.com/status
       - run: pnpm build
-""".strip() + "\n",
+""".strip()
+        + "\n",
         encoding="utf-8",
     )
     cfg = ScannerConfig(project_root=tmp_path)

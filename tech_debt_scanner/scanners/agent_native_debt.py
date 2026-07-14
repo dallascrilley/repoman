@@ -380,7 +380,7 @@ class AgentNativeDebtScanner(BaseScanner):
                 {
                     "action_name": a["action_name"],
                     "action_type": a["action_type"],
-                    "location": f'{a["file_path"]}:{a["line_number"]}',
+                    "location": f"{a['file_path']}:{a['line_number']}",
                     "agent_tool": (
                         "CLI/SDK available"
                         if a["is_agent_accessible"]
@@ -407,7 +407,9 @@ class AgentNativeDebtScanner(BaseScanner):
             else (
                 Severity.HIGH
                 if gap_pct > 30
-                else Severity.MEDIUM if gap_pct > 15 else Severity.LOW
+                else Severity.MEDIUM
+                if gap_pct > 15
+                else Severity.LOW
             )
         )
 
@@ -579,7 +581,9 @@ class AgentNativeDebtScanner(BaseScanner):
             severity = (
                 Severity.HIGH
                 if swallowed_count > 10
-                else Severity.MEDIUM if swallowed_count > 3 else Severity.LOW
+                else Severity.MEDIUM
+                if swallowed_count > 3
+                else Severity.LOW
             )
             findings.append(
                 self._make_finding(
@@ -1134,7 +1138,9 @@ class AgentNativeDebtScanner(BaseScanner):
             severity = (
                 Severity.HIGH
                 if len(hidden) > 20
-                else Severity.MEDIUM if len(hidden) > 10 else Severity.LOW
+                else Severity.MEDIUM
+                if len(hidden) > 10
+                else Severity.LOW
             )
             findings.append(
                 self._make_finding(
@@ -1196,7 +1202,7 @@ class AgentNativeDebtScanner(BaseScanner):
                         {
                             "action_name": action["action_name"],
                             "action_type": action["action_type"],
-                            "location": f'{action["file_path"]}:{action["line_number"]}',
+                            "location": f"{action['file_path']}:{action['line_number']}",
                             "has_type_hints": access["has_type_hints"],
                             "has_json_output": access["has_json_output"],
                         }
@@ -1206,7 +1212,9 @@ class AgentNativeDebtScanner(BaseScanner):
             severity = (
                 Severity.HIGH
                 if len(undiscoverable) > 10
-                else Severity.MEDIUM if len(undiscoverable) > 3 else Severity.LOW
+                else Severity.MEDIUM
+                if len(undiscoverable) > 3
+                else Severity.LOW
             )
             findings.append(
                 self._make_finding(
@@ -1302,7 +1310,9 @@ class AgentNativeDebtScanner(BaseScanner):
             severity = (
                 Severity.HIGH
                 if len(void_functions) > 15
-                else Severity.MEDIUM if len(void_functions) > 5 else Severity.LOW
+                else Severity.MEDIUM
+                if len(void_functions) > 5
+                else Severity.LOW
             )
             findings.append(
                 self._make_finding(

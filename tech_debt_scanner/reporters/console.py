@@ -79,7 +79,9 @@ class ConsoleReporter:
             score_color = (
                 "green"
                 if score.total >= 800
-                else "yellow" if score.total >= 600 else "red"
+                else "yellow"
+                if score.total >= 600
+                else "red"
             )
 
         banner_prefix = ""
@@ -119,7 +121,9 @@ class ConsoleReporter:
         health_border = (
             "green"
             if result.scan_quality == "high"
-            else "yellow" if result.scan_quality == "medium" else "red"
+            else "yellow"
+            if result.scan_quality == "medium"
+            else "red"
         )
         console.print(
             Panel(
@@ -137,7 +141,9 @@ class ConsoleReporter:
                     border_style=(
                         "green"
                         if result.scan_quality == "high"
-                        else "yellow" if result.scan_quality == "medium" else "red"
+                        else "yellow"
+                        if result.scan_quality == "medium"
+                        else "red"
                     ),
                 )
             )
@@ -221,7 +227,9 @@ class ConsoleReporter:
             diff_style = (
                 "green"
                 if diff.new_count == 0
-                else "yellow" if diff.new_count < 5 else "red"
+                else "yellow"
+                if diff.new_count < 5
+                else "red"
             )
             diff_panel = Panel(
                 Text("\n".join(lines), justify="left"),
@@ -351,13 +359,13 @@ class ConsoleReporter:
                 conf_style = (
                     "green"
                     if f_rep.confidence_tier == "strong"
-                    else "yellow" if f_rep.confidence_tier == "moderate" else "red"
+                    else "yellow"
+                    if f_rep.confidence_tier == "moderate"
+                    else "red"
                 )
                 # Prefer polished prose when the orchestrator wrote one for
                 # this fingerprint — raw stays on the finding for fallback.
-                pol = result.llm_polished.get(
-                    getattr(f_rep, "fingerprint", "") or ""
-                )
+                pol = result.llm_polished.get(getattr(f_rep, "fingerprint", "") or "")
                 if pol and pol.get("title"):
                     title_disp = pol["title"]
                     self._polished_count += 1
@@ -444,7 +452,7 @@ class ConsoleReporter:
             calibration_notes.append(
                 f"Effort: per-file cap of {PHASE_PER_FILE_EFFORT_CAP_HOURS:.0f}h "
                 "applied — multiple findings on one file share a single refactor "
-                "pass. \"raw\" is the un-capped stacked sum."
+                'pass. "raw" is the un-capped stacked sum.'
             )
         if roadmap_cost_notes:
             calibration_notes.extend(dict.fromkeys(roadmap_cost_notes))
@@ -576,7 +584,6 @@ class ConsoleReporter:
 
         console.print()
 
-
     def _report_plain(self, result: "ScanResult") -> None:
         """Plain text fallback when rich is not available."""
         print("=" * 60)
@@ -675,7 +682,7 @@ class ConsoleReporter:
             f"  {'Category':<20} {'Items':>6} {'Crit':>6} {'High':>6} {'Med':>6} {'Low':>6}"
         )
         self._print_complexity_scope_breakdown_plain(result)
-        print(f"  {'-'*55}")
+        print(f"  {'-' * 55}")
 
         for cat in DebtCategory:
             items = result.findings_by_category(cat)
@@ -688,7 +695,7 @@ class ConsoleReporter:
                 f"{sum(1 for f in items if f.severity == Severity.LOW):>6}"
             )
 
-        print(f"  {'-'*55}")
+        print(f"  {'-' * 55}")
         print(
             f"  {'TOTAL':<20} {result.total_findings:>6} {result.critical_count:>6} "
             f"{result.high_count:>6} {result.medium_count:>6} {result.low_count:>6}"

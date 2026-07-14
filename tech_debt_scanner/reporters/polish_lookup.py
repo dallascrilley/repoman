@@ -31,9 +31,7 @@ def polished_title(result: Any, fingerprint: str | None, fallback: str) -> str:
     return candidate or fallback
 
 
-def polished_remediation(
-    result: Any, fingerprint: str | None, fallback: str
-) -> str:
+def polished_remediation(result: Any, fingerprint: str | None, fallback: str) -> str:
     entry = _polished(result, fingerprint)
     if entry is None:
         return fallback

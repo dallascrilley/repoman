@@ -34,7 +34,9 @@ OPENROUTER_REFERRER = "https://github.com/dallascrilley/tech-debt-scanner"
 OPENROUTER_TITLE = "tech-debt-scanner"
 
 
-def _post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
+def _post_json(
+    url: str, headers: dict[str, str], payload: dict[str, Any]
+) -> dict[str, Any]:
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=60) as resp:

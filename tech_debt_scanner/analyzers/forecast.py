@@ -107,7 +107,9 @@ class ForecastAnalyzer:
         forecast.trend = (
             "improving"
             if avg_delta > 0.5
-            else "worsening" if avg_delta < -0.5 else "stable"
+            else "worsening"
+            if avg_delta < -0.5
+            else "stable"
         )
         forecast.assumptions.append(
             f"Trend based on {len(scores)} historical scans "
@@ -192,7 +194,9 @@ class ForecastAnalyzer:
                     "risk": (
                         "high"
                         if quarters_to_cross <= 1
-                        else "medium" if quarters_to_cross <= 2 else "low"
+                        else "medium"
+                        if quarters_to_cross <= 2
+                        else "low"
                     ),
                 }
 

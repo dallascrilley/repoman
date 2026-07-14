@@ -137,7 +137,9 @@ class TestingDebtScanner(BaseScanner):
                         severity=(
                             Severity.CRITICAL
                             if coverage_pct < 30
-                            else Severity.HIGH if coverage_pct < 60 else Severity.MEDIUM
+                            else Severity.HIGH
+                            if coverage_pct < 60
+                            else Severity.MEDIUM
                         ),
                         title=f"Low test coverage: {coverage_pct}% (target: {th.min_coverage_pct}%)",
                         description=(
@@ -289,7 +291,9 @@ class TestingDebtScanner(BaseScanner):
             severity = (
                 Severity.CRITICAL
                 if untested_ratio > 50
-                else Severity.HIGH if untested_ratio > 30 else Severity.MEDIUM
+                else Severity.HIGH
+                if untested_ratio > 30
+                else Severity.MEDIUM
             )
             confidence = 0.95
             evidence = []

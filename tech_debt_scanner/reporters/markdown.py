@@ -283,7 +283,11 @@ class MarkdownReporter:
                         else (
                             "B"
                             if score >= 800
-                            else "C" if score >= 700 else "D" if score >= 600 else "F"
+                            else "C"
+                            if score >= 700
+                            else "D"
+                            if score >= 600
+                            else "F"
                         )
                     )
                     lines.append(f"| {q} | {score} ({grade}) |")
@@ -460,7 +464,7 @@ class MarkdownReporter:
                     )
                     lines.append(f"- **Files:** {', '.join(p.files[:5])}")
                     if len(p.files) > 5:
-                        lines.append(f"  *(and {len(p.files)-5} more)*")
+                        lines.append(f"  *(and {len(p.files) - 5} more)*")
                     if p.dependency_notes:
                         lines.append(
                             f"- **Dependencies:** {'; '.join(p.dependency_notes)}"
@@ -514,7 +518,7 @@ class MarkdownReporter:
             "> **Effort hours**: per-file capped at "
             f"{PHASE_PER_FILE_EFFORT_CAP_HOURS:.0f}h (one engineer-week). Multiple "
             "findings on the same file share a single refactor pass (setup, "
-            "context, review, tests). The \"raw\" figure is the un-capped stacked "
+            'context, review, tests). The "raw" figure is the un-capped stacked '
             "sum and over-counts shared context. JSON / NDJSON outputs preserve "
             "exact per-finding `effort_hours`."
         )

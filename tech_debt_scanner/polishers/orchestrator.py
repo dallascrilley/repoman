@@ -77,9 +77,8 @@ def polish_and_filter(
             continue
 
         # Store polished prose for reporters (raw stays on the finding).
-        if (
-            judgment.title != finding.title
-            or judgment.remediation != getattr(finding, "remediation", "")
+        if judgment.title != finding.title or judgment.remediation != getattr(
+            finding, "remediation", ""
         ):
             result.llm_polished[fp] = {
                 "title": judgment.title,

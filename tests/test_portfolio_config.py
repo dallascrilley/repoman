@@ -24,7 +24,8 @@ scan_quality:
   coverage_medium_pct: 70
   coverage_low_pct: 35
   min_candidate_files_for_coverage: 5
-""".strip() + "\n",
+""".strip()
+        + "\n",
         encoding="utf-8",
     )
 
