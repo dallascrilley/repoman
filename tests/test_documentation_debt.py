@@ -61,7 +61,9 @@ def test_api_docs_accept_rest_doc_file(tmp_path: Path) -> None:
     assert findings == []
 
 
-def test_api_docs_flags_routes_without_docs_for_decorator_and_app_patterns(tmp_path: Path) -> None:
+def test_api_docs_flags_routes_without_docs_for_decorator_and_app_patterns(
+    tmp_path: Path,
+) -> None:
     scanner = _scanner(tmp_path)
     scanner.config.thresholds.documentation.require_api_docs = True
     decorator_route = tmp_path / "decorator_api.py"

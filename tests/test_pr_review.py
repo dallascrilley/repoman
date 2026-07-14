@@ -227,6 +227,7 @@ def test_pr_review_low_signal_generic_hint_when_no_scan_note() -> None:
     assert "**Include-dir hint**" in out
     assert "--include-dirs src tests" in out
 
+
 def test_pr_review_defaults_unknown_scan_quality_to_high() -> None:
     reporter = PRReviewReporter()
     result = MagicMock()

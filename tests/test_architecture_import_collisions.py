@@ -33,6 +33,7 @@ def test_import_scan_keeps_plain_local_two_file_cycle(tmp_path: Path) -> None:
 
     assert any(f.rule == "circular-deps" for f in findings)
 
+
 def test_technology_debt_ignores_print_mentions_inside_strings(tmp_path: Path) -> None:
     docs_only = tmp_path / "docs_only.py"
     docs_only.write_text(
@@ -48,7 +49,6 @@ def test_technology_debt_ignores_print_mentions_inside_strings(tmp_path: Path) -
     findings = scanner._scan_technology_debt([docs_only])
 
     assert not any(
-        f.rule == "legacy-pattern"
-        and "Python 2 print statement" in f.title
+        f.rule == "legacy-pattern" and "Python 2 print statement" in f.title
         for f in findings
     )
