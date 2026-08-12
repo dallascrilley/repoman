@@ -10,6 +10,7 @@ from plumbline.analyzers.impact import (
     effective_severity_gate_counts,
     normalize_test_path_weighting_mode,
 )
+from plumbline import __version__
 from plumbline.config import ScannerConfig, format_init_config_yaml
 from plumbline.core import PlumblineScanner
 from plumbline.report_differ import ReportDiffer
@@ -329,7 +330,7 @@ Examples:
         "--version",
         "-v",
         action="version",
-        version="plumbline v1.0.0",
+        version=f"plumbline v{__version__}",
     )
 
     args = parser.parse_args()

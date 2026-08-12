@@ -8,7 +8,7 @@
 
 Point it at a repository and it returns a letter grade, a per-category
 breakdown, and a costed remediation roadmap. Here is Plumbline scanning itself,
-verbatim, on 2026-08-11:
+on 2026-08-11 — abridged to the headline panels, every number unedited:
 
 ```
 ╭──────────────────────────────────────────────────────────────────────────────────────╮
@@ -70,7 +70,7 @@ Plumbline is not published to a package index. Install from a checkout:
 ```bash
 git clone https://github.com/dallascrilley/plumbline.git
 cd plumbline
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
@@ -132,7 +132,12 @@ trend tracking possible at all.
 The score starts at 1000 and deducts severity-weighted points per finding,
 normalized by project size. Each category can lose at most 200 points, and the
 total is capped at 1000. Grades are A at 900 and above, then B at 800, C at 700,
-D at 600, F below that.
+D at 600, F below that — then a severity floor is applied on top of the score:
+one or more critical findings caps the grade at C, five or more caps it at D,
+and ten or more high-severity findings caps it at B. A small repo can score 900+
+and still grade C because a single critical finding is present; the score tells
+you how much debt there is, the floor keeps a high score from hiding a severe
+finding.
 
 | Category | Examples of what it flags |
 |---|---|
@@ -253,7 +258,7 @@ def old_api_wrapper(...):
 ```bash
 # Deep detail on one finding, by ID or by fingerprint
 plumbline --explain code_debt-0001
-plumbline --explain v1:code_debt:duplication:duplication:ce45d5e6:
+plumbline --explain "$FINGERPRINT"   # copy one from the scan output or JSON report
 
 # Issue-ready Markdown packets, all of them or one finding's
 plumbline --format github-issues
@@ -290,7 +295,7 @@ thresholds:
   size: { max_function_lines: 50, max_file_lines: 1000 }
 
 gates:
-  max_debt_score: 700
+  max_debt_score: 640
   max_critical_items: 3
   max_high_items: 10
 
