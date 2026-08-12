@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.scanners.agent_native_debt import AgentNativeDebtScanner
+from repoman.config import ScannerConfig
+from repoman.scanners.agent_native_debt import AgentNativeDebtScanner
 
 
 def test_go_error_branches_with_real_handling_are_not_flagged(tmp_path: Path) -> None:

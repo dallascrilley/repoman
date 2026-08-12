@@ -1,21 +1,21 @@
-# Plumbline
+# RepoMan
 
-**Plumbline — grades a codebase's technical debt and prices the paydown.**
+**RepoMan — grades a codebase's technical debt and prices the paydown.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/dallascrilley/plumbline/ci.yml?branch=main)](https://github.com/dallascrilley/plumbline/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/dallascrilley/repoman/ci.yml?branch=main)](https://github.com/dallascrilley/repoman/actions)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Point it at a repository and it returns a letter grade, a per-category
-breakdown, and a costed remediation roadmap. Here is Plumbline scanning itself,
+breakdown, and a costed remediation roadmap. Here is RepoMan scanning itself,
 on 2026-08-11 — abridged to the headline panels, every number unedited:
 
 ```
 ╭──────────────────────────────────────────────────────────────────────────────────────╮
-│                             Plumbline — Analysis Report                              │
+│                             RepoMan — Analysis Report                              │
 │  Grade/debt computed from 44 scanned file(s) vs 44 candidate-eligible files (100.0%  │
 │                      coverage); inferred/discovered roots: no.                       │
-│                                  Project: plumbline                                  │
+│                                  Project: repoman                                  │
 │              Scanned: 44 files, Candidates: 44 files, Coverage: 100.0%               │
 │                                Lines: 15,518 in 1.2s                                 │
 │                                  Scan quality: HIGH                                  │
@@ -46,7 +46,7 @@ on 2026-08-11 — abridged to the headline panels, every number unedited:
 ╰─────────────┴───────┴────────────────────┴────────────────────────╯
 ```
 
-Yes, Plumbline grades itself an F. The score is a designed scale rather than a
+Yes, RepoMan grades itself an F. The score is a designed scale rather than a
 measurement of anything external, so the honest use of it is a trend line for
 one repository, not a leaderboard across repositories.
 
@@ -61,29 +61,29 @@ phase totals as relative ranking within one scan.
 Every debt conversation I have been in stalls at the same place. Everyone agrees
 the codebase has problems, nobody can say how many, how bad, or what fixing them
 buys. "Refactor the reporting module" does not survive contact with a roadmap
-meeting; "43 findings in `plumbline/utils/`, 289 hours, payback in 2 months"
+meeting; "43 findings in `repoman/utils/`, 289 hours, payback in 2 months"
 does.
 
-So Plumbline is built to produce numbers a skeptical reader can audit rather
+So RepoMan is built to produce numbers a skeptical reader can audit rather
 than numbers that sound authoritative. Every finding carries a stable
 fingerprint, a confidence tier, and the basis its cost estimate came from, and
 the tool tells you when its own scan was too thin to trust.
 
 ## Install
 
-Plumbline is not published to a package index. The PyPI name `plumbline` belongs
-to an unrelated project, so the installable package name here is
-`plumbline-cli`. The console script is still `plumbline`.
+RepoMan is not published to a package index. The PyPI names `repoman` and
+`repoman-cli` belong to unrelated projects, so the installable package name
+here is `repoman-debt`. The console script is `repoman`.
 
 Preferred path ([uv](https://docs.astral.sh/uv/)):
 
 ```bash
-git clone https://github.com/dallascrilley/plumbline.git
-cd plumbline
+git clone https://github.com/dallascrilley/repoman.git
+cd repoman
 uv sync --extra dev
 ```
 
-Then run with `uv run plumbline …`, or activate the environment uv creates.
+Then run with `uv run repoman …`, or activate the environment uv creates.
 
 pip still works if you prefer:
 
@@ -98,34 +98,34 @@ Python 3.10 or newer. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
 # Grade the current repository
-plumbline
+repoman
 
 # Grade another project
-plumbline --project-root ./myapp
+repoman --project-root ./myapp
 
 # Machine-readable output for pipelines
-plumbline --format json
+repoman --format json
 
 # Self-contained HTML report you can open in a browser
-plumbline --format html
+repoman --format html
 
 # Suggest include_dirs for an unfamiliar repository
-plumbline --init-config --project-root .
+repoman --init-config --project-root .
 ```
 
-Reports land in `plumbline-reports/`. The console report is the full picture;
+Reports land in `repoman-reports/`. The console report is the full picture;
 `--format json` and `--format ndjson` are the stable machine contracts.
 
-If the first scan reports low coverage, Plumbline guessed your source roots
+If the first scan reports low coverage, RepoMan guessed your source roots
 wrong. Set them explicitly:
 
 ```bash
-plumbline --include-dirs src lib
+repoman --include-dirs src lib
 ```
 
 ## The design decision worth stealing
 
-Plumbline can optionally route finding prose through an LLM to tighten it, and
+RepoMan can optionally route finding prose through an LLM to tighten it, and
 that LLM is structurally incapable of changing a number. The polisher returns a
 `Judgment`, and the dataclass carries only `title`, `remediation`, `is_bogus`,
 and `bogus_reason`. Severity, file paths, line numbers, costs, and fingerprints
@@ -135,13 +135,13 @@ can do is flag a finding as bogus, and that flag is written to a sidecar
 auditable after the fact.
 
 The contract is `Judgment` in
-[`plumbline/polishers/base.py`](plumbline/polishers/base.py), and the pass runs
-once before any reporter in [`plumbline/core.py`](plumbline/core.py).
+[`repoman/polishers/base.py`](repoman/polishers/base.py), and the pass runs
+once before any reporter in [`repoman/core.py`](repoman/core.py).
 
 The second decision that makes the rest work: findings are identified by a
 semantic fingerprint derived from scanner, rule, subcategory, path, and symbol,
 not by a sequential counter
-([`compute_fingerprint`](plumbline/models.py)). Fingerprints survive line-number
+([`compute_fingerprint`](repoman/models.py)). Fingerprints survive line-number
 churn and re-scan ordering, which is what makes baselines, cross-scan diffs, and
 trend tracking possible at all.
 
@@ -179,7 +179,7 @@ discoverable.
 max high):
 
 ```bash
-plumbline --ci
+repoman --ci
 ```
 
 `--ci` and `--fail-on-critical` do not compose. After a scan, `--ci` exits first,
@@ -192,7 +192,7 @@ the scan itself was too thin to trust, for example zero files scanned or coverag
 below `scan_quality.*`:
 
 ```bash
-plumbline --ci --fail-on-low-signal
+repoman --ci --fail-on-low-signal
 ```
 
 Exit codes:
@@ -208,7 +208,7 @@ Three profiles worth copying:
 **Strict (greenfield).** CI fails if the scan is weak or the gates fail.
 
 ```bash
-plumbline --ci --fail-on-low-signal
+repoman --ci --fail-on-low-signal
 ```
 
 ```yaml
@@ -218,14 +218,14 @@ gates:
   max_high_items: 5
 ```
 
-**Balanced.** Numeric gates only, tuned to your current baseline. `plumbline --ci`.
+**Balanced.** Numeric gates only, tuned to your current baseline. `repoman --ci`.
 
 **Baseline-backed (brownfield).** Known debt is recorded and CI blocks only new
 violations. Gate counts apply to the diff, not the raw scan.
 
 ```bash
-plumbline --baseline-create   # review, then commit .plumbline-baseline.json
-plumbline --baseline --ci
+repoman --baseline-create   # review, then commit .repoman-baseline.json
+repoman --baseline --ci
 ```
 
 The ordered brownfield rollout, with rollback and a recorded dry run, is in
@@ -234,7 +234,7 @@ The ordered brownfield rollout, with rollback and a recorded dry run, is in
 ### Precommit
 
 ```bash
-plumbline --precommit --precommit-scope staged
+repoman --precommit --precommit-scope staged
 ```
 
 Scans changed files only, emits compact NDJSON, and skips history and work-packet
@@ -243,7 +243,7 @@ generation for speed.
 ### PR review
 
 ```bash
-plumbline --pr-review
+repoman --pr-review
 ```
 
 Scans changed files, diffs against the baseline, and prints a Markdown comment
@@ -252,21 +252,21 @@ containing only new or worsened findings.
 ### Baselines and suppressions
 
 ```bash
-plumbline --baseline-create      # accept current state
-plumbline --baseline-update      # fold in newly reviewed findings
-plumbline --baseline-prune       # drop entries no longer found
+repoman --baseline-create      # accept current state
+repoman --baseline-update      # fold in newly reviewed findings
+repoman --baseline-prune       # drop entries no longer found
 
-plumbline --suppress <fingerprint> --reason "Legacy path, rewrite scheduled" \
+repoman --suppress <fingerprint> --reason "Legacy path, rewrite scheduled" \
   --owner "alice@example.com" --expiry 2026-09-01
-plumbline --unsuppress <fingerprint>
-plumbline --show-suppressed
+repoman --unsuppress <fingerprint>
+repoman --show-suppressed
 ```
 
 Every suppression requires a reason and an owner, and can carry an expiry, so
 the exception list stays reviewable. Inline suppression works too:
 
 ```python
-# plumbline-suppress: Legacy compatibility layer, remove in v2.0
+# repoman-suppress: Legacy compatibility layer, remove in v2.0
 def old_api_wrapper(...):
     ...
 ```
@@ -275,15 +275,15 @@ def old_api_wrapper(...):
 
 ```bash
 # Deep detail on one finding, by ID or by fingerprint
-plumbline --explain code_debt-0001
-plumbline --explain "$FINGERPRINT"   # copy one from the scan output or JSON report
+repoman --explain code_debt-0001
+repoman --explain "$FINGERPRINT"   # copy one from the scan output or JSON report
 
 # Issue-ready Markdown packets, all of them or one finding's
-plumbline --format github-issues
-plumbline --issue-target code_debt-0001
+repoman --format github-issues
+repoman --issue-target code_debt-0001
 
 # What changed between two JSON reports
-plumbline --diff report_a.json report_b.json
+repoman --diff report_a.json report_b.json
 ```
 
 IDs like `code_debt-0001` are stable only within one scan. Fingerprints are
@@ -327,7 +327,7 @@ impact:
 ## GitHub Actions
 
 ```yaml
-name: Plumbline
+name: RepoMan
 
 on: [push, pull_request]
 
@@ -342,7 +342,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      - run: plumbline --ci
+      - run: repoman --ci
 ```
 
 Pre-commit hook:
@@ -351,9 +351,9 @@ Pre-commit hook:
 repos:
   - repo: local
     hooks:
-      - id: plumbline
-        name: Plumbline
-        entry: plumbline
+      - id: repoman
+        name: RepoMan
+        entry: repoman
         args: ["--precommit", "--precommit-scope", "staged"]
         language: system
         pass_filenames: false
@@ -365,7 +365,7 @@ What this tool is not, and what you should discount:
 
 - **The 1000-point score is a designed scale, not a measurement.** Weights and
   thresholds were chosen by me. A score of 477 means "this configuration of
-  Plumbline, on this tree, today". Comparing scores across repositories is not
+  RepoMan, on this tree, today". Comparing scores across repositories is not
   supported; comparing one repository to its own history is.
 - **Costs are estimates built on an hourly rate you configure.** They combine
   severity heuristics with git churn and any manual metrics you supply. Findings
@@ -380,10 +380,10 @@ What this tool is not, and what you should discount:
   hashing, complexity comes from radon and lizard, nesting depth uses
   indentation. There are false positives; the Python 2 `print` detector currently
   flags some modern code in this very repository.
-- **Not published to PyPI.** The `plumbline` name there belongs to an unrelated
-  project. This repo installs as package `plumbline-cli` with console script
-  `plumbline`. Install from a checkout (see [Install](#install)).
-- **Plumbline does not pass its own gates.** The `gates:` block in `config.yaml`
+- **Not published to PyPI.** The `repoman` name there belongs to an unrelated
+  project. This repo installs as package `repoman-debt` with console script
+  `repoman`. Install from a checkout (see [Install](#install)).
+- **RepoMan does not pass its own gates.** The `gates:` block in `config.yaml`
   is aspirational, so CI runs the dogfood scan with `--fail-on-low-signal` (the
   scan must produce signal) rather than `--ci` (the repository must pass). I
   would rather ship a truthful red than a tuned green.

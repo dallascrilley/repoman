@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from plumbline.models import DebtScore
+from repoman.models import DebtScore
 
 
 def test_grade_is_capped_at_c_when_critical_findings_exist() -> None:

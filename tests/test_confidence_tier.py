@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

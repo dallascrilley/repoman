@@ -1,6 +1,6 @@
-# Plumbline - Default Configuration
+# RepoMan - Default Configuration
 # Copy this file and customize for your project
-# Usage: plumbline --config my-config.yaml
+# Usage: repoman --config my-config.yaml
 
 # Target scanning configuration
 target:
@@ -11,7 +11,7 @@ target:
   #
   # Example layouts (uncomment + edit to match repo; defaults below often miss flat Py/Go/TS):
   # include_dirs:
-  #   - "plumbline"           # flat Python package beside pyproject.toml
+  #   - "repoman"           # flat Python package beside pyproject.toml
   #   - "internal"                    # Go service (pair with cmd/ as needed)
   #   - "cmd"
   #   - "src"                         # TypeScript / frontend monolith
@@ -20,7 +20,7 @@ target:
   # Python packages + workspace roots — see README "Scan scope".
   # Repo default: scan the shipped package tree. For apps, set src/lib/app (see comments above).
   include_dirs:
-    - "plumbline"
+    - "repoman"
   # Directory name segments to skip anywhere under the tree (not glob paths).
   # Add more for agent hubs, caches, or vendored trees, e.g. artifacts, .cache.
   exclude_dirs:
@@ -194,7 +194,7 @@ scan_quality:
 
 # Reporting
 reporting:
-  output_dir: "plumbline-reports"
+  output_dir: "repoman-reports"
   formats:
     - console
     - json
@@ -210,15 +210,15 @@ reporting:
 # Accountable suppressions
 suppressions:
   enabled: true
-  file: ".plumbline-suppressions.json"
+  file: ".repoman-suppressions.json"
   behavior: "omit"           # omit | downgrade
   default_expiry_days: null  # Number of days until auto-expiry, or null for never
-  enable_inline: true        # Parse # plumbline-suppress / // plumbline-suppress comments
+  enable_inline: true        # Parse # repoman-suppress / // repoman-suppress comments
 
 # Prevention gates (evaluated only when --ci is passed).
 # These are the target this repository is working toward, not its current state:
-# the self-scan sits at 477/1000 with 12 critical, so `plumbline --ci` fails here
-# on purpose. CI runs `plumbline --fail-on-low-signal` instead. Set your own
+# the self-scan sits at 477/1000 with 12 critical, so `repoman --ci` fails here
+# on purpose. CI runs `repoman --fail-on-low-signal` instead. Set your own
 # floors from a first scan, then raise them as debt comes down.
 gates:
   max_debt_score: 640        # Fail when total score is below this (higher is healthier)

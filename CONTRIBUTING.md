@@ -1,12 +1,12 @@
-# Contributing to Plumbline
+# Contributing to RepoMan
 
 Thanks for taking a look. Issues and pull requests are both welcome.
 
 ## Setup
 
 ```bash
-git clone https://github.com/dallascrilley/plumbline.git
-cd plumbline
+git clone https://github.com/dallascrilley/repoman.git
+cd repoman
 # preferred
 uv sync --extra dev
 # or: python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
@@ -21,12 +21,12 @@ Run these before opening a pull request. They are the same four commands
 ruff check .
 black --check .
 pytest
-plumbline --fail-on-low-signal
+repoman --fail-on-low-signal
 ```
 
-`plumbline --fail-on-low-signal` is the dogfood step. It scans this repository
+`repoman --fail-on-low-signal` is the dogfood step. It scans this repository
 and fails only when the scan produced no usable signal. It deliberately does not
-assert that Plumbline passes its own `gates:` thresholds, because it does not.
+assert that RepoMan passes its own `gates:` thresholds, because it does not.
 
 ## Where things live
 

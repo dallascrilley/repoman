@@ -1093,7 +1093,7 @@ wheels = [
 ]
 
 [[package]]
-name = "plumbline"
+name = "repoman"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [

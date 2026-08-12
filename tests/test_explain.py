@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from unittest.mock import MagicMock, patch
 
-from plumbline.cli import _print_explanation
-from plumbline.models import (
+from repoman.cli import _print_explanation
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -39,16 +39,16 @@ def _fake_finding() -> DebtFinding:
 
 def test_explain_finding_by_id(capsys):
     """--explain looks up a finding by its ID."""
-    from plumbline.cli import main
+    from repoman.cli import main
 
     finding = _fake_finding()
     result = MagicMock()
     result.findings = [finding]
     result.suppressed_findings = []
 
-    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
+    with patch("repoman.cli.RepoManScanner") as MockScanner:
         MockScanner.return_value.run.return_value = result
-        with patch("sys.argv", ["plumbline", "--explain", "f-42"]):
+        with patch("sys.argv", ["repoman", "--explain", "f-42"]):
             with pytest.raises(SystemExit) as exc_info:
                 main()
             assert exc_info.value.code == 0
@@ -60,16 +60,16 @@ def test_explain_finding_by_id(capsys):
 
 def test_explain_finding_by_fingerprint(capsys):
     """--explain looks up a finding by its fingerprint."""
-    from plumbline.cli import main
+    from repoman.cli import main
 
     finding = _fake_finding()
     result = MagicMock()
     result.findings = [finding]
     result.suppressed_findings = []
 
-    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
+    with patch("repoman.cli.RepoManScanner") as MockScanner:
         MockScanner.return_value.run.return_value = result
-        with patch("sys.argv", ["plumbline", "--explain", finding.fingerprint]):
+        with patch("sys.argv", ["repoman", "--explain", finding.fingerprint]):
             with pytest.raises(SystemExit) as exc_info:
                 main()
             assert exc_info.value.code == 0
@@ -81,15 +81,15 @@ def test_explain_finding_by_fingerprint(capsys):
 
 def test_explain_unknown_finding(capsys):
     """--explain for an unknown ID exits with error."""
-    from plumbline.cli import main
+    from repoman.cli import main
 
     result = MagicMock()
     result.findings = []
     result.suppressed_findings = []
 
-    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
+    with patch("repoman.cli.RepoManScanner") as MockScanner:
         MockScanner.return_value.run.return_value = result
-        with patch("sys.argv", ["plumbline", "--explain", "unknown-id"]):
+        with patch("sys.argv", ["repoman", "--explain", "unknown-id"]):
             with pytest.raises(SystemExit) as exc_info:
                 main()
             assert exc_info.value.code == 1

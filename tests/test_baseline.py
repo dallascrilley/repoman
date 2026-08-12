@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 
-from plumbline.baseline import BaselineManager
-from plumbline.models import (
+from repoman.baseline import BaselineManager
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -76,8 +76,8 @@ def test_create_baseline(tmp_path: Path):
     assert baseline.total_accepted == 2
 
     # Verify JSON structure
-    data = json.loads((tmp_path / ".plumbline-baseline.json").read_text())
-    assert data["format"] == "plumbline-baseline"
+    data = json.loads((tmp_path / ".repoman-baseline.json").read_text())
+    assert data["format"] == "repoman-baseline"
     assert data["project_name"] == "test-project"
     assert data["stats"]["total_accepted"] == 2
     assert len(data["findings"]) == 2

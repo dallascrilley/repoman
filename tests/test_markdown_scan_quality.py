@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from plumbline.reporters.markdown import MarkdownReporter
+from repoman.reporters.markdown import MarkdownReporter
 
 
 def test_markdown_includes_scan_quality_and_complexity_scope_breakdown() -> None:

@@ -12,7 +12,7 @@ def test_doctor_collect_exits_early_without_instantiating_scanner(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from plumbline.cli import main
+    from repoman.cli import main
 
     pkg = tmp_path / "svc"
     pkg.mkdir()
@@ -20,7 +20,7 @@ def test_doctor_collect_exits_early_without_instantiating_scanner(
     (pkg / "m.py").write_text("print(1)\n", encoding="utf-8")
 
     argv = [
-        "plumbline",
+        "repoman",
         "--doctor-collect",
         "--project-root",
         str(tmp_path),
@@ -38,7 +38,7 @@ def test_doctor_collect_exits_early_without_instantiating_scanner(
         constructed.append(True)
         raise AssertionError("full scanner should never start in doctor-collect mode")
 
-    with patch("plumbline.cli.PlumblineScanner", side_effect=ctor):
+    with patch("repoman.cli.RepoManScanner", side_effect=ctor):
         with patch("sys.argv", argv):
             with pytest.raises(SystemExit) as ei:
                 main()

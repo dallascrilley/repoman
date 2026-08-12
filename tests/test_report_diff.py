@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-from plumbline.report_differ import ReportDiffer
+from repoman.report_differ import ReportDiffer
 
 # ── Test Helpers ───────────────────────────────────────────────────────
 

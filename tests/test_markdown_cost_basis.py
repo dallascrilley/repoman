@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from plumbline.reporters.markdown import MarkdownReporter
+from repoman.reporters.markdown import MarkdownReporter
 
 
 def _finding(

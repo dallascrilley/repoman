@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from plumbline.dedupe import (
+from repoman.dedupe import (
     deduplicate_findings_by_fingerprint,
     deduplicate_project_scope_by_rule_title,
 )
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

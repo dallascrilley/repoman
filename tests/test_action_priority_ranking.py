@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from plumbline.analyzers.impact import (
+from repoman.analyzers.impact import (
     action_priority_sort_key,
     action_priority_tuple,
     roadmap_item_action_priority_key,
 )
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

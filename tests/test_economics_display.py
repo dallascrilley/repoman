@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from plumbline.reporters.economics_display import (
+from repoman.reporters.economics_display import (
     PHASE_DISPLAY_CAP_USD,
     PHASE_PER_FILE_EFFORT_CAP_HOURS,
     format_roadmap_phase_annual_display,

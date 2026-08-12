@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.analyzers.impact import ImpactAnalyzer
-from plumbline.config import ScannerConfig
-from plumbline.models import (
+from repoman.analyzers.impact import ImpactAnalyzer
+from repoman.config import ScannerConfig
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from plumbline.utils.file_utils import build_scan_scope_banner
+from repoman.utils.file_utils import build_scan_scope_banner
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
