@@ -273,7 +273,7 @@ class PlumblineScanner:
             total_lines += len(lines)
         result.total_lines_scanned = total_lines
 
-        # Step 3: Run scanners (skip when scope is empty — repo-wide heuristic noise TD-7f231a)
+        # Step 3: Run scanners (skip when scope is empty — avoids repo-wide heuristic noise)
         if len(files) == 0:
             result.scan_notes.append(
                 "**Scope:** No matching source files under target.include_dirs / "

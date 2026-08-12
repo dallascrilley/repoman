@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] — 2026-08-12
 
 ### Changed
 
@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private tracker identifiers no longer leak into user-facing output. The micro-repo cap scan note read `Micro-repo scale cap (td-191b4a): …`; it now reads `Micro-repo scale cap: …`.
 - `ruff check .` passes: removed a duplicated `PolishedText` import in `tests/test_polishers.py` and an f-string with no placeholders in `plumbline/reporters/html.py`.
 - Docs and CI workflow: `--fail-on-critical` is not applied when `--ci` is used; document exit order, gates, and CI policy profiles in `README.md` / [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- README now documents the severity grade floor (critical findings cap the grade at C, five or more at D, ten or more high-severity at B), which previously contradicted the score-only grade scale on repos with few findings but one critical.
+- `--version` is derived from `plumbline.__version__` instead of a second hardcoded string.
+- README's `config.yaml` excerpt matches the shipped gates (`max_debt_score: 640`), and the `--explain` example uses a placeholder instead of a fingerprint that no longer exists.
 
 ## [1.0.0] — 2026-05-13
 
@@ -42,4 +45,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Core pipeline deduplicates findings by fingerprint before impact scoring
 - Dev tooling: Black pinned to 26.x for local/CI parity
 
+[1.1.0]: https://github.com/dallascrilley/plumbline/releases/tag/v1.1.0
 [1.0.0]: https://github.com/dallascrilley/plumbline/releases/tag/v1.0.0
