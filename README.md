@@ -1,6 +1,6 @@
-# RepoMan
-
-**RepoMan — grades a codebase's technical debt and prices the paydown.**
+<h1 align="center">
+  <img src="docs/brand/variants/repoman-lockup.png" alt="RepoMan — Grade the debt. Price the paydown." width="640">
+</h1>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/dallascrilley/repoman/ci.yml?branch=main)](https://github.com/dallascrilley/repoman/actions)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
@@ -406,6 +406,8 @@ commit.
 finding model, fingerprint schema, baseline and suppression formats, and the
 output contract for each mode. [CONTRIBUTING.md](CONTRIBUTING.md) covers the
 changelog discipline for changes that move the numbers.
+[docs/brand/BRAND.md](docs/brand/BRAND.md) documents the RepoMan mascot and
+logo variants.
 
 ## License
 
