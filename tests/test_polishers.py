@@ -8,18 +8,17 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tech_debt_scanner.polishers.base import (
+from plumbline.polishers.base import (
     NullPolisher,
     PolishedText,
     PolishInput,
 )
-from tech_debt_scanner.polishers.cache import PolishCache
-from tech_debt_scanner.polishers.gemini import (
+from plumbline.polishers.cache import PolishCache
+from plumbline.polishers.gemini import (
     DEFAULT_MODEL_ID,
     GeminiPolisher,
     RESPONSE_SCHEMA,
 )
-
 
 # ── Null polisher ──────────────────────────────────────────────────────────
 
@@ -174,21 +173,21 @@ def test_default_model_id_is_gemini_3_1_flash() -> None:
 
 
 def test_scanner_skips_polisher_when_disabled(tmp_path: Path) -> None:
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
 
     config = ScannerConfig()
     config.project_root = tmp_path
     config.llm_polish_enabled = False
-    scanner = TechDebtScanner(config)
+    scanner = PlumblineScanner(config)
     assert scanner._polisher is None
 
 
 def test_scanner_skips_polisher_when_enabled_but_no_api_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
 
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
@@ -197,7 +196,7 @@ def test_scanner_skips_polisher_when_enabled_but_no_api_key(
     config = ScannerConfig()
     config.project_root = tmp_path
     config.llm_polish_enabled = True  # default provider = openrouter
-    scanner = TechDebtScanner(config)
+    scanner = PlumblineScanner(config)
     assert scanner._polisher is None
     captured = capsys.readouterr()
     assert "OPENROUTER_API_KEY" in captured.out
@@ -213,8 +212,8 @@ def test_scanner_warns_when_polish_on_but_no_human_format(
     the user asks for polish with only machine outputs, warn — otherwise it
     looks like a silent no-op (the sidecar still writes if anything is flagged
     bogus, but polished prose has no consumer)."""
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "dummy")
 
@@ -222,7 +221,7 @@ def test_scanner_warns_when_polish_on_but_no_human_format(
     config.project_root = tmp_path
     config.llm_polish_enabled = True
     config.output_formats = ["json", "ndjson"]  # no human reporter
-    TechDebtScanner(config)
+    PlumblineScanner(config)
     captured = capsys.readouterr()
     assert "no visible effect" in captured.out
 
@@ -265,7 +264,9 @@ def _fake_scan_result(findings: list):
     r.findings = list(findings)
     r.quick_wins = list(findings)
     r.roadmap = {
-        "quick_wins": [{"fingerprint": f.fingerprint, "title": f.title} for f in findings],
+        "quick_wins": [
+            {"fingerprint": f.fingerprint, "title": f.title} for f in findings
+        ],
         "short_term": [],
         "long_term": [],
         "advisory": [],
@@ -278,7 +279,7 @@ def _fake_scan_result(findings: list):
 def test_orchestrator_only_runs_polisher_on_critical_and_high() -> None:
     """Medium and low findings are skipped — they can't be 'dressed up as
     critical' by definition, so we don't spend tokens on them."""
-    from tech_debt_scanner.polishers.orchestrator import polish_and_filter
+    from plumbline.polishers.orchestrator import polish_and_filter
 
     findings = [
         _fake_finding("fp-c", "critical thing", "critical"),
@@ -301,7 +302,7 @@ def test_orchestrator_only_runs_polisher_on_critical_and_high() -> None:
 def test_orchestrator_writes_filtered_sidecar(tmp_path: Path) -> None:
     """Bogus findings land in the sidecar JSONL with reason + fingerprint
     so a user can audit what the LLM hid."""
-    from tech_debt_scanner.polishers.orchestrator import polish_and_filter
+    from plumbline.polishers.orchestrator import polish_and_filter
 
     finding = _fake_finding(
         "fp-bogus", "Comment near `# TODO` in test file", "critical"
@@ -319,7 +320,9 @@ def test_orchestrator_writes_filtered_sidecar(tmp_path: Path) -> None:
     assert "fp-bogus" in result.llm_filtered_fingerprints
     assert sidecar.exists()
     rows = [
-        __import__("json").loads(line) for line in sidecar.read_text().splitlines() if line
+        __import__("json").loads(line)
+        for line in sidecar.read_text().splitlines()
+        if line
     ]
     assert rows[0]["fingerprint"] == "fp-bogus"
     assert "TODO" in rows[0]["bogus_reason"]
@@ -329,7 +332,7 @@ def test_orchestrator_writes_filtered_sidecar(tmp_path: Path) -> None:
 def test_orchestrator_polish_failure_does_not_abort_scan() -> None:
     """A raised exception from the polisher on one finding must not abort
     the rest of the pass."""
-    from tech_debt_scanner.polishers.orchestrator import polish_and_filter
+    from plumbline.polishers.orchestrator import polish_and_filter
 
     findings = [
         _fake_finding("fp-1", "A", "critical"),
@@ -357,7 +360,7 @@ def test_orchestrator_polish_failure_does_not_abort_scan() -> None:
 
 
 def test_apply_filter_view_strips_findings_quick_wins_and_roadmap() -> None:
-    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
+    from plumbline.polishers.orchestrator import apply_filter_view
 
     findings = [
         _fake_finding("fp-keep", "keep", "critical"),
@@ -370,22 +373,17 @@ def test_apply_filter_view_strips_findings_quick_wins_and_roadmap() -> None:
     assert fps == {"fp-keep"}
     assert {f.fingerprint for f in result.quick_wins} == {"fp-keep"}
     assert all(
-        item["fingerprint"] == "fp-keep"
-        for item in result.roadmap["quick_wins"]
+        item["fingerprint"] == "fp-keep" for item in result.roadmap["quick_wins"]
     )
 
 
 def test_apply_filter_view_is_no_op_when_filter_set_empty() -> None:
-    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
+    from plumbline.polishers.orchestrator import apply_filter_view
 
     findings = [_fake_finding("fp-a", "a", "critical")]
     result = _fake_scan_result(findings)
     apply_filter_view(result)
     assert len(result.findings) == 1
-
-
-# Re-import for the test_orchestrator_polish_failure helper above
-from tech_debt_scanner.polishers.base import PolishedText  # noqa: E402  (test helper)
 
 
 # ── OpenRouter polisher (default provider; no SDK) ──────────────────────────
@@ -398,7 +396,7 @@ def _openrouter_fake_response(content: str) -> dict[str, Any]:
 def test_openrouter_polisher_sends_openai_style_request_with_schema() -> None:
     """OpenRouter is OpenAI-compatible; the polisher must POST a chat
     completion with response_format.json_schema pinned to our schema."""
-    from tech_debt_scanner.polishers.openrouter import (
+    from plumbline.polishers.openrouter import (
         OPENROUTER_BASE_URL,
         OpenRouterPolisher,
     )
@@ -441,7 +439,7 @@ def test_openrouter_polisher_sends_openai_style_request_with_schema() -> None:
 def test_openrouter_polisher_clamps_bogus_for_non_critical_severities() -> None:
     """Same client-side guarantee as the Gemini polisher: is_bogus → false
     for any severity other than critical/high, even if the model says true."""
-    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+    from plumbline.polishers.openrouter import OpenRouterPolisher
 
     def fake_post(url, headers, payload):
         return _openrouter_fake_response(
@@ -459,7 +457,7 @@ def test_openrouter_polisher_falls_back_to_json_object_on_400() -> None:
     """Some models don't support strict json_schema. Polisher should retry
     once with the looser json_object response_format."""
     import urllib.error
-    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+    from plumbline.polishers.openrouter import OpenRouterPolisher
 
     call_count = {"n": 0}
 
@@ -487,7 +485,7 @@ def test_openrouter_polisher_keeps_empty_cache_path(tmp_path: Path) -> None:
     ``cache or PolishCache()`` silently dropped the file path on first run,
     so 29 polish calls produced zero cache persistence. Verify the path
     survives constructor injection."""
-    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+    from plumbline.polishers.openrouter import OpenRouterPolisher
 
     cache_path = tmp_path / ".llm_polish_cache.jsonl"
     cache = PolishCache(cache_path)
@@ -506,7 +504,7 @@ def test_gemini_polisher_keeps_empty_cache_path(tmp_path: Path) -> None:
 def test_openrouter_polisher_requires_api_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+    from plumbline.polishers.openrouter import OpenRouterPolisher
 
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     polisher = OpenRouterPolisher(api_key="")
@@ -517,25 +515,25 @@ def test_openrouter_polisher_requires_api_key(
 def test_scanner_builds_openrouter_polisher_by_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
-    from tech_debt_scanner.polishers.openrouter import OpenRouterPolisher
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
+    from plumbline.polishers.openrouter import OpenRouterPolisher
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
     config = ScannerConfig()
     config.project_root = tmp_path
     config.llm_polish_enabled = True
     config.output_formats = ["console"]
-    scanner = TechDebtScanner(config)
+    scanner = PlumblineScanner(config)
     assert isinstance(scanner._polisher, OpenRouterPolisher)
 
 
 def test_scanner_can_still_pick_gemini_provider(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
-    from tech_debt_scanner.polishers.gemini import GeminiPolisher
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
+    from plumbline.polishers.gemini import GeminiPolisher
 
     monkeypatch.setenv("GOOGLE_API_KEY", "key")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
@@ -544,7 +542,7 @@ def test_scanner_can_still_pick_gemini_provider(
     config.llm_polish_enabled = True
     config.llm_polish_provider = "gemini"
     config.output_formats = ["console"]
-    scanner = TechDebtScanner(config)
+    scanner = PlumblineScanner(config)
     assert isinstance(scanner._polisher, GeminiPolisher)
 
 
@@ -554,20 +552,24 @@ def test_scanner_can_still_pick_gemini_provider(
 def test_markdown_reporter_hides_llm_filtered_findings(tmp_path: Path) -> None:
     """After apply_filter_view runs, a finding tagged bogus must not appear
     in the markdown report at all (title, remediation, anywhere)."""
-    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
-    from tech_debt_scanner.reporters.markdown import MarkdownReporter
+    from plumbline.polishers.orchestrator import apply_filter_view
+    from plumbline.reporters.markdown import MarkdownReporter
 
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
 
     config = ScannerConfig()
     config.project_root = Path(__file__).resolve().parents[1]
-    result = TechDebtScanner(config).run()
+    result = PlumblineScanner(config).run()
     if not result.findings:
         pytest.skip("scan produced no findings; cannot exercise filter wire")
     # Pick a critical or high finding to filter; if none, fall back to first.
     target = next(
-        (f for f in result.findings if str(f.severity.value).lower() in {"critical", "high"}),
+        (
+            f
+            for f in result.findings
+            if str(f.severity.value).lower() in {"critical", "high"}
+        ),
         result.findings[0],
     )
     drop_fp = target.fingerprint
@@ -578,9 +580,9 @@ def test_markdown_reporter_hides_llm_filtered_findings(tmp_path: Path) -> None:
 
     md = MarkdownReporter().report(result, tmp_path / "r.md")
     # The filtered title must not appear in the human-facing markdown report.
-    assert unique_marker not in md, (
-        f"Filtered finding title leaked into Markdown output: {unique_marker!r}"
-    )
+    assert (
+        unique_marker not in md
+    ), f"Filtered finding title leaked into Markdown output: {unique_marker!r}"
     # The fingerprint must not appear in any category, quick-wins, or roadmap section.
     assert drop_fp not in md
 
@@ -588,15 +590,19 @@ def test_markdown_reporter_hides_llm_filtered_findings(tmp_path: Path) -> None:
 def test_markdown_reporter_substitutes_polished_prose(tmp_path: Path) -> None:
     """When result.llm_polished has an entry for a finding's fingerprint, the
     Markdown reporter must render the polished title and remediation, not raw."""
-    from tech_debt_scanner.reporters.markdown import MarkdownReporter
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.reporters.markdown import MarkdownReporter
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
 
     config = ScannerConfig()
     config.project_root = Path(__file__).resolve().parents[1]
-    result = TechDebtScanner(config).run()
+    result = PlumblineScanner(config).run()
     target = next(
-        (f for f in result.findings if str(f.severity.value).lower() in {"critical", "high"}),
+        (
+            f
+            for f in result.findings
+            if str(f.severity.value).lower() in {"critical", "high"}
+        ),
         result.findings[0] if result.findings else None,
     )
     if target is None:
@@ -609,9 +615,9 @@ def test_markdown_reporter_substitutes_polished_prose(tmp_path: Path) -> None:
     }
 
     md = MarkdownReporter().report(result, tmp_path / "r.md")
-    assert unique_polished_title in md, (
-        "Polished title from llm_polished map did not reach Markdown output"
-    )
+    assert (
+        unique_polished_title in md
+    ), "Polished title from llm_polished map did not reach Markdown output"
     # Raw title should be replaced wherever it would have been rendered.
     # (Allow raw if the finding appears in a place we haven't wired yet —
     # but at minimum the polished version must show up somewhere.)
@@ -619,15 +625,19 @@ def test_markdown_reporter_substitutes_polished_prose(tmp_path: Path) -> None:
 
 def test_html_reporter_substitutes_polished_prose(tmp_path: Path) -> None:
     """Same end-to-end check for the HTML reporter."""
-    from tech_debt_scanner.reporters.html import HTMLReporter
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.reporters.html import HTMLReporter
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
 
     config = ScannerConfig()
     config.project_root = Path(__file__).resolve().parents[1]
-    result = TechDebtScanner(config).run()
+    result = PlumblineScanner(config).run()
     target = next(
-        (f for f in result.findings if str(f.severity.value).lower() in {"critical", "high"}),
+        (
+            f
+            for f in result.findings
+            if str(f.severity.value).lower() in {"critical", "high"}
+        ),
         result.findings[0] if result.findings else None,
     )
     if target is None:
@@ -645,7 +655,7 @@ def test_polish_lookup_falls_back_when_entry_missing() -> None:
     """The helpers must return the raw fallback when no polished entry exists
     OR when the entry has an empty field — protects against accidental blank
     titles in the output."""
-    from tech_debt_scanner.reporters.polish_lookup import (
+    from plumbline.reporters.polish_lookup import (
         polished_remediation,
         polished_title,
     )
@@ -671,15 +681,15 @@ def test_console_reporter_does_not_require_polisher_for_filter_to_work(
     """The filter pass populates ScanResult fields BEFORE the console reporter
     runs. The reporter need not know about the polisher — it just iterates
     result.findings / quick_wins / roadmap (already pruned by apply_filter_view)."""
-    from tech_debt_scanner.polishers.orchestrator import apply_filter_view
-    from tech_debt_scanner.reporters.console import ConsoleReporter
+    from plumbline.polishers.orchestrator import apply_filter_view
+    from plumbline.reporters.console import ConsoleReporter
 
-    from tech_debt_scanner.config import ScannerConfig
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.config import ScannerConfig
+    from plumbline.core import PlumblineScanner
 
     config = ScannerConfig()
     config.project_root = Path(__file__).resolve().parents[1]
-    result = TechDebtScanner(config).run()
+    result = PlumblineScanner(config).run()
     before = len(result.findings)
     if before == 0:
         pytest.skip("scan produced no findings")
@@ -701,7 +711,7 @@ def test_ndjson_output_is_polisher_agnostic(tmp_path: Path) -> None:
     machine consumers regardless of the flag."""
     import inspect
 
-    from tech_debt_scanner.reporters import ndjson_reporter
+    from plumbline.reporters import ndjson_reporter
 
     src = inspect.getsource(ndjson_reporter)
     assert "polisher" not in src.lower()

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.models import Severity
-from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
+from plumbline.config import ScannerConfig
+from plumbline.models import Severity
+from plumbline.scanners.code_debt import CodeDebtScanner
 
 
 def _complex_function_source() -> str:

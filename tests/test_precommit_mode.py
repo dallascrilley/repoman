@@ -6,16 +6,16 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.core import TechDebtScanner
-from tech_debt_scanner.models import (
+from plumbline.config import ScannerConfig
+from plumbline.core import PlumblineScanner
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     Severity,
 )
-from tech_debt_scanner.reporters.ndjson_reporter import NDJSONReporter
-from tech_debt_scanner.utils.file_utils import FileCollector
+from plumbline.reporters.ndjson_reporter import NDJSONReporter
+from plumbline.utils.file_utils import FileCollector
 
 # ── Helpers ────────────────────────────────────────────────────────────
 
@@ -23,7 +23,7 @@ from tech_debt_scanner.utils.file_utils import FileCollector
 def _cfg(**kwargs) -> ScannerConfig:
     cfg = ScannerConfig.default()
     cfg.project_root = Path.cwd()
-    cfg.include_dirs = ["tests", "tech_debt_scanner"]
+    cfg.include_dirs = ["tests", "plumbline"]
     for k, v in kwargs.items():
         setattr(cfg, k, v)
     return cfg
@@ -136,12 +136,12 @@ def test_collect_changed_filters_to_git_changed_files():
     cfg = _cfg()
     collector = FileCollector(cfg)
 
-    with patch("tech_debt_scanner.utils.git_utils.GitAnalyzer") as MockGit:
+    with patch("plumbline.utils.git_utils.GitAnalyzer") as MockGit:
         mock_git = MagicMock()
         mock_git.get_changed_files.return_value = [
-            "tech_debt_scanner/cli.py",
-            "tech_debt_scanner/README.md",  # excluded by extension
-            "tech_debt_scanner/core.py",
+            "plumbline/cli.py",
+            "plumbline/README.md",  # excluded by extension
+            "plumbline/core.py",
         ]
         MockGit.return_value = mock_git
 
@@ -159,7 +159,7 @@ def test_collect_changed_filters_to_git_changed_files():
 def test_precommit_skips_history_and_work_packets():
     """Precommit mode skips history I/O and work-packet generation."""
     cfg = _cfg(precommit_mode=True, precommit_scope="staged")
-    scanner = TechDebtScanner(cfg)
+    scanner = PlumblineScanner(cfg)
 
     with patch.object(FileCollector, "collect_changed", return_value=[]):
         with patch.object(scanner, "_load_history") as mock_load:
@@ -175,7 +175,7 @@ def test_precommit_skips_history_and_work_packets():
 def test_precommit_uses_changed_file_collection():
     """Precommit mode calls collect_changed instead of collect."""
     cfg = _cfg(precommit_mode=True, precommit_scope="all")
-    scanner = TechDebtScanner(cfg)
+    scanner = PlumblineScanner(cfg)
 
     with patch.object(
         FileCollector, "collect_changed", return_value=[]
@@ -192,10 +192,12 @@ def test_precommit_uses_changed_file_collection():
 
 def test_cli_precommit_flag_sets_config():
     """--precommit sets precommit_mode and disables history."""
-    from tech_debt_scanner.cli import main
+    from plumbline.cli import main
 
-    with patch("tech_debt_scanner.cli.TechDebtScanner") as MockScanner:
-        with patch("sys.argv", ["tds", "--precommit", "--precommit-scope", "unstaged"]):
+    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
+        with patch(
+            "sys.argv", ["plumbline", "--precommit", "--precommit-scope", "unstaged"]
+        ):
             with patch.object(MockScanner.return_value, "run"):
                 with patch.object(MockScanner.return_value, "report"):
                     try:

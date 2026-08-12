@@ -1,10 +1,10 @@
-"""Calibration rules for roadmap / rollup annual $ display (td-d15523)."""
+"""Calibration rules for roadmap / rollup annual $ display."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from tech_debt_scanner.reporters.economics_display import (
+from plumbline.reporters.economics_display import (
     PHASE_DISPLAY_CAP_USD,
     PHASE_PER_FILE_EFFORT_CAP_HOURS,
     format_roadmap_phase_annual_display,

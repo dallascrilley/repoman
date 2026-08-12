@@ -1,19 +1,19 @@
-"""Tests for impact.test_path_weighting (td-490976)."""
+"""Tests for impact.test_path_weighting."""
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
 
-from tech_debt_scanner.analyzers.impact import (
+from plumbline.analyzers.impact import (
     ImpactAnalyzer,
     effective_severity_gate_counts,
     normalize_test_path_weighting_mode,
     scope_score_multiplier,
 )
-from tech_debt_scanner.config import ScannerConfig, PathScopeWeightingConfig
-from tech_debt_scanner.core import TechDebtScanner
-from tech_debt_scanner.models import (
+from plumbline.config import ScannerConfig, PathScopeWeightingConfig
+from plumbline.core import PlumblineScanner
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -115,7 +115,7 @@ def test_check_gates_uses_effective_counts(tmp_path: Path) -> None:
     cfg.project_root = tmp_path
     cfg.gates.max_critical_items = 1
     cfg.impact.test_path_weighting = PathScopeWeightingConfig(mode="lenient")
-    scanner = TechDebtScanner(cfg)
+    scanner = PlumblineScanner(cfg)
     result = _result(
         [
             _finding("a", Severity.CRITICAL, "test"),

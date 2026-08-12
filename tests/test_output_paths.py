@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.core import TechDebtScanner
-from tech_debt_scanner.models import DebtScore, ScanResult
+from plumbline.config import ScannerConfig
+from plumbline.core import PlumblineScanner
+from plumbline.models import DebtScore, ScanResult
 
 
 def _result(project_name: str = "demo") -> ScanResult:
@@ -22,16 +22,16 @@ def test_report_and_history_default_to_project_root(tmp_path: Path) -> None:
     project_root = tmp_path / "target-repo"
     project_root.mkdir()
     cfg = ScannerConfig(project_root=project_root, output_formats=["json"])
-    scanner = TechDebtScanner(cfg)
+    scanner = PlumblineScanner(cfg)
     result = _result("target-repo")
 
     scanner.report(result, formats=["json"])
     scanner._save_history(result)
 
     report_path = (
-        project_root / "tech_debt_reports" / "debt_report_2026-05-13_19-04-25.json"
+        project_root / "plumbline-reports" / "debt_report_2026-05-13_19-04-25.json"
     )
-    history_path = project_root / "tech_debt_reports" / "debt_history.json"
+    history_path = project_root / "plumbline-reports" / "debt_history.json"
 
     assert report_path.exists()
     assert history_path.exists()
@@ -48,7 +48,7 @@ def test_absolute_output_dir_is_preserved(tmp_path: Path) -> None:
         output_dir=str(explicit_output),
         output_formats=["json"],
     )
-    scanner = TechDebtScanner(cfg)
+    scanner = PlumblineScanner(cfg)
     result = _result("target-repo")
 
     scanner.report(result, formats=["json"])

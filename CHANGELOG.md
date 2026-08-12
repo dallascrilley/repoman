@@ -7,14 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Renamed the project to Plumbline.** Before: distribution `tech-debt-scanner`, import package `tech_debt_scanner`, commands `tech-debt-scan` / `tds`. After: distribution `plumbline-cli`, import package `plumbline`, single command `plumbline`. Migration: reinstall from the repository, then rename `.tds-baseline.json` to `.plumbline-baseline.json`, `.tds-suppressions.json` to `.plumbline-suppressions.json`, inline `tds-suppress:` comments to `plumbline-suppress:`, and `output.output_dir: tech_debt_reports` to `plumbline-reports`.
+- Ruff's enforced rule set is now declared in `pyproject.toml` (`select = ["E4", "E7", "E9", "F"]`) and the dev pin is `ruff>=0.16,<0.17`. Before: implicit defaults from an unpinned Ruff, which widened between releases and turned CI red on unrelated commits.
+- CI's dogfood step is `plumbline --fail-on-low-signal` instead of `plumbline --ci`. Before: CI asserted the repository passed its own `gates:` block, which it does not. After: CI asserts the scan completes and produces signal.
+
 ### Added
 
-- `confidence_tier` on findings (`strong` / `moderate` / `heuristic`) — included in JSON summary, NDJSON, roadmap rows, PR review detail, Markdown, console, `--explain`; see `AGENTS.md` for mapping vs numeric `confidence` and `confidence_label`.
+- `confidence_tier` on findings (`strong` / `moderate` / `heuristic`) — included in JSON summary, NDJSON, roadmap rows, PR review detail, Markdown, console, `--explain`; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for mapping vs numeric `confidence` and `confidence_label`.
 - [docs/migration-existing-repos.md](docs/migration-existing-repos.md) — brownfield checklist (scope, baselines, gates, CI, rollback) and a dry-run record.
+- `LICENSE` (MIT), `SECURITY.md`, and `docs/ARCHITECTURE.md`.
 
 ### Fixed
 
-- Docs and CI workflow: `--fail-on-critical` is not applied when `--ci` is used; document exit order, gates, and CI policy profiles in `README.md` / `AGENTS.md`.
+- Private tracker identifiers no longer leak into user-facing output. The micro-repo cap scan note read `Micro-repo scale cap (td-191b4a): …`; it now reads `Micro-repo scale cap: …`.
+- `ruff check .` passes: removed a duplicated `PolishedText` import in `tests/test_polishers.py` and an f-string with no placeholders in `plumbline/reporters/html.py`.
+- Docs and CI workflow: `--fail-on-critical` is not applied when `--ci` is used; document exit order, gates, and CI policy profiles in `README.md` / [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## [1.0.0] — 2026-05-13
 
@@ -33,4 +42,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Core pipeline deduplicates findings by fingerprint before impact scoring
 - Dev tooling: Black pinned to 26.x for local/CI parity
 
-[1.0.0]: https://github.com/DallasCrilleyMarTech/tech-debt-scanner/releases/tag/v1.0.0
+[1.0.0]: https://github.com/dallascrilley/plumbline/releases/tag/v1.0.0

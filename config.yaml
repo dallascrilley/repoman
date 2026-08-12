@@ -1,6 +1,6 @@
-# Tech Debt Scanner - Default Configuration
+# Plumbline - Default Configuration
 # Copy this file and customize for your project
-# Usage: tech-debt-scan --config my-config.yaml
+# Usage: plumbline --config my-config.yaml
 
 # Target scanning configuration
 target:
@@ -11,7 +11,7 @@ target:
   #
   # Example layouts (uncomment + edit to match repo; defaults below often miss flat Py/Go/TS):
   # include_dirs:
-  #   - "tech_debt_scanner"           # flat Python package beside pyproject.toml
+  #   - "plumbline"           # flat Python package beside pyproject.toml
   #   - "internal"                    # Go service (pair with cmd/ as needed)
   #   - "cmd"
   #   - "src"                         # TypeScript / frontend monolith
@@ -20,7 +20,7 @@ target:
   # Python packages + workspace roots — see README "Scan scope".
   # Repo default: scan the shipped package tree. For apps, set src/lib/app (see comments above).
   include_dirs:
-    - "tech_debt_scanner"
+    - "plumbline"
   # Directory name segments to skip anywhere under the tree (not glob paths).
   # Add more for agent hubs, caches, or vendored trees, e.g. artifacts, .cache.
   exclude_dirs:
@@ -78,7 +78,7 @@ scanners:
 # Thresholds for debt detection
 thresholds:
   # Complexity thresholds (cyclomatic complexity).
-  # Duplicate CC + long-method hits? See docs/solutions/complexity-noise-baseline-td-b518c5.md.
+  # Duplicate CC + long-method hits? See docs/solutions/complexity-noise-baseline.md.
   complexity:
     max_per_function: 10
     warn_per_function: 7
@@ -168,7 +168,7 @@ impact:
   #     - missing-tests
   #     - high-complexity
 
-# Opt-in language/framework rule packs (td-2c61b2)
+# Opt-in language/framework rule packs
 # These do not enable additional scanners by themselves yet; they declare
 # higher-specificity detector bundles that future scanner passes can consult.
 rule_packs:
@@ -176,7 +176,7 @@ rule_packs:
   advisory_only: []
   fail_on_unknown: false
 
-# Cross-repo portfolio normalization (td-2136e0)
+# Cross-repo portfolio normalization
 # Reserved for future multi-repo reporting; current single-repo scores are unchanged.
 portfolio:
   enabled: false
@@ -184,7 +184,7 @@ portfolio:
   min_repos: 3
   advisory_only: true
 
-# Scan signal quality (td-70ba34 / td-af8a67). Drives scan_quality in reports and
+# Scan signal quality. Drives scan_quality in reports and
 # --fail-on-low-signal when classification is ``low`` (e.g. few source files vs candidates).
 # Thresholds use source_coverage_pct vs candidate_source_files from the collector.
 scan_quality:
@@ -194,7 +194,7 @@ scan_quality:
 
 # Reporting
 reporting:
-  output_dir: "tech_debt_reports"
+  output_dir: "plumbline-reports"
   formats:
     - console
     - json
@@ -207,16 +207,19 @@ reporting:
   trend:
     window_months: 6
 
-# Accountable suppressions (td-f7eb39)
+# Accountable suppressions
 suppressions:
   enabled: true
-  file: ".tds-suppressions.json"
+  file: ".plumbline-suppressions.json"
   behavior: "omit"           # omit | downgrade
   default_expiry_days: null  # Number of days until auto-expiry, or null for never
-  enable_inline: true        # Parse # tds-suppress / // tds-suppress comments
+  enable_inline: true        # Parse # plumbline-suppress / // plumbline-suppress comments
 
-# Prevention gates (for CI mode).
-# Package-only include_dirs + these floors keep dogfooding CI green; raise as debt drops.
+# Prevention gates (evaluated only when --ci is passed).
+# These are the target this repository is working toward, not its current state:
+# the self-scan sits at 477/1000 with 12 critical, so `plumbline --ci` fails here
+# on purpose. CI runs `plumbline --fail-on-low-signal` instead. Set your own
+# floors from a first scan, then raise them as debt comes down.
 gates:
   max_debt_score: 640        # Fail when total score is below this (higher is healthier)
   max_critical_items: 3      # Fail if critical findings exceed this

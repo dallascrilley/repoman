@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     Severity,
 )
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.core import TechDebtScanner
-from tech_debt_scanner.reporters.console_display import (
+from plumbline.config import ScannerConfig
+from plumbline.core import PlumblineScanner
+from plumbline.reporters.console_display import (
     ROADMAP_COLLAPSED_PREVIEW_N,
     build_roadmap_collapsed_preview,
     primary_location_hint,
@@ -132,7 +132,7 @@ def test_scanner_threads_console_verbose_to_reporter() -> None:
     cfg = ScannerConfig.default()
     assert cfg.console_verbose is False
     cfg.console_verbose = True
-    scanner = TechDebtScanner(cfg)
+    scanner = PlumblineScanner(cfg)
     assert scanner.console_reporter.verbose_roadmap is True
 
 

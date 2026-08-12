@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
-from tech_debt_scanner.utils.file_utils import strip_comments
-from tech_debt_scanner.utils.metrics import calculate_nesting_depth
+from plumbline.config import ScannerConfig
+from plumbline.scanners.code_debt import CodeDebtScanner
+from plumbline.utils.file_utils import strip_comments
+from plumbline.utils.metrics import calculate_nesting_depth
 
 
 def test_calculate_nesting_depth_ignores_tsx_layout_indentation() -> None:

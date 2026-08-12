@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tech_debt_scanner.utils.metrics import (
+from plumbline.utils.metrics import (
     cap_effort_hours,
     effort_hours_from_cyclomatic_complexity,
     effort_hours_from_duplicated_lines,

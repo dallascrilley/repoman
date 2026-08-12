@@ -1,12 +1,12 @@
-"""Project-wide heuristic dedupe (td-900cce)."""
+"""Project-wide heuristic dedupe."""
 
 from __future__ import annotations
 
-from tech_debt_scanner.dedupe import (
+from plumbline.dedupe import (
     deduplicate_findings_by_fingerprint,
     deduplicate_project_scope_by_rule_title,
 )
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

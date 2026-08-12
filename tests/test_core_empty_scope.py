@@ -1,11 +1,11 @@
-"""Scanners gated when collected file list empty (td-7f231a)."""
+"""Scanners gated when collected file list empty."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.core import TechDebtScanner
+from plumbline.config import ScannerConfig
+from plumbline.core import PlumblineScanner
 
 
 def test_scan_with_zero_files_skips_heuristic_scanners(tmp_path: Path) -> None:
@@ -17,7 +17,7 @@ def test_scan_with_zero_files_skips_heuristic_scanners(tmp_path: Path) -> None:
     )
     (tmp_path / "README.md").write_text("# hi\n", encoding="utf-8")
 
-    scanner = TechDebtScanner(cfg)
+    scanner = PlumblineScanner(cfg)
 
     result = scanner.run()
 

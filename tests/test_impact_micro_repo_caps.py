@@ -1,19 +1,19 @@
-"""Micro-repository severity ceilings (td-191b4a)."""
+"""Micro-repository severity ceilings."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.analyzers.impact import ImpactAnalyzer
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.models import (
+from plumbline.analyzers.impact import ImpactAnalyzer
+from plumbline.config import ScannerConfig
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from tech_debt_scanner.utils.file_utils import build_scan_scope_banner
+from plumbline.utils.file_utils import build_scan_scope_banner
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,7 +46,7 @@ def test_micro_repo_cap_downgrades_capped_rules() -> None:
     assert scan.findings[0].severity == Severity.MEDIUM
     assert scan.micro_repo_cap_findings_adjusted == 1
     assert any("micro-repo" in e.lower() for e in scan.findings[0].evidence)
-    assert any("td-191b4a" in n for n in scan.scan_notes)
+    assert any("Micro-repo scale cap" in n for n in scan.scan_notes)
     assert any(
         "impact.micro_repo_severity_caps.capped_rules" in n for n in scan.scan_notes
     )

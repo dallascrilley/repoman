@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from unittest.mock import MagicMock, patch
 
-from tech_debt_scanner.cli import _print_explanation
-from tech_debt_scanner.models import (
+from plumbline.cli import _print_explanation
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -39,16 +39,16 @@ def _fake_finding() -> DebtFinding:
 
 def test_explain_finding_by_id(capsys):
     """--explain looks up a finding by its ID."""
-    from tech_debt_scanner.cli import main
+    from plumbline.cli import main
 
     finding = _fake_finding()
     result = MagicMock()
     result.findings = [finding]
     result.suppressed_findings = []
 
-    with patch("tech_debt_scanner.cli.TechDebtScanner") as MockScanner:
+    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
         MockScanner.return_value.run.return_value = result
-        with patch("sys.argv", ["tds", "--explain", "f-42"]):
+        with patch("sys.argv", ["plumbline", "--explain", "f-42"]):
             with pytest.raises(SystemExit) as exc_info:
                 main()
             assert exc_info.value.code == 0
@@ -60,16 +60,16 @@ def test_explain_finding_by_id(capsys):
 
 def test_explain_finding_by_fingerprint(capsys):
     """--explain looks up a finding by its fingerprint."""
-    from tech_debt_scanner.cli import main
+    from plumbline.cli import main
 
     finding = _fake_finding()
     result = MagicMock()
     result.findings = [finding]
     result.suppressed_findings = []
 
-    with patch("tech_debt_scanner.cli.TechDebtScanner") as MockScanner:
+    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
         MockScanner.return_value.run.return_value = result
-        with patch("sys.argv", ["tds", "--explain", finding.fingerprint]):
+        with patch("sys.argv", ["plumbline", "--explain", finding.fingerprint]):
             with pytest.raises(SystemExit) as exc_info:
                 main()
             assert exc_info.value.code == 0
@@ -81,15 +81,15 @@ def test_explain_finding_by_fingerprint(capsys):
 
 def test_explain_unknown_finding(capsys):
     """--explain for an unknown ID exits with error."""
-    from tech_debt_scanner.cli import main
+    from plumbline.cli import main
 
     result = MagicMock()
     result.findings = []
     result.suppressed_findings = []
 
-    with patch("tech_debt_scanner.cli.TechDebtScanner") as MockScanner:
+    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
         MockScanner.return_value.run.return_value = result
-        with patch("sys.argv", ["tds", "--explain", "unknown-id"]):
+        with patch("sys.argv", ["plumbline", "--explain", "unknown-id"]):
             with pytest.raises(SystemExit) as exc_info:
                 main()
             assert exc_info.value.code == 1

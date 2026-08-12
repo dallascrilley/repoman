@@ -1,13 +1,13 @@
-"""Deterministic action-priority ranking for findings and roadmap rows (td-e77303)."""
+"""Deterministic action-priority ranking for findings and roadmap rows."""
 
 from __future__ import annotations
 
-from tech_debt_scanner.analyzers.impact import (
+from plumbline.analyzers.impact import (
     action_priority_sort_key,
     action_priority_tuple,
     roadmap_item_action_priority_key,
 )
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

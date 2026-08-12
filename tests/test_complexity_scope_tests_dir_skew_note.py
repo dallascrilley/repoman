@@ -1,23 +1,23 @@
-"""Tests for td-eb37fa complexity scope skew footnote."""
+"""Tests for complexity scope skew footnote."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from tech_debt_scanner.reporters.console_display import (
+from plumbline.reporters.console_display import (
     append_complexity_scope_skew_scan_note,
     complexity_scope_tests_dir_skew_note,
 )
-from tech_debt_scanner.reporters.json_reporter import JSONReporter
-from tech_debt_scanner.reporters.markdown import MarkdownReporter
+from plumbline.reporters.json_reporter import JSONReporter
+from plumbline.reporters.markdown import MarkdownReporter
 
 
 def _complexity_finding(*, complexity_scope: str | None = "production") -> DebtFinding:

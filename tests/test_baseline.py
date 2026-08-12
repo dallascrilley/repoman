@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 
-from tech_debt_scanner.baseline import BaselineManager
-from tech_debt_scanner.models import (
+from plumbline.baseline import BaselineManager
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -76,8 +76,8 @@ def test_create_baseline(tmp_path: Path):
     assert baseline.total_accepted == 2
 
     # Verify JSON structure
-    data = json.loads((tmp_path / ".tds-baseline.json").read_text())
-    assert data["format"] == "tds-baseline"
+    data = json.loads((tmp_path / ".plumbline-baseline.json").read_text())
+    assert data["format"] == "plumbline-baseline"
     assert data["project_name"] == "test-project"
     assert data["stats"]["total_accepted"] == 2
     assert len(data["findings"]) == 2

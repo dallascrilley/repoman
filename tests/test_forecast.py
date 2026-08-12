@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from tech_debt_scanner.analyzers.forecast import ForecastAnalyzer
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.models import (
+from plumbline.analyzers.forecast import ForecastAnalyzer
+from plumbline.config import ScannerConfig
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtScore,
@@ -146,7 +146,7 @@ def test_churn_data_included_when_available():
     result = _result_with_history([900, 850, 800])
     result.findings = [_finding()]
 
-    with patch("tech_debt_scanner.utils.git_utils.GitAnalyzer") as MockGit:
+    with patch("plumbline.utils.git_utils.GitAnalyzer") as MockGit:
         mock_git = MagicMock()
         mock_git.available = True
         mock_git.get_historical_debt_trends.return_value = [
@@ -165,7 +165,7 @@ def test_churn_fallback_when_unavailable():
     result = _result_with_history([900, 850, 800])
     result.findings = [_finding()]
 
-    with patch("tech_debt_scanner.utils.git_utils.GitAnalyzer") as MockGit:
+    with patch("plumbline.utils.git_utils.GitAnalyzer") as MockGit:
         mock_git = MagicMock()
         mock_git.available = False
         MockGit.return_value = mock_git

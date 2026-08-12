@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tech_debt_scanner.config import (
+from plumbline.config import (
     format_init_config_yaml,
     infer_recommended_include_dirs,
 )
