@@ -1,6 +1,6 @@
-<p align="center">
+<h1 align="center">
   <img src="docs/brand/variants/repoman-lockup.png" alt="RepoMan — Grade the debt. Price the paydown." width="640">
-</p>
+</h1>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/dallascrilley/repoman/ci.yml?branch=main)](https://github.com/dallascrilley/repoman/actions)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)

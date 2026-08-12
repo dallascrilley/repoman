@@ -23,12 +23,12 @@ Flat, geometric auditor mascot (Yeoman-adjacent energy, not a Beefeater copy):
 
 ## Palette
 
-| Name | Hex | Role |
-|------|-----|-----|
+| Name | Value | Role |
+|------|-------|------|
 | Charcoal | `#1F2937` | Uniform, type |
 | Teal | `#0D9488` | Accent, grade, R |
-| Tan | skin | Face only |
-| Coral (splash only) | stamp **F** | Debt-found variant |
+| Tan | `#E0A060` (approx. from mark) | Face only |
+| Coral (splash only) | `#F04040` (approx. from F stamp) | Debt-found variant |
 | White | `#FFFFFF` | Ground |
 
 ## Voice cues (visual)
