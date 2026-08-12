@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
-from plumbline.analyzers.impact import ImpactAnalyzer
-from plumbline.config import ScannerConfig
-from plumbline.models import (
+from repoman.analyzers.impact import ImpactAnalyzer
+from repoman.config import ScannerConfig
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -113,7 +113,7 @@ def test_analyze_calls_git_churn_when_not_precommit(tmp_path: Path) -> None:
         "window_months": 12,
     }
     with patch(
-        "plumbline.utils.git_utils.GitAnalyzer",
+        "repoman.utils.git_utils.GitAnalyzer",
         autospec=True,
     ) as MockGA:
         inst = MockGA.return_value
@@ -136,7 +136,7 @@ def test_analyze_skips_git_when_unavailable(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x=1\n", encoding="utf-8")
 
     with patch(
-        "plumbline.utils.git_utils.GitAnalyzer",
+        "repoman.utils.git_utils.GitAnalyzer",
         autospec=True,
     ) as MockGA:
         inst = MockGA.return_value

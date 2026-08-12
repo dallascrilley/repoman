@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -13,7 +13,7 @@ from plumbline.models import (
     WorkPacket,
     WorkPacketResult,
 )
-from plumbline.reporters.github_issue_packets import GitHubIssuePacketsReporter
+from repoman.reporters.github_issue_packets import GitHubIssuePacketsReporter
 
 
 def _finding(
@@ -62,7 +62,7 @@ def _packet(*, finding: DebtFinding) -> WorkPacket:
         behavior_lock="Scanner output for the existing input fixture stays semantically identical.",
         suggested_tests=[
             "Run pytest for the affected module",
-            "Re-run plumbline on fixture repo",
+            "Re-run repoman on fixture repo",
         ],
         acceptance_criteria=[
             "No exported findings remain for the targeted fingerprint"
@@ -183,10 +183,10 @@ def test_issue_packets_mix_real_packets_with_finding_fallbacks():
 
 
 def test_cli_issue_target_sets_output_format():
-    from plumbline.cli import main
+    from repoman.cli import main
 
-    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
-        with patch("sys.argv", ["plumbline", "--issue-target", "f-42"]):
+    with patch("repoman.cli.RepoManScanner") as MockScanner:
+        with patch("sys.argv", ["repoman", "--issue-target", "f-42"]):
             with patch.object(MockScanner.return_value, "run"):
                 with patch.object(MockScanner.return_value, "report"):
                     try:

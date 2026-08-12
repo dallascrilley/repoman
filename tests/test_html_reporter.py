@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.core import PlumblineScanner
-from plumbline.models import ScanResult
-from plumbline.reporters.html import HTMLReporter
+from repoman.config import ScannerConfig
+from repoman.core import RepoManScanner
+from repoman.models import ScanResult
+from repoman.reporters.html import HTMLReporter
 
 
 def _scan_self() -> ScanResult:
     config = ScannerConfig()
     config.project_root = Path(__file__).resolve().parents[1]
-    scanner = PlumblineScanner(config)
+    scanner = RepoManScanner(config)
     return scanner.run()
 
 

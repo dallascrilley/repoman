@@ -14,9 +14,9 @@ venv/
 .coverage
 htmlcov/
 
-# Plumbline output
-plumbline-reports/
-.plumbline-baseline.json
+# RepoMan output
+repoman-reports/
+.repoman-baseline.json
 
 # Local agent / tracker state (never part of the published tree)
 .agents/

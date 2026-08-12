@@ -1,16 +1,16 @@
-"""Root ``config.yaml`` is the repo's dogfooding profile (CI runs ``plumbline --ci``)."""
+"""Root ``config.yaml`` is the repo's dogfooding profile (CI runs ``repoman --ci``)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
+from repoman.config import ScannerConfig
 
 
 def test_bundled_root_config_yaml_matches_ci_scope_and_gates() -> None:
     root = Path(__file__).resolve().parents[1]
     cfg = ScannerConfig.from_yaml(root / "config.yaml")
-    assert cfg.include_dirs == ["plumbline"]
+    assert cfg.include_dirs == ["repoman"]
     assert cfg.gates.max_debt_score == 640
     assert cfg.gates.max_critical_items == 3
     assert cfg.gates.max_high_items == 10

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -12,7 +12,7 @@ from plumbline.models import (
     ScanResult,
     Severity,
 )
-from plumbline.reporters.ndjson_reporter import NDJSONReporter
+from repoman.reporters.ndjson_reporter import NDJSONReporter
 
 
 def test_ndjson_stream_sorts_findings_by_fingerprint() -> None:

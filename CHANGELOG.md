@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] — 2026-08-12
+
+### Changed
+
+- **Renamed the project to RepoMan.** Before: distribution `plumbline-cli`, import package `plumbline`, command `plumbline`. After: distribution `repoman-debt` (PyPI names `repoman` and `repoman-cli` belong to unrelated projects), import package `repoman`, command `repoman`. Migration: reinstall from the repository, then rename `.plumbline-baseline.json` to `.repoman-baseline.json`, `.plumbline-suppressions.json` to `.repoman-suppressions.json`, inline `plumbline-suppress:` comments to `repoman-suppress:`, and `output.output_dir: plumbline-reports` to `repoman-reports`. Load paths still honor the Plumbline filenames and `plumbline-suppress` inline markers so existing trees keep working until you rename them.
+- Scanner class `PlumblineScanner` is now `RepoManScanner`.
+- Repository URL is `https://github.com/dallascrilley/repoman` (the previous `plumbline` name redirects after rename).
+
 ## [1.1.0] — 2026-08-12
 
 ### Changed
@@ -45,5 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Core pipeline deduplicates findings by fingerprint before impact scoring
 - Dev tooling: Black pinned to 26.x for local/CI parity
 
-[1.1.0]: https://github.com/dallascrilley/plumbline/releases/tag/v1.1.0
-[1.0.0]: https://github.com/dallascrilley/plumbline/releases/tag/v1.0.0
+[1.2.0]: https://github.com/dallascrilley/repoman/releases/tag/v1.2.0
+[1.1.0]: https://github.com/dallascrilley/repoman/releases/tag/v1.1.0
+[1.0.0]: https://github.com/dallascrilley/repoman/releases/tag/v1.0.0

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.core import PlumblineScanner
-from plumbline.models import (
+from repoman.config import ScannerConfig
+from repoman.core import RepoManScanner
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -24,7 +24,7 @@ def test_low_signal_scan_downgrades_repo_wide_heuristics_to_advisory(
         include_dirs=["src", "lib", "app"],
         include_extensions=[".py"],
     )
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
 
     result = scanner.run()
 
@@ -50,7 +50,7 @@ def test_with_py_sources_repo_wide_heuristics_still_execute(
         include_extensions=[".py"],
         history_enabled=False,
     )
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
     result = scanner.run()
 
     assert result.scan_quality == "high"
@@ -64,7 +64,7 @@ def test_confidence_tiering_hooks_apply_for_low_quality_with_findings(
 ) -> None:
     """Confidence tier helper still downgrades heuristic rules once scan_quality is low."""
     cfg = ScannerConfig(project_root=tmp_path)
-    orch = PlumblineScanner(cfg)
+    orch = RepoManScanner(cfg)
 
     result = ScanResult(project_name="p")
     result.scan_quality = "low"
@@ -93,7 +93,7 @@ def test_low_signal_downgrades_file_backed_finding_when_confidence_above_tier_cu
     tmp_path: Path,
 ) -> None:
     cfg = ScannerConfig(project_root=tmp_path)
-    orch = PlumblineScanner(cfg)
+    orch = RepoManScanner(cfg)
 
     result = ScanResult(project_name="p")
     result.scan_quality = "low"
@@ -128,7 +128,7 @@ def test_trust_low_signal_findings_skips_file_and_repo_wide_tiering(
     tmp_path: Path,
 ) -> None:
     cfg = ScannerConfig(project_root=tmp_path, trust_low_signal_findings=True)
-    orch = PlumblineScanner(cfg)
+    orch = RepoManScanner(cfg)
 
     result = ScanResult(project_name="p")
     result.scan_quality = "low"
@@ -153,7 +153,7 @@ def test_trust_low_signal_findings_skips_file_and_repo_wide_tiering(
         "low-signal confidence tiering" in n.lower() for n in result.scan_notes
     )
     cfg = ScannerConfig(project_root=tmp_path)
-    orch = PlumblineScanner(cfg)
+    orch = RepoManScanner(cfg)
     result = ScanResult(project_name="p")
     result.scan_quality = "low"
     result.findings.append(

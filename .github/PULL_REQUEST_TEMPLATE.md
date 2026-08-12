@@ -16,4 +16,4 @@ before/after bullet. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 - [ ] `ruff check .`
 - [ ] `black --check .`
 - [ ] `pytest`
-- [ ] `plumbline --fail-on-low-signal`
+- [ ] `repoman --fail-on-low-signal`

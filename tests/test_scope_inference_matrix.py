@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from plumbline.config import (
+from repoman.config import (
     format_init_config_yaml,
     infer_recommended_include_dirs,
 )

@@ -32,6 +32,6 @@ jobs:
       - run: pytest -v
 
       # Dogfood run. This proves the CLI completes end to end on a real tree and
-      # that the scan produced signal; it does not assert that Plumbline passes
+      # that the scan produced signal; it does not assert that RepoMan passes
       # the debt gates in config.yaml, because today it does not (grade F).
-      - run: plumbline --fail-on-low-signal
+      - run: repoman --fail-on-low-signal

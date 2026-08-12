@@ -5,15 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from plumbline.config import ScannerConfig
-from plumbline.core import PlumblineScanner
-from plumbline.models import (
+from repoman.config import ScannerConfig
+from repoman.core import RepoManScanner
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     Severity,
 )
-from plumbline.reporters.pr_review import PRReviewReporter
+from repoman.reporters.pr_review import PRReviewReporter
 
 # ── Helpers ────────────────────────────────────────────────────────────
 
@@ -121,7 +121,7 @@ def test_pr_review_includes_suppression_help():
     result.scan_quality_reasons = []
 
     out = reporter.report(result)
-    assert "plumbline-suppress" in out
+    assert "repoman-suppress" in out
     assert "--suppress" in out
 
 
@@ -137,7 +137,7 @@ def test_pr_review_snapshot_scan_signal_high_clean_pr() -> None:
 
     out = reporter.report(result)
     expected = (
-        "## 🔍 Plumbline — PR Review\n\n"
+        "## 🔍 RepoMan — PR Review\n\n"
         "### Scan signal: 🟢 **HIGH**\n\n"
         "- Configured include_dirs matched source files directly.\n\n"
         "✅ **No new technical debt detected in this PR.**\n\n"
@@ -161,7 +161,7 @@ def test_pr_review_snapshot_scan_signal_medium_with_finding() -> None:
 
     out = reporter.report(result)
     expected = (
-        "## 🔍 Plumbline — PR Review\n\n"
+        "## 🔍 RepoMan — PR Review\n\n"
         "### Scan signal: 🟡 **MEDIUM**\n\n"
         "- Configured include_dirs had no matches; scan used inferred or "
         "discovered source directories.\n"
@@ -178,9 +178,9 @@ def test_pr_review_snapshot_scan_signal_medium_with_finding() -> None:
         "---\n\n"
         "*If a finding is a false positive or intentionally accepted, suppress it with:*\n"
         "```bash\n"
-        "plumbline --suppress <fingerprint> --reason 'Why this is OK'\n"
+        "repoman --suppress <fingerprint> --reason 'Why this is OK'\n"
         "```\n"
-        "*Or add an inline comment on the finding's line:* `# plumbline-suppress: reason`"
+        "*Or add an inline comment on the finding's line:* `# repoman-suppress: reason`"
     )
     assert out == expected
 
@@ -195,17 +195,17 @@ def test_pr_review_snapshot_scan_signal_low_include_dir_hint() -> None:
         "No files were scanned under current include_dirs/include_extensions."
     ]
     result.scan_notes = [
-        "Suggested scope fix: Try: `plumbline --include-dirs pkg` "
+        "Suggested scope fix: Try: `repoman --include-dirs pkg` "
         "or set `target.include_dirs: ['pkg']` in config.yaml."
     ]
 
     out = reporter.report(result)
     expected = (
-        "## 🔍 Plumbline — PR Review\n\n"
+        "## 🔍 RepoMan — PR Review\n\n"
         "### Scan signal: 🔴 **LOW**\n\n"
         "- No files were scanned under current include_dirs/include_extensions.\n\n"
         "**Include-dir hint**\n\n"
-        "Try: `plumbline --include-dirs pkg` or set "
+        "Try: `repoman --include-dirs pkg` or set "
         "`target.include_dirs: ['pkg']` in config.yaml.\n\n"
         "✅ **No new technical debt detected in this PR.**\n\n"
         "All findings are either accepted baseline debt or have been "
@@ -233,10 +233,10 @@ def test_pr_review_low_signal_generic_hint_when_no_scan_note() -> None:
 
 def test_cli_pr_review_flag_sets_config():
     """--pr-review sets precommit mode and pr-review output format."""
-    from plumbline.cli import main
+    from repoman.cli import main
 
-    with patch("plumbline.cli.PlumblineScanner") as MockScanner:
-        with patch("sys.argv", ["plumbline", "--pr-review"]):
+    with patch("repoman.cli.RepoManScanner") as MockScanner:
+        with patch("sys.argv", ["repoman", "--pr-review"]):
             with patch.object(MockScanner.return_value, "run"):
                 with patch.object(MockScanner.return_value, "report"):
                     try:
@@ -257,10 +257,10 @@ def test_cli_pr_review_flag_sets_config():
 def test_pr_review_uses_changed_files_and_baseline():
     """PR review mode scans changed files and runs baseline diff."""
     cfg = _cfg(precommit_mode=True, precommit_scope="all")
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
 
     with patch(
-        "plumbline.utils.file_utils.FileCollector.collect_changed",
+        "repoman.utils.file_utils.FileCollector.collect_changed",
         return_value=[],
     ) as mock_changed:
         with patch.object(scanner.analyzer, "analyze"):

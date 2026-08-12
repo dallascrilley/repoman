@@ -6,15 +6,15 @@ from unittest.mock import patch
 
 
 def test_cli_fail_on_low_signal_exits_nonzero() -> None:
-    from plumbline.cli import main
+    from repoman.cli import main
 
-    with patch("plumbline.cli.PlumblineScanner") as mock_scanner_cls:
+    with patch("repoman.cli.RepoManScanner") as mock_scanner_cls:
         result = mock_scanner_cls.return_value.run.return_value
         result.scan_quality = "low"
         result.scan_quality_reasons = ["No files were scanned."]
         result.critical_count = 0
 
-        with patch("sys.argv", ["plumbline", "--fail-on-low-signal"]):
+        with patch("sys.argv", ["repoman", "--fail-on-low-signal"]):
             with patch.object(mock_scanner_cls.return_value, "report"):
                 try:
                     main()
@@ -23,15 +23,15 @@ def test_cli_fail_on_low_signal_exits_nonzero() -> None:
 
 
 def test_cli_ci_with_fail_on_low_signal_exits_on_low_before_gates() -> None:
-    from plumbline.cli import main
+    from repoman.cli import main
 
-    with patch("plumbline.cli.PlumblineScanner") as mock_scanner_cls:
+    with patch("repoman.cli.RepoManScanner") as mock_scanner_cls:
         result = mock_scanner_cls.return_value.run.return_value
         result.scan_quality = "low"
         result.scan_quality_reasons = ["Low coverage."]
         result.critical_count = 0
 
-        with patch("sys.argv", ["plumbline", "--ci", "--fail-on-low-signal"]):
+        with patch("sys.argv", ["repoman", "--ci", "--fail-on-low-signal"]):
             with patch.object(mock_scanner_cls.return_value, "report"):
                 with patch.object(
                     mock_scanner_cls.return_value, "check_gates"
@@ -44,15 +44,15 @@ def test_cli_ci_with_fail_on_low_signal_exits_on_low_before_gates() -> None:
 
 
 def test_cli_fail_on_low_signal_allows_non_low_quality() -> None:
-    from plumbline.cli import main
+    from repoman.cli import main
 
-    with patch("plumbline.cli.PlumblineScanner") as mock_scanner_cls:
+    with patch("repoman.cli.RepoManScanner") as mock_scanner_cls:
         result = mock_scanner_cls.return_value.run.return_value
         result.scan_quality = "medium"
         result.scan_quality_reasons = ["Scan used inferred roots."]
         result.critical_count = 0
 
-        with patch("sys.argv", ["plumbline", "--fail-on-low-signal"]):
+        with patch("sys.argv", ["repoman", "--fail-on-low-signal"]):
             with patch.object(mock_scanner_cls.return_value, "report"):
                 try:
                     main()

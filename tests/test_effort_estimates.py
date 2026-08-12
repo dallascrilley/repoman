@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from plumbline.utils.metrics import (
+from repoman.utils.metrics import (
     cap_effort_hours,
     effort_hours_from_cyclomatic_complexity,
     effort_hours_from_duplicated_lines,

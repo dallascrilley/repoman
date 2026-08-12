@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.scanners.agent_native_debt import AgentNativeDebtScanner
+from repoman.config import ScannerConfig
+from repoman.scanners.agent_native_debt import AgentNativeDebtScanner
 
 
 def test_mobile_checks_do_not_run_without_mobile_rule_pack(tmp_path: Path) -> None:

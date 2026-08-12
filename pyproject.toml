@@ -3,9 +3,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "plumbline-cli"
-version = "1.1.0"
-description = "Plumbline: grades a codebase's technical debt and prices the paydown (package name plumbline-cli; console script plumbline)."
+name = "repoman-debt"
+version = "1.2.0"
+description = "RepoMan: grades a codebase's technical debt and prices the paydown (package name repoman-debt; console script repoman)."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
@@ -41,15 +41,15 @@ llm = [
 ]
 
 [project.scripts]
-plumbline = "plumbline.cli:main"
+repoman = "repoman.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/dallascrilley/plumbline"
-Issues = "https://github.com/dallascrilley/plumbline/issues"
-Changelog = "https://github.com/dallascrilley/plumbline/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/dallascrilley/repoman"
+Issues = "https://github.com/dallascrilley/repoman/issues"
+Changelog = "https://github.com/dallascrilley/repoman/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
-include = ["plumbline*"]
+include = ["repoman*"]
 
 [tool.pytest.ini_options]
 # Prevents collecting sample trees under ``tests/fixtures`` as real tests.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
+from repoman.config import ScannerConfig
 
 
 def test_rule_packs_parse_from_yaml(tmp_path: Path) -> None:

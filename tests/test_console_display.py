@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     Severity,
 )
-from plumbline.config import ScannerConfig
-from plumbline.core import PlumblineScanner
-from plumbline.reporters.console_display import (
+from repoman.config import ScannerConfig
+from repoman.core import RepoManScanner
+from repoman.reporters.console_display import (
     ROADMAP_COLLAPSED_PREVIEW_N,
     build_roadmap_collapsed_preview,
     primary_location_hint,
@@ -132,7 +132,7 @@ def test_scanner_threads_console_verbose_to_reporter() -> None:
     cfg = ScannerConfig.default()
     assert cfg.console_verbose is False
     cfg.console_verbose = True
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
     assert scanner.console_reporter.verbose_roadmap is True
 
 

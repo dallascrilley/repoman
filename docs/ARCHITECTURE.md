@@ -1,13 +1,13 @@
-# Plumbline architecture
+# RepoMan architecture
 
-The deep reference for people changing Plumbline: the pipeline, the finding
+The deep reference for people changing RepoMan: the pipeline, the finding
 model, and the file formats and output contracts each mode commits to. For
 install and usage, start at the [README](../README.md); for the checks CI runs,
 see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Overview
 
-Plumbline scans a codebase for technical debt across six categories: code,
+RepoMan scans a codebase for technical debt across six categories: code,
 architecture, testing, documentation, infrastructure, and agent-native. It
 produces a 1000-point debt score with letter grades, remediation roadmaps with
 ROI estimates, and historical trend tracking.
@@ -15,11 +15,11 @@ ROI estimates, and historical trend tracking.
 ## Directory structure
 
 ```
-plumbline/
+repoman/
   __init__.py          # Public API exports
-  cli.py               # argparse CLI entry point (plumbline)
+  cli.py               # argparse CLI entry point (repoman)
   config.py            # ScannerConfig dataclass + YAML loading
-  core.py              # PlumblineScanner orchestrator — the pipeline
+  core.py              # RepoManScanner orchestrator — the pipeline
   models.py            # DebtFinding, DebtScore, ScanResult dataclasses
   baseline.py          # Baseline file load/save and diff lifecycle
   suppressions.py      # SuppressionManager + inline comment parsing
@@ -92,7 +92,7 @@ All scanners inherit from `BaseScanner` and implement:
 def scan(self, files: list[Path]) -> list[DebtFinding]
 ```
 Scanners use `self._next_id()` for unique finding IDs and `self.config` for thresholds.
-They're registered in `PlumblineScanner.__init__` via `config.scanners_enabled` toggles.
+They're registered in `RepoManScanner.__init__` via `config.scanners_enabled` toggles.
 
 ### Configuration System
 
@@ -119,19 +119,19 @@ They're registered in `PlumblineScanner.__init__` via `config.scanners_enabled` 
 
 ## Adding a New Scanner
 
-1. Create `plumbline/scanners/new_debt.py`
+1. Create `repoman/scanners/new_debt.py`
 2. Subclass `BaseScanner`, set `name` and `category`
 3. Implement `scan(self, files) -> list[DebtFinding]`
 4. Add category/subcategory enums to `models.py` if needed
-5. Register in `core.py` `PlumblineScanner.__init__`
+5. Register in `core.py` `RepoManScanner.__init__`
 6. Add to `ScannerConfig.scanners_enabled` defaults in `config.py`
 7. Add toggle to `config.yaml`
 
 ## Adding a New Reporter
 
-1. Create `plumbline/reporters/new_format.py`
+1. Create `repoman/reporters/new_format.py`
 2. Implement a class with `report(result: ScanResult, output_path: Path | None) -> str`
-3. Register in `core.py` `PlumblineScanner.__init__` and `report()` method
+3. Register in `core.py` `RepoManScanner.__init__` and `report()` method
 4. Add format name to `cli.py` argparse `--format` choices
 5. Add to `ScannerConfig.output_formats` default
 
@@ -139,7 +139,7 @@ They're registered in `PlumblineScanner.__init__` via `config.scanners_enabled` 
 
 - Framework: pytest
 - Run: `pytest` (from project root)
-- Coverage: `pytest --cov=plumbline`
+- Coverage: `pytest --cov=repoman`
 - Pattern: test files follow `test_*.py` naming in a `tests/` directory
 - Mock external tools (radon, lizard, gitpython) rather than invoking them
 
@@ -156,14 +156,14 @@ They're registered in `PlumblineScanner.__init__` via `config.scanners_enabled` 
 
 ## Output
 
-Reports land in `plumbline-reports/` by default, with timestamped filenames:
+Reports land in `repoman-reports/` by default, with timestamped filenames:
 - `debt_report_YYYY-MM-DD_HH-MM-SS.json`
 - `debt_report_YYYY-MM-DD_HH-MM-SS.md`
 - `debt_history.json` — cumulative scan history for trend tracking
 
 ## CI Mode
 
-Run with `--ci` for gated CI (YAML `gates:`). Total debt score must be **≥** `gates.max_debt_score`; counts must not exceed `max_critical_items` / `max_high_items` (see `PlumblineScanner.check_gates`).
+Run with `--ci` for gated CI (YAML `gates:`). Total debt score must be **≥** `gates.max_debt_score`; counts must not exceed `max_critical_items` / `max_high_items` (see `RepoManScanner.check_gates`).
 - Exits **0** on pass, **1** on gate failure; **130** on `KeyboardInterrupt`.
 - **`--fail-on-critical`**: only runs when **`--ci` is not used** (CLI exits immediately after the CI gate branch). For “zero critical” in CI, set `gates.max_critical_items: 0`.
 - **`--baseline --ci`:** gates apply to **new** findings after baseline diff.
@@ -202,12 +202,12 @@ automatically.
 
 The baseline records accepted (known) debt so CI can block only new or worsened findings.
 
-**File:** `.plumbline-baseline.json` in the project root.
+**File:** `.repoman-baseline.json` in the project root.
 
 **Schema:**
 ```json
 {
-  "format": "plumbline-baseline",
+  "format": "repoman-baseline",
   "version": 1,
   "created_at": "<iso8601>",
   "updated_at": "<iso8601>",
@@ -264,19 +264,19 @@ Run with `--precommit` for a fast, agent-optimized scan designed for pre-commit 
 
 ```bash
 # Scan staged files only (default)
-plumbline --precommit
+repoman --precommit
 
 # Scan unstaged changes
-plumbline --precommit --precommit-scope unstaged
+repoman --precommit --precommit-scope unstaged
 
 # Scan all changes (staged + unstaged)
-plumbline --precommit --precommit-scope all
+repoman --precommit --precommit-scope all
 
 # Precommit with baseline diff — only new findings
-plumbline --precommit --baseline
+repoman --precommit --baseline
 
 # Output compact NDJSON to stdout-friendly path
-plumbline --precommit --format ndjson --output-dir /tmp
+repoman --precommit --format ndjson --output-dir /tmp
 ```
 
 ### Pre-commit Hook Example
@@ -287,9 +287,9 @@ Add to `.pre-commit-config.yaml`:
 repos:
   - repo: local
     hooks:
-      - id: plumbline
-        name: Plumbline
-        entry: plumbline --precommit --baseline --format ndjson
+      - id: repoman
+        name: RepoMan
+        entry: repoman --precommit --baseline --format ndjson
         language: system
         pass_filenames: false
         stages: [pre-commit]
@@ -300,7 +300,7 @@ Or a minimal shell hook:
 ```bash
 #!/bin/sh
 # .git/hooks/pre-commit
-plumbline --precommit --baseline --format ndjson
+repoman --precommit --baseline --format ndjson
 ```
 
 ### NDJSON Output Format
@@ -312,22 +312,22 @@ plumbline --precommit --baseline --format ndjson
 
 ## Suppressions
 
-Accountable, time-bounded exceptions for individual findings. Suppressions are stored in `.plumbline-suppressions.json` (or a custom path) and keyed by stable fingerprint.
+Accountable, time-bounded exceptions for individual findings. Suppressions are stored in `.repoman-suppressions.json` (or a custom path) and keyed by stable fingerprint.
 
 ### CLI Commands
 
 ```bash
 # Suppress a finding by fingerprint
-plumbline --suppress <fingerprint> --reason "Legacy code" --owner "team-platform"
+repoman --suppress <fingerprint> --reason "Legacy code" --owner "team-platform"
 
 # Suppress with expiry
-plumbline --suppress <fingerprint> --reason "Known issue" --expiry 2026-12-31
+repoman --suppress <fingerprint> --reason "Known issue" --expiry 2026-12-31
 
 # Remove a suppression
-plumbline --unsuppress <fingerprint>
+repoman --unsuppress <fingerprint>
 
 # Scan showing suppressed findings in reports
-plumbline --show-suppressed
+repoman --show-suppressed
 ```
 
 ### Inline Suppressions
@@ -335,12 +335,12 @@ plumbline --show-suppressed
 Add a comment on the same line as the finding:
 
 ```python
-def legacy_function():  # plumbline-suppress: will be replaced in Q3
+def legacy_function():  # repoman-suppress: will be replaced in Q3
     ...
 ```
 
 ```javascript
-const oldApi = fetch('/v1'); // plumbline-suppress: deprecated but still used by mobile clients
+const oldApi = fetch('/v1'); // repoman-suppress: deprecated but still used by mobile clients
 ```
 
 Supported comment styles: `#`, `//`, `/* */`, `<!-- -->`.
@@ -358,7 +358,7 @@ Set in `config.yaml` under `suppressions.behavior`.
 
 ```json
 {
-  "format": "plumbline-suppressions",
+  "format": "repoman-suppressions",
   "version": 1,
   "suppressions": {
     "v1:code_debt:...": {
@@ -388,10 +388,10 @@ Scan changed files in a pull request, diff against baseline, and emit a concise 
 
 ```bash
 # Run in PR review mode — outputs a GitHub-ready Markdown comment
-plumbline --pr-review
+repoman --pr-review
 
 # Pipe into GitHub CLI
-plumbline --pr-review | gh pr comment --body-file -
+repoman --pr-review | gh pr comment --body-file -
 ```
 
 ### What it does
@@ -404,7 +404,7 @@ plumbline --pr-review | gh pr comment --body-file -
 ### Output format
 
 ```markdown
-## 🔍 Plumbline — PR Review
+## 🔍 RepoMan — PR Review
 
 ⚠️ **3 new finding(s)** detected in changed files.
 
@@ -421,9 +421,9 @@ plumbline --pr-review | gh pr comment --body-file -
 ---
 *If a finding is a false positive or intentionally accepted, suppress it with:*
 ```bash
-plumbline --suppress <fingerprint> --reason 'Why this is OK'
+repoman --suppress <fingerprint> --reason 'Why this is OK'
 ```
-*Or add an inline comment on the finding's line:* `# plumbline-suppress: reason`
+*Or add an inline comment on the finding's line:* `# repoman-suppress: reason`
 ```
 
 ### GitHub Actions Example
@@ -440,7 +440,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -e .
-      - run: plumbline --pr-review >> comment.md
+      - run: repoman --pr-review >> comment.md
       - uses: actions/github-script@v7
         with:
           script: |
@@ -462,10 +462,10 @@ Print detailed detector evidence, remediation, risk, ROI, and verification advic
 
 ```bash
 # Explain by finding ID
-plumbline --explain f-1234
+repoman --explain f-1234
 
 # Explain by fingerprint (stable across scans)
-plumbline --explain v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
+repoman --explain v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
 ```
 
 ### Output
@@ -512,7 +512,7 @@ plumbline --explain v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
     4. Review src/main.py for similar patterns
 
   Suppress (if false positive):
-    plumbline --suppress v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
+    repoman --suppress v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
       --reason 'Why this is acceptable'
 ```
 

@@ -5,14 +5,14 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.models import (
+from repoman.config import ScannerConfig
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     Severity,
 )
-from plumbline.suppressions import SuppressionManager
+from repoman.suppressions import SuppressionManager
 
 # ── Helpers ────────────────────────────────────────────────────────────
 
@@ -88,7 +88,7 @@ def test_expired_suppression_reemerges():
     """An expired suppression does NOT suppress the finding."""
     yesterday = (datetime.now() - timedelta(days=1)).isoformat()
     # Create entry directly
-    from plumbline.models import SuppressionEntry
+    from repoman.models import SuppressionEntry
 
     sup = SuppressionEntry(
         fingerprint="fp-1",
@@ -101,7 +101,7 @@ def test_expired_suppression_reemerges():
 def test_active_suppression_blocks():
     """A non-expired suppression DOES suppress the finding."""
     tomorrow = (datetime.now() + timedelta(days=1)).isoformat()
-    from plumbline.models import SuppressionEntry
+    from repoman.models import SuppressionEntry
 
     sup = SuppressionEntry(
         fingerprint="fp-1",
@@ -172,10 +172,10 @@ def test_non_suppressed_findings_passthrough(tmp_path: Path):
 
 
 def test_parse_inline_python_comment(tmp_path: Path):
-    """Detects # plumbline-suppress: reason in Python files."""
+    """Detects # repoman-suppress: reason in Python files."""
     py_file = tmp_path / "src" / "main.py"
     py_file.parent.mkdir(parents=True)
-    py_file.write_text("def foo():  # plumbline-suppress: legacy code\n    pass\n")
+    py_file.write_text("def foo():  # repoman-suppress: legacy code\n    pass\n")
 
     cfg = _cfg(project_root=tmp_path)
     mgr = SuppressionManager(tmp_path, cfg)
@@ -186,9 +186,9 @@ def test_parse_inline_python_comment(tmp_path: Path):
 
 
 def test_parse_inline_js_comment(tmp_path: Path):
-    """Detects // plumbline-suppress: reason in JS files."""
+    """Detects // repoman-suppress: reason in JS files."""
     js_file = tmp_path / "app.js"
-    js_file.write_text("const x = 1; // plumbline-suppress: known issue\n")
+    js_file.write_text("const x = 1; // repoman-suppress: known issue\n")
 
     cfg = _cfg(project_root=tmp_path)
     mgr = SuppressionManager(tmp_path, cfg)
@@ -202,7 +202,7 @@ def test_inline_suppression_matches_finding(tmp_path: Path):
     """An inline comment on a finding's line suppresses it."""
     py_file = tmp_path / "src" / "main.py"
     py_file.parent.mkdir(parents=True)
-    py_file.write_text("def foo():  # plumbline-suppress: legacy\n    pass\n")
+    py_file.write_text("def foo():  # repoman-suppress: legacy\n    pass\n")
 
     cfg = _cfg(project_root=tmp_path, suppressions_behavior="omit")
     mgr = SuppressionManager(tmp_path, cfg)

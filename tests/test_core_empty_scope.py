@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.core import PlumblineScanner
+from repoman.config import ScannerConfig
+from repoman.core import RepoManScanner
 
 
 def test_scan_with_zero_files_skips_heuristic_scanners(tmp_path: Path) -> None:
@@ -17,7 +17,7 @@ def test_scan_with_zero_files_skips_heuristic_scanners(tmp_path: Path) -> None:
     )
     (tmp_path / "README.md").write_text("# hi\n", encoding="utf-8")
 
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
 
     result = scanner.run()
 

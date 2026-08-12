@@ -5,19 +5,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from plumbline.models import (
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from plumbline.reporters.console_display import (
+from repoman.reporters.console_display import (
     append_complexity_scope_skew_scan_note,
     complexity_scope_tests_dir_skew_note,
 )
-from plumbline.reporters.json_reporter import JSONReporter
-from plumbline.reporters.markdown import MarkdownReporter
+from repoman.reporters.json_reporter import JSONReporter
+from repoman.reporters.markdown import MarkdownReporter
 
 
 def _complexity_finding(*, complexity_scope: str | None = "production") -> DebtFinding:

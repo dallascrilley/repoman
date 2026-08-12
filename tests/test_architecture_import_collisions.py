@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.scanners.architecture_debt import ArchitectureDebtScanner
+from repoman.config import ScannerConfig
+from repoman.scanners.architecture_debt import ArchitectureDebtScanner
 
 
 def test_import_scan_skips_logging_stdlib_shadow_false_positive(tmp_path: Path) -> None:

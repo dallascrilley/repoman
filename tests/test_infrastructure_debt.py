@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from plumbline.config import ScannerConfig
-from plumbline.scanners.infrastructure_debt import InfrastructureDebtScanner
+from repoman.config import ScannerConfig
+from repoman.scanners.infrastructure_debt import InfrastructureDebtScanner
 
 
 def test_github_actions_recognizes_modern_js_test_and_lint_steps(

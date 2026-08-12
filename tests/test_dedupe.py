@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from plumbline.dedupe import deduplicate_findings_by_fingerprint
-from plumbline.models import (
+from repoman.dedupe import deduplicate_findings_by_fingerprint
+from repoman.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

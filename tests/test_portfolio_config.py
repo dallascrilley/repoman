@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from plumbline.config import ScannerConfig
-from plumbline.core import PlumblineScanner
-from plumbline.utils.file_utils import FileCollector
+from repoman.config import ScannerConfig
+from repoman.core import RepoManScanner
+from repoman.utils.file_utils import FileCollector
 
 
 def test_portfolio_config_parses_from_yaml(tmp_path: Path) -> None:
@@ -51,7 +51,7 @@ def test_portfolio_config_defaults_are_safe() -> None:
 def test_portfolio_enabled_adds_single_repo_note(tmp_path: Path) -> None:
     cfg = ScannerConfig(project_root=tmp_path)
     cfg.portfolio.enabled = True
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
 
     result = scanner.run()
 
@@ -67,7 +67,7 @@ def test_zero_file_scan_adds_scope_warning_note(tmp_path: Path) -> None:
         include_dirs=["src", "lib", "app"],
         include_extensions=[".py"],
     )
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
 
     result = scanner.run()
 
@@ -84,7 +84,7 @@ def test_inferred_scope_scan_quality_is_medium(tmp_path: Path) -> None:
         include_dirs=["src", "lib", "app"],
         include_extensions=[".py"],
     )
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
 
     result = scanner.run()
 
@@ -101,7 +101,7 @@ def test_direct_include_dirs_scan_quality_high(tmp_path: Path) -> None:
         include_dirs=["src"],
         include_extensions=[".py"],
     )
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
     result = scanner.run()
     assert result.scan_quality == "high"
     assert any("matched" in r.lower() for r in result.scan_quality_reasons)
@@ -133,7 +133,7 @@ def test_low_coverage_with_inferred_appends_both_reasons(
     cfg.scan_quality.coverage_low_pct = 10
     cfg.scan_quality.coverage_medium_pct = 90
     cfg.scan_quality.min_candidate_files_for_coverage = 1
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
     result = scanner.run()
     assert result.scan_quality == "low"
     assert any("coverage" in r.lower() for r in result.scan_quality_reasons)
@@ -155,7 +155,7 @@ def test_scan_quality_includes_coverage_reason_for_partial_scope(
     cfg.scan_quality.coverage_medium_pct = 80
     cfg.scan_quality.coverage_low_pct = 40
     cfg.scan_quality.min_candidate_files_for_coverage = 1
-    scanner = PlumblineScanner(cfg)
+    scanner = RepoManScanner(cfg)
 
     result = scanner.run()
 
