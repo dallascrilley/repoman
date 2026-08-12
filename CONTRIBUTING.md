@@ -7,8 +7,9 @@ Thanks for taking a look. Issues and pull requests are both welcome.
 ```bash
 git clone https://github.com/dallascrilley/plumbline.git
 cd plumbline
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+# preferred
+uv sync --extra dev
+# or: python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
 ```
 
 ## The checks CI runs

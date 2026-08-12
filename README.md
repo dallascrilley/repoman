@@ -50,6 +50,12 @@ Yes, Plumbline grades itself an F. The score is a designed scale rather than a
 measurement of anything external, so the honest use of it is a trend line for
 one repository, not a leaderboard across repositories.
 
+The roadmap dollar and hour columns are estimates, not a finance system. Full
+console and JSON reports attach a **cost basis** per finding (severity heuristic,
+churn, and any manual metrics); see [Honest boundaries](#honest-boundaries) and
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (impact and cost analysis). Treat
+phase totals as relative ranking within one scan.
+
 ## Why I built it
 
 Every debt conversation I have been in stalls at the same place. Everyone agrees
@@ -65,11 +71,23 @@ the tool tells you when its own scan was too thin to trust.
 
 ## Install
 
-Plumbline is not published to a package index. Install from a checkout:
+Plumbline is not published to a package index. The PyPI name `plumbline` belongs
+to an unrelated project, so the installable package name here is
+`plumbline-cli`. The console script is still `plumbline`.
+
+Preferred path ([uv](https://docs.astral.sh/uv/)):
 
 ```bash
 git clone https://github.com/dallascrilley/plumbline.git
 cd plumbline
+uv sync --extra dev
+```
+
+Then run with `uv run plumbline …`, or activate the environment uv creates.
+
+pip still works if you prefer:
+
+```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
@@ -363,7 +381,8 @@ What this tool is not, and what you should discount:
   indentation. There are false positives; the Python 2 `print` detector currently
   flags some modern code in this very repository.
 - **Not published to PyPI.** The `plumbline` name there belongs to an unrelated
-  project. Install from a checkout.
+  project. This repo installs as package `plumbline-cli` with console script
+  `plumbline`. Install from a checkout (see [Install](#install)).
 - **Plumbline does not pass its own gates.** The `gates:` block in `config.yaml`
   is aspirational, so CI runs the dogfood scan with `--fail-on-low-signal` (the
   scan must produce signal) rather than `--ci` (the repository must pass). I
@@ -372,12 +391,11 @@ What this tool is not, and what you should discount:
 ## Development
 
 ```bash
-pip install -e ".[dev]"
+uv sync --extra dev   # or: pip install -e ".[dev]"
 
 ruff check .        # lint
 black --check .     # format
-pytest              # 331 tests
-plumbline           # dogfood
+pytest              # tests
 ```
 
 Ruff's enforced rule set is declared in `pyproject.toml` rather than inherited
