@@ -1,10 +1,10 @@
-"""Confidence tier mapping vs numeric confidence (td-ec437f)."""
+"""Confidence tier mapping vs numeric confidence."""
 
 from __future__ import annotations
 
 import pytest
 
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

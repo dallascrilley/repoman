@@ -1,10 +1,10 @@
-"""NDJSON deterministic finding order (td-0c98a9)."""
+"""NDJSON deterministic finding order."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
@@ -12,7 +12,7 @@ from tech_debt_scanner.models import (
     ScanResult,
     Severity,
 )
-from tech_debt_scanner.reporters.ndjson_reporter import NDJSONReporter
+from plumbline.reporters.ndjson_reporter import NDJSONReporter
 
 
 def test_ndjson_stream_sorts_findings_by_fingerprint() -> None:

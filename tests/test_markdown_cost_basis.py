@@ -1,15 +1,15 @@
-"""Markdown reporter surfaces cost_basis (td-85fc6e)."""
+"""Markdown reporter surfaces cost_basis."""
 
 from __future__ import annotations
 
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from tech_debt_scanner.reporters.markdown import MarkdownReporter
+from plumbline.reporters.markdown import MarkdownReporter
 
 
 def _finding(

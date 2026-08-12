@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.scanners.code_debt import CodeDebtScanner
-from tech_debt_scanner.utils.file_utils import (
+from plumbline.config import ScannerConfig
+from plumbline.scanners.code_debt import CodeDebtScanner
+from plumbline.utils.file_utils import (
     FileCollector,
     collection_notes_indicate_inferred_scope,
 )
@@ -292,10 +292,10 @@ def test_workspace_root_strategy_registry_has_expected_strategies(
 def test_collect_infers_flat_python_pkg_matching_pyproject_name(tmp_path: Path) -> None:
     """Flat layout: root pyproject + package dir aligned with distribution name."""
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "tech-debt-scanner"\nversion = "0.1.0"\n',
+        '[project]\nname = "plumbline"\nversion = "0.1.0"\n',
         encoding="utf-8",
     )
-    pkg = tmp_path / "tech_debt_scanner"
+    pkg = tmp_path / "plumbline"
     pkg.mkdir()
     (pkg / "core.py").write_text('VERSION = "0.1.0"\n', encoding="utf-8")
 
@@ -312,7 +312,7 @@ def test_collect_infers_flat_python_pkg_matching_pyproject_name(tmp_path: Path) 
 
 
 def test_collect_flat_python_layout_unions_sibling_tests_dir(tmp_path: Path) -> None:
-    """Sibling tests/ beside inferred package roots is in scope (coverage parity, td-1453d2)."""
+    """Sibling tests/ beside inferred package roots is in scope (coverage parity,)."""
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "demo-app"\nversion = "0.1.0"\n',
         encoding="utf-8",

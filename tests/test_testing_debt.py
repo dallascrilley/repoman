@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.models import Severity
-from tech_debt_scanner.scanners.testing_debt import (
+from plumbline.config import ScannerConfig
+from plumbline.models import Severity
+from plumbline.scanners.testing_debt import (
     TestingDebtScanner as TestingDebtScannerImpl,
 )
 

@@ -1,9 +1,9 @@
-"""Tests for fingerprint deduplication (td-814a9f)."""
+"""Tests for fingerprint deduplication."""
 
 from __future__ import annotations
 
-from tech_debt_scanner.dedupe import deduplicate_findings_by_fingerprint
-from tech_debt_scanner.models import (
+from plumbline.dedupe import deduplicate_findings_by_fingerprint
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,

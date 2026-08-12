@@ -1,176 +1,192 @@
-# Tech Debt Scanner
+# Plumbline
 
-[![CI](https://img.shields.io/github/actions/workflow/status/DallasCrilleyMarTech/tech-debt-scanner/ci.yml?branch=main)](https://github.com/DallasCrilleyMarTech/tech-debt-scanner/actions)
+**Plumbline — grades a codebase's technical debt and prices the paydown.**
+
+[![CI](https://img.shields.io/github/actions/workflow/status/dallascrilley/plumbline/ci.yml?branch=main)](https://github.com/dallascrilley/plumbline/actions)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> A comprehensive CLI tool that scans codebases for technical debt, produces a 1000-point score with letter grades, and generates prioritized remediation roadmaps with ROI estimates.
+Point it at a repository and it returns a letter grade, a per-category
+breakdown, and a costed remediation roadmap. Here is Plumbline scanning itself,
+verbatim, on 2026-08-11:
 
-## Features
+```
+╭──────────────────────────────────────────────────────────────────────────────────────╮
+│                             Plumbline — Analysis Report                              │
+│  Grade/debt computed from 44 scanned file(s) vs 44 candidate-eligible files (100.0%  │
+│                      coverage); inferred/discovered roots: no.                       │
+│                                  Project: plumbline                                  │
+│              Scanned: 44 files, Candidates: 44 files, Coverage: 100.0%               │
+│                                Lines: 15,518 in 1.2s                                 │
+│                                  Scan quality: HIGH                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────╮
+│                         DEBT SCORE: 477 / 1000  [F] — Severe                         │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+                               Category Breakdown
+╭────────────────┬───────┬──────────┬──────┬────────┬─────┬──────────┬──────────╮
+│ Category       │ Items │ Critical │ High │ Medium │ Low │ Advisory │    Score │
+├────────────────┼───────┼──────────┼──────┼────────┼─────┼──────────┼──────────┤
+│ Code           │   253 │       11 │   38 │    188 │  16 │        - │    0/200 │
+│ Architecture   │     4 │        0 │    0 │      4 │   0 │        - │  195/200 │
+│ Testing        │     2 │        1 │    0 │      1 │   0 │        - │  192/200 │
+│ Documentation  │     0 │        0 │    0 │      0 │   0 │        - │  200/200 │
+│ Infrastructure │     2 │        0 │    0 │      1 │   1 │        - │  199/200 │
+│ Agent Native   │    12 │        0 │    2 │      5 │   5 │        1 │  185/200 │
+│ TOTAL          │   273 │       12 │   40 │    199 │  22 │        1 │ 477/1000 │
+╰────────────────┴───────┴──────────┴──────┴────────┴─────┴──────────┴──────────╯
 
-- **1000-Point Debt Score** — Letter grades (A–F) normalized by project size with per-category breakdowns
-- **Six Debt Categories** — Code, Architecture, Testing, Documentation, Infrastructure, and Agent Native
-- **Multiple Output Formats** — Rich console tables, JSON, Markdown reports, and NDJSON for precommit hooks
-- **Historical Trend Tracking** — Automatic debt history with 4-quarter projection and capacity planning
-- **Baseline Management** — Accept known debt, diff against baselines in CI, prune stale entries
-- **Suppressions** — File-based and inline-comment suppressions with owners, expiry, and stale detection
-- **Precommit & PR Review Modes** — Scan only changed files, output compact NDJSON, or generate GitHub PR comments
-- **Explain Command** — Deep-dive into any single finding with evidence, risk, and verification steps
-- **Quick Wins & Roadmaps** — Auto-identify high-impact, low-effort fixes with ROI calculations
-- **Stable Fingerprints** — Cross-scan identity for every finding enables baselines, diffs, and trend tracking
+                       📋 Remediation Roadmap
+╭─────────────┬───────┬────────────────────┬────────────────────────╮
+│ Phase       │ Items │ Total Effort (hrs) │ Total Annual Cost      │
+├─────────────┼───────┼────────────────────┼────────────────────────┤
+│ Week 1-2    │ 99    │ 307                │ ≤$125,000* (raw $827k) │
+│ Month 1-3   │ 90    │ 655 (raw 801)      │ ≤$125,000* (raw $770k) │
+│ Quarter 2-4 │ 83    │ 320 (raw 895)      │ ≤$125,000* (raw $982k) │
+╰─────────────┴───────┴────────────────────┴────────────────────────╯
+```
 
-## Installation
+Yes, Plumbline grades itself an F. The score is a designed scale rather than a
+measurement of anything external, so the honest use of it is a trend line for
+one repository, not a leaderboard across repositories.
 
-Install from source:
+## Why I built it
+
+Every debt conversation I have been in stalls at the same place. Everyone agrees
+the codebase has problems, nobody can say how many, how bad, or what fixing them
+buys. "Refactor the reporting module" does not survive contact with a roadmap
+meeting; "43 findings in `plumbline/utils/`, 289 hours, payback in 2 months"
+does.
+
+So Plumbline is built to produce numbers a skeptical reader can audit rather
+than numbers that sound authoritative. Every finding carries a stable
+fingerprint, a confidence tier, and the basis its cost estimate came from, and
+the tool tells you when its own scan was too thin to trust.
+
+## Install
+
+Plumbline is not published to a package index. Install from a checkout:
 
 ```bash
-git clone https://github.com/DallasCrilleyMarTech/tech-debt-scanner.git
-cd tech-debt-scanner
+git clone https://github.com/dallascrilley/plumbline.git
+cd plumbline
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Requires Python 3.10+. Release history: [CHANGELOG.md](CHANGELOG.md).
+Python 3.10 or newer. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
-## Quick Start
-
-```bash
-# Scan the current directory
-tech-debt-scan
-
-# Scan a specific project
-tech-debt-scan --project-root ./myapp
-
-# Output as JSON
-tech-debt-scan --format json
-
-# Open-in-browser HTML report (self-contained, no external assets)
-tech-debt-scan --format html
-
-# Optional: LLM polish + bogus-filter pass (requires GOOGLE_API_KEY)
-#   - tightens prose on critical/high findings
-#   - flags severity/impact mismatches and hides them from human reports
-#     (the LLM cannot fabricate severity, paths, line numbers, or costs —
-#     it can only mark a finding as bogus and explain why)
-#   - filtered findings are written to debt_report_<ts>.llm_filtered.jsonl
-#     with the model's reason for audit
-#   - JSON / NDJSON outputs stay raw and untouched
-#   pip install "tech-debt-scanner[llm]"
-#   export GOOGLE_API_KEY=...
-tech-debt-scan --llm-polish --llm-model gemini-3.1-flash
-
-# Export issue-ready Markdown packets from the current scan
-tech-debt-scan --format github-issues
-
-# Run in CI mode with quality gates (see "CI policy profiles" below)
-tech-debt-scan --ci
-
-# Standalone: fail if any critical findings (not combined with --ci; see docs)
-tech-debt-scan --fail-on-critical
-```
-
-### Example Output
-
-```
-╭──────────────────────────────────────────────────────────────────────────────╮
-│                     Tech Debt Scanner — Analysis Report                      │
-│                          Project: my-project                                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────╮
-│                   DEBT SCORE: 850 / 1000  [B] — Good                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
-                               Category Breakdown
-╭───────────────┬───────┬──────────┬──────┬────────┬─────┬──────────┬──────────╮
-│ Category      │ Items │ Critical │ High │ Medium │ Low │ Advisory │    Score │
-├───────────────┼───────┼──────────┼──────┼────────┼─────┼──────────┼──────────┤
-│ Code          │    12 │        1 │    3 │      5 │   3 │        - │  156/200 │
-│ Architecture  │     5 │        0 │    2 │      2 │   1 │        - │  178/200 │
-│ Testing       │     8 │        0 │    2 │      3 │   3 │        - │  172/200 │
-│ Documentation │     3 │        0 │    1 │      1 │   1 │        - │  189/200 │
-│ Infrastructu… │     4 │        0 │    1 │      2 │   1 │        - │  185/200 │
-│ Agent Native  │     3 │        0 │    1 │      1 │   1 │        - │  189/200 │
-│ TOTAL         │    35 │        1 │   10 │     14 │  10 │        - │ 850/1000 │
-╰───────────────┴───────┴──────────┴──────┴────────┴─────┴──────────┴──────────╯
-```
-
-## Usage
-
-### Basic Scanning
+## Quickstart
 
 ```bash
-# Default scan (console output)
-tech-debt-scan
+# Grade the current repository
+plumbline
 
-# Scan with custom config
-tech-debt-scan --config my-config.yaml
+# Grade another project
+plumbline --project-root ./myapp
 
-# Scan specific directories only
-tech-debt-scan --include-dirs src app
+# Machine-readable output for pipelines
+plumbline --format json
 
-# Multiple output formats
-tech-debt-scan --format console --format json
+# Self-contained HTML report you can open in a browser
+plumbline --format html
 
-# Custom output directory
-tech-debt-scan --output-dir ./reports
+# Suggest include_dirs for an unfamiliar repository
+plumbline --init-config --project-root .
 ```
 
-### CI Mode
+Reports land in `plumbline-reports/`. The console report is the full picture;
+`--format json` and `--format ndjson` are the stable machine contracts.
 
-Run with `--ci` to enforce quality gates from `config.yaml` under `gates:` (debt score floor, max critical, max high):
+If the first scan reports low coverage, Plumbline guessed your source roots
+wrong. Set them explicitly:
 
 ```bash
-tech-debt-scan --ci
+plumbline --include-dirs src lib
 ```
 
-**`--ci` and `--fail-on-critical`:** Do not rely on both together. After a scan, `--ci` runs first and calls `sys.exit(0)` when gates pass or `sys.exit(1)` when they fail, so `--fail-on-critical` is never evaluated in the same invocation. For “zero critical” in CI, set `gates.max_critical_items: 0` (and tune `max_high_items` / `max_debt_score`). Use `tech-debt-scan --fail-on-critical` **without** `--ci` when you only want a simple “any critical → exit 1” check and are not using YAML gates.
+## The design decision worth stealing
 
-Use `--fail-on-low-signal` when you want CI to **reject low-signal scans** (e.g. zero files scanned, or coverage below `scan_quality.*` in `config.yaml`). **That flag is independent of `--ci`: `--ci` evaluates YAML gates only; it does not exit on low `scan_quality` unless you also pass `--fail-on-low-signal`.** Evaluation order: low-signal check runs first, then YAML gates. See `docs/solutions/ci-semantics-low-signal-vs-ci.md`.
+Plumbline can optionally route finding prose through an LLM to tighten it, and
+that LLM is structurally incapable of changing a number. The polisher returns a
+`Judgment`, and the dataclass carries only `title`, `remediation`, `is_bogus`,
+and `bogus_reason`. Severity, file paths, line numbers, costs, and fingerprints
+are not fields on it, so a misbehaving model cannot fabricate them. The worst it
+can do is flag a finding as bogus, and that flag is written to a sidecar
+`.llm_filtered.jsonl` file with the model's stated reason, so the filtering is
+auditable after the fact.
+
+The contract is `Judgment` in
+[`plumbline/polishers/base.py`](plumbline/polishers/base.py), and the pass runs
+once before any reporter in [`plumbline/core.py`](plumbline/core.py).
+
+The second decision that makes the rest work: findings are identified by a
+semantic fingerprint derived from scanner, rule, subcategory, path, and symbol,
+not by a sequential counter
+([`compute_fingerprint`](plumbline/models.py)). Fingerprints survive line-number
+churn and re-scan ordering, which is what makes baselines, cross-scan diffs, and
+trend tracking possible at all.
+
+## What it scans
+
+The score starts at 1000 and deducts severity-weighted points per finding,
+normalized by project size. Each category can lose at most 200 points, and the
+total is capped at 1000. Grades are A at 900 and above, then B at 800, C at 700,
+D at 600, F below that.
+
+| Category | Examples of what it flags |
+|---|---|
+| Code | Cyclomatic complexity, long functions, deep nesting, duplication, legacy patterns |
+| Architecture | Import collisions, circular structure, module coupling |
+| Testing | Missing tests, low test ratio, untested surfaces |
+| Documentation | Missing or stale docs on public surfaces |
+| Infrastructure | No CI, no dependency updates, no monitoring |
+| Agent Native | Missing agent context files, swallowed errors, undiscoverable actions |
+
+The Agent Native category is the unusual one. It scores how workable the
+repository is for a coding agent: whether an `AGENTS.md` or `CLAUDE.md` exists,
+whether errors are swallowed silently, whether the actions a newcomer needs are
+discoverable.
+
+## Working modes
+
+### CI gates
+
+`--ci` enforces the `gates:` block from `config.yaml` (score floor, max critical,
+max high):
 
 ```bash
-tech-debt-scan --ci --fail-on-low-signal
+plumbline --ci
 ```
 
-**Low-signal file findings:** When `scan_quality` is `LOW` (narrow corpus, inferred roots, or similar), detectors that need file context are capped to **advisory confidence** (~0.55) so scores stay defensible in JSON/console. Prefer fixing `target.include_dirs` / `--include-dirs`; use **`--trust-low-signal-findings`** or YAML `trust_low_signal_findings: true` to keep full confidence on sparse runs.
+`--ci` and `--fail-on-critical` do not compose. After a scan, `--ci` exits first,
+so `--fail-on-critical` never runs in the same invocation. For zero-critical
+enforcement, set `gates.max_critical_items: 0`. Use `--fail-on-critical` on its
+own when you want a simple check and no YAML gates.
 
-**No files scanned:** JSON and NDJSON set **`score_status: not_applicable`**, **`debt_score.total: null`**, grade **`NA`**, and **`--ci`** gates fail until scope matches real sources.
-
-**Bootstrap `config.yaml`:** Print suggested roots from markers (`go.mod`, `Package.swift`, `pyproject.toml`, …); optional excludes as comments when noisy dirs exist at repo root:
+`--fail-on-low-signal` is independent of `--ci` and runs before it. It fails when
+the scan itself was too thin to trust, for example zero files scanned or coverage
+below `scan_quality.*`:
 
 ```bash
-tech-debt-scan --init-config --project-root .
-tech-debt-scan --init-config --project-root . --write-init-config tds-scope-hint.yaml
+plumbline --ci --fail-on-low-signal
 ```
 
-**Brownfield migration:** Ordered rollout, rollback, and a recorded dry run for this repo are in [docs/migration-existing-repos.md](docs/migration-existing-repos.md).
-
-### Scan scope (`target.include_dirs`)
-
-Default `include_dirs` (`src`, `lib`, `app`) may not match flat Python packages, nested `cmd/internal` Go trees, or lone `src/` TypeScript apps. If nothing matches, the collector infers roots (Python packages, workspace hints, monorepo guardrails) and annotates `scan_notes`. **Declare real roots explicitly** for stable CI: set `target.include_dirs` in `config.yaml` or pass `--include-dirs`. Commented examples live in the root `config.yaml` under `target:` and `scan_quality:`. See [CONTRIBUTING.md](CONTRIBUTING.md) for default-behavior change notes.
-
-**Source coverage fields:** `candidate_source_files` and `source_coverage_pct` measure scan breadth **relative to the candidate set the collector chose** (configured paths or inferred trees). When configured `include_dirs` match sources directly, candidates equal files scanned (100%). They are **not** “fraction of entire repo” unless the collector fell back to a project-wide candidate walk — see `scan_notes` and console **Scan health** for context.
-
-#### Exit codes
+Exit codes:
 
 | Code | When |
 |------|------|
-| `0` | Success: scan finished and no enabled check failed (including CI gates passing when `--ci` is set). |
-| `1` | Scan error, low-signal failure (`--fail-on-low-signal`), CI gate failure (`--ci`), or any critical findings (`--fail-on-critical` without `--ci`). |
-| `130` | Interrupted (Ctrl+C / `KeyboardInterrupt`). |
+| `0` | Scan finished and no enabled check failed |
+| `1` | Scan error, low-signal failure, CI gate failure, or critical findings under `--fail-on-critical` |
+| `130` | Interrupted |
 
-#### CI policy profiles
+Three profiles worth copying:
 
-Pick one profile and tune `gates:` to match team expectations.
-
-**1 — Strict (greenfield / high bar)**
-
-- **Intent:** CI must fail if the scan is weak *or* gates fail.
-- **Command:**
+**Strict (greenfield).** CI fails if the scan is weak or the gates fail.
 
 ```bash
-tech-debt-scan --ci --fail-on-low-signal
+plumbline --ci --fail-on-low-signal
 ```
-
-- **Gates (example):** require a high score floor and no critical items.
 
 ```yaml
 gates:
@@ -179,170 +195,99 @@ gates:
   max_high_items: 5
 ```
 
-**2 — Balanced (default-style gates)**
+**Balanced.** Numeric gates only, tuned to your current baseline. `plumbline --ci`.
 
-- **Intent:** Trust file collection and coverage; enforce only numeric gates.
-- **Command:**
-
-```bash
-tech-debt-scan --ci
-```
-
-- **Gates:** Adjust `max_debt_score`, `max_critical_items`, and `max_high_items` to your baseline (see root [`config.yaml`](config.yaml) defaults).
-
-**3 — Baseline-backed (legacy / brownfield)**
-
-- **Intent:** Known debt is recorded; CI blocks **new** violations only. With `--baseline`, gate counts apply to the diff result (new findings), not the full raw scan.
-- **Command:**
+**Baseline-backed (brownfield).** Known debt is recorded and CI blocks only new
+violations. Gate counts apply to the diff, not the raw scan.
 
 ```bash
-tech-debt-scan --baseline --ci
-# optional: also fail on empty / low-coverage scans
-tech-debt-scan --baseline --ci --fail-on-low-signal
+plumbline --baseline-create   # review, then commit .plumbline-baseline.json
+plumbline --baseline --ci
 ```
 
-- **Setup:** Commit `.tds-baseline.json` from `tech-debt-scan --baseline-create` after review.
+The ordered brownfield rollout, with rollback and a recorded dry run, is in
+[docs/migration-existing-repos.md](docs/migration-existing-repos.md).
 
-Copy-paste blocks above use the same CLI as local install; with `uv` from a checkout: `uv run tech-debt-scan ...`.
-
-### Precommit Mode
-
-Scan only changed/staged files for fast feedback:
+### Precommit
 
 ```bash
-# Scan staged files only
-tech-debt-scan --precommit --precommit-scope staged
-
-# Scan all changed files (staged + unstaged)
-tech-debt-scan --precommit --precommit-scope all
+plumbline --precommit --precommit-scope staged
 ```
 
-Outputs compact NDJSON suitable for precommit hooks. Skips history and work-packet generation for speed.
+Scans changed files only, emits compact NDJSON, and skips history and work-packet
+generation for speed.
 
-### PR Review Mode
-
-Generate a concise Markdown summary for GitHub PR comments:
+### PR review
 
 ```bash
-tech-debt-scan --pr-review
+plumbline --pr-review
 ```
 
-This scans changed files, diffs against the baseline, and outputs a formatted comment showing only new or worsened findings.
+Scans changed files, diffs against the baseline, and prints a Markdown comment
+containing only new or worsened findings.
 
-### GitHub Issue Packets
-
-Export issue-ready Markdown packets that can be pasted into GitHub issues or used with `gh-axi` later:
+### Baselines and suppressions
 
 ```bash
-# Export issue packets for all generated work packets
-tech-debt-scan --format github-issues
+plumbline --baseline-create      # accept current state
+plumbline --baseline-update      # fold in newly reviewed findings
+plumbline --baseline-prune       # drop entries no longer found
 
-# Export only the packet(s) covering a specific finding id or fingerprint
-tech-debt-scan --issue-target f-42
-tech-debt-scan --issue-target v1:code_debt:high-complexity:complexity:a1b2c3d4:e5f6a7b8
+plumbline --suppress <fingerprint> --reason "Legacy path, rewrite scheduled" \
+  --owner "alice@example.com" --expiry 2026-09-01
+plumbline --unsuppress <fingerprint>
+plumbline --show-suppressed
 ```
 
-The export includes labels, owner placeholders, evidence, remediation, ROI, acceptance criteria, and verification checklists.
-
-### Explain a Finding
-
-Get deep detail on any finding by ID or fingerprint:
-
-```bash
-tech-debt-scan --explain v1:code_debt:high-complexity:complexity:abc123:def456
-tech-debt-scan --explain 42
-```
-
-### Baseline Management
-
-Accept known debt and track only new issues:
-
-```bash
-# Create baseline from current scan
-tech-debt-scan --baseline-create
-
-# CI: only new findings are violations
-tech-debt-scan --baseline --ci
-
-# Update baseline with newly reviewed findings
-tech-debt-scan --baseline-update
-
-# Remove stale entries no longer in scans
-tech-debt-scan --baseline-prune
-```
-
-### Suppressions
-
-Suppress findings with accountability:
-
-```bash
-# Suppress a finding
-tech-debt-scan --suppress <fingerprint> --reason "Legacy code, scheduled for Q3 rewrite" --owner "alice@example.com" --expiry 2026-09-01
-
-# Remove suppression
-tech-debt-scan --unsuppress <fingerprint>
-
-# Show suppressed findings in reports
-tech-debt-scan --show-suppressed
-```
-
-You can also suppress inline in source code:
+Every suppression requires a reason and an owner, and can carry an expiry, so
+the exception list stays reviewable. Inline suppression works too:
 
 ```python
-# tds-suppress: Legacy compatibility layer, remove in v2.0
+# plumbline-suppress: Legacy compatibility layer, remove in v2.0
 def old_api_wrapper(...):
     ...
 ```
 
-### Report Diffing
-
-Compare two JSON reports to see what changed:
+### Explain, export, diff
 
 ```bash
-tech-debt-scan --diff report_a.json report_b.json
+# Deep detail on one finding, by ID or by fingerprint
+plumbline --explain code_debt-0001
+plumbline --explain v1:code_debt:duplication:duplication:ce45d5e6:
+
+# Issue-ready Markdown packets, all of them or one finding's
+plumbline --format github-issues
+plumbline --issue-target code_debt-0001
+
+# What changed between two JSON reports
+plumbline --diff report_a.json report_b.json
 ```
+
+IDs like `code_debt-0001` are stable only within one scan. Fingerprints are
+stable across scans, so they are what you put in a baseline, a suppression, or a
+ticket.
 
 ## Configuration
 
-Create a `config.yaml` in your project root (see [`config.yaml`](config.yaml) for the full default):
-
-Directory segments listed under `target.exclude_dirs` are skipped anywhere in the tree (not only at the top level). Defaults include `artifacts` and `.cache` so agent hubs (for example `~/.hub`) do not score duplicated skill copies. Override in YAML or merge more from the CLI:
-
-```bash
-tech-debt-scan --exclude-dirs intake_staging backup
-```
+`config.yaml` in the project root. The file shipped in this repository documents
+every key; the shape is:
 
 ```yaml
 target:
-  include_dirs:
-    - "src"
-    - "lib"
-  exclude_dirs:
-    - "node_modules"
-    - "__pycache__"
-    - ".venv"
+  include_dirs: ["src", "lib"]
+  exclude_dirs: ["node_modules", "__pycache__", ".venv"]
 
 scanners:
-  code_debt:
-    enabled: true
-  architecture_debt:
-    enabled: true
-  testing_debt:
-    enabled: true
-  documentation_debt:
-    enabled: true
-  infrastructure_debt:
-    enabled: true
-  agent_native_debt:
-    enabled: true
+  code_debt: { enabled: true }
+  architecture_debt: { enabled: true }
+  testing_debt: { enabled: true }
+  documentation_debt: { enabled: true }
+  infrastructure_debt: { enabled: true }
+  agent_native_debt: { enabled: true }
 
 thresholds:
-  complexity:
-    max_per_function: 10
-    nesting_depth_max: 3
-  size:
-    max_function_lines: 50
-    max_file_lines: 1000
+  complexity: { max_per_function: 10, nesting_depth_max: 3 }
+  size: { max_function_lines: 50, max_file_lines: 1000 }
 
 gates:
   max_debt_score: 700
@@ -353,116 +298,92 @@ impact:
   developer_hourly_rate: 150
 ```
 
-## CI/CD Integration
+`exclude_dirs` entries are path segments skipped anywhere in the tree, not globs.
+`--exclude-dirs` merges more at the command line.
 
-### GitHub Actions
+## GitHub Actions
 
 ```yaml
-name: Tech Debt Scan
+name: Plumbline
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+on: [push, pull_request]
 
 jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # churn analysis needs history
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      # --fail-on-critical is not evaluated when --ci is set; use gates.max_critical_items in config.yaml
-      - run: tech-debt-scan --ci
+      - run: plumbline --ci
 ```
 
-### Pre-commit Hook
+Pre-commit hook:
 
 ```yaml
-# .pre-commit-config.yaml
 repos:
   - repo: local
     hooks:
-      - id: tech-debt-scan
-        name: Tech Debt Scan
-        entry: tech-debt-scan
+      - id: plumbline
+        name: Plumbline
+        entry: plumbline
         args: ["--precommit", "--precommit-scope", "staged"]
         language: system
         pass_filenames: false
 ```
 
-## Project Structure
+## Honest boundaries
 
-```
-tech_debt_scanner/
-  cli.py               # argparse CLI entry point
-  core.py              # TechDebtScanner orchestrator
-  models.py            # DebtFinding, DebtScore, ScanResult, etc.
-  config.py            # ScannerConfig + YAML loading
-  baseline.py          # Baseline file management
-  suppressions.py      # Suppression manager + inline parsing
-  dedupe.py            # Cross-scanner finding deduplication
-  work_packets.py      # Group findings into actionable work packets
-  report_differ.py     # JSON report A/B diff classifier
-  scanners/
-    base.py            # Abstract BaseScanner
-    code_debt.py       # Duplication, complexity, code smells
-    architecture_debt.py    # Dependencies, design flaws
-    testing_debt.py         # Coverage, missing tests
-    documentation_debt.py   # Project docs, inline docs
-    infrastructure_debt.py  # CI/CD, deployment, security
-    agent_native_debt.py    # Agent-readiness, AI tooling
-  analyzers/
-    impact.py          # Scoring, ROI, roadmap generation
-    forecast.py        # Debt trajectory forecasting
-  reporters/
-    console.py             # Rich terminal output
-    json_reporter.py       # Structured JSON output
-    markdown.py            # Full Markdown reports
-    ndjson_reporter.py     # Streaming NDJSON for hooks/agents
-    pr_review.py           # Concise PR comment Markdown
-    github_issue_packets.py# Issue-ready Markdown packets
-    cost_basis_text.py     # Shared cost-basis explanations
-  utils/
-    file_utils.py             # File collection + language detection
-    git_utils.py              # Git history analysis
-    metrics.py                # Complexity, duplication, scoring
-    remediation_suggestions.py# Suggested change generators
-```
+What this tool is not, and what you should discount:
+
+- **The 1000-point score is a designed scale, not a measurement.** Weights and
+  thresholds were chosen by me. A score of 477 means "this configuration of
+  Plumbline, on this tree, today". Comparing scores across repositories is not
+  supported; comparing one repository to its own history is.
+- **Costs are estimates built on an hourly rate you configure.** They combine
+  severity heuristics with git churn and any manual metrics you supply. Findings
+  whose basis is severity heuristics alone are the weakest, and the console
+  output tells you the split. The roadmap caps phase totals when the stacked sum
+  is heuristic-heavy, because the raw sum over-counts. Treat the numbers as
+  relative ranking, not as a budget line.
+- **Confidence is reported, not assumed.** Every finding carries a tier of
+  `strong`, `moderate`, or `heuristic`, and low-confidence findings are separated
+  into an advisory section that does not affect the score.
+- **Detection is static and pattern-based.** Duplication uses normalized-line
+  hashing, complexity comes from radon and lizard, nesting depth uses
+  indentation. There are false positives; the Python 2 `print` detector currently
+  flags some modern code in this very repository.
+- **Not published to PyPI.** The `plumbline` name there belongs to an unrelated
+  project. Install from a checkout.
+- **Plumbline does not pass its own gates.** The `gates:` block in `config.yaml`
+  is aspirational, so CI runs the dogfood scan with `--fail-on-low-signal` (the
+  scan must produce signal) rather than `--ci` (the repository must pass). I
+  would rather ship a truthful red than a tuned green.
 
 ## Development
 
 ```bash
-# Install in editable mode
-pip install -e .
+pip install -e ".[dev]"
 
-# Run tests
-pytest
-
-# Run with coverage
-pytest --cov=tech_debt_scanner
-
-# Format code
-black .
-
-# Lint
-ruff check .
-
-# Self-scan
- tech-debt-scan
+ruff check .        # lint
+black --check .     # format
+pytest              # 331 tests
+plumbline           # dogfood
 ```
 
-## How Scoring Works
+Ruff's enforced rule set is declared in `pyproject.toml` rather than inherited
+from whatever version happens to install, so CI does not go red on an unrelated
+commit.
 
-- **Starts at 1000** (perfect score)
-- **Deducts** severity-weighted points per finding (critical=100, high=50, medium=20, low=5)
-- **Normalized** by project size: `max(log2(total_lines), 1.0)` — larger projects get a proportional budget
-- **Per-category cap:** 200 points each (6 categories × 200 = 1200 max, but total is capped at 1000)
-- **Letter grades:** A ≥ 900, B ≥ 800, C ≥ 700, D ≥ 600, F < 600
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the deep reference: pipeline,
+finding model, fingerprint schema, baseline and suppression formats, and the
+output contract for each mode. [CONTRIBUTING.md](CONTRIBUTING.md) covers the
+changelog discipline for changes that move the numbers.
 
 ## License
 
-MIT © Tech Debt Scanner Team
+MIT. See [LICENSE](LICENSE).

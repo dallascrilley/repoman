@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tech_debt_scanner.cli import merge_exclude_dirs
+from plumbline.cli import merge_exclude_dirs
 
 
 def test_merge_exclude_dirs_appends_and_dedupes() -> None:

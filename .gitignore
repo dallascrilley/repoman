@@ -1,14 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Plumbline output
+plumbline-reports/
+.plumbline-baseline.json
+
+# Local agent / tracker state (never part of the published tree)
+.agents/
+.beads/
+.claude/
+.codex/
+.deepseek/
+.grok/
+.planning/
+.specify/
 .todos/
 .todos.backups/
+thoughts/
+docs/plans/
+docs/ideation/
+STATUS.md
+PROJECT_CONTEXT.md
+initial.md
+handoff.md
+SESSION_HANDOFF.md
 MINI_NEXT_TASKS*.md
-tech_debt_reports/
-.tds-baseline.json
-.sidecar/
-.sidecar-agent
-.sidecar-task
-.sidecar-pr
-.sidecar-start.sh
-.sidecar-base
+prd.json
 .td-root
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Environment
+.env
+.env.*
+!.env.example
 temp/
-.claude/scheduled_tasks.lock

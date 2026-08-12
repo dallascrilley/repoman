@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-from tech_debt_scanner.report_differ import ReportDiffer
+from plumbline.report_differ import ReportDiffer
 
 # ── Test Helpers ───────────────────────────────────────────────────────
 

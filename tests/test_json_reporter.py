@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 
-from tech_debt_scanner.models import (
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     ScanResult,
     Severity,
 )
-from tech_debt_scanner.reporters.json_reporter import JSONReporter
+from plumbline.reporters.json_reporter import JSONReporter
 
 
 def test_json_report_includes_complexity_scope_breakdown() -> None:

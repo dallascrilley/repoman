@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from tech_debt_scanner.config import (
+from plumbline.config import (
     format_init_config_yaml,
     infer_recommended_include_dirs,
     infer_suggested_exclude_dir_hints,

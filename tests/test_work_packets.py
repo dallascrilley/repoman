@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.models import (
+from plumbline.config import ScannerConfig
+from plumbline.models import (
     DebtCategory,
     DebtFinding,
     DebtSubcategory,
     Severity,
 )
-from tech_debt_scanner.work_packets import WorkPacketGenerator
+from plumbline.work_packets import WorkPacketGenerator
 
 # ── Test Helpers ───────────────────────────────────────────────────────
 
@@ -44,7 +44,7 @@ def _f(
         rule=rule,
     )
     if fingerprints:
-        from tech_debt_scanner.models import compute_fingerprint
+        from plumbline.models import compute_fingerprint
 
         f.fingerprint = compute_fingerprint(
             scanner="test",
@@ -107,9 +107,9 @@ def test_dependency_ordering():
     """Low-level files (utils) come before high-level (cli)."""
     gen = WorkPacketGenerator(_cfg())
     findings = [
-        _f("tech_debt_scanner/cli.py", title="CLI issue"),
-        _f("tech_debt_scanner/utils/file_utils.py", title="Utils issue"),
-        _f("tech_debt_scanner/models.py", title="Models issue"),
+        _f("plumbline/cli.py", title="CLI issue"),
+        _f("plumbline/utils/file_utils.py", title="Utils issue"),
+        _f("plumbline/models.py", title="Models issue"),
     ]
     result = gen.generate(findings)
     # Order: utils (depth 0) → models (depth 1) → cli (depth 4)
@@ -122,9 +122,9 @@ def test_same_depth_sorted_by_cost():
     """Packets at same depth are sorted by annual cost descending."""
     gen = WorkPacketGenerator(_cfg())
     findings = [
-        _f("tech_debt_scanner/reporters/console.py", title="Cheap", annual_cost=100.0),
+        _f("plumbline/reporters/console.py", title="Cheap", annual_cost=100.0),
         _f(
-            "tech_debt_scanner/reporters/markdown.py",
+            "plumbline/reporters/markdown.py",
             title="Expensive",
             annual_cost=5000.0,
         ),
@@ -240,7 +240,7 @@ def test_project_wide_split_by_detector_rule():
 def test_packet_title_uses_module_path():
     """Titles use actionable `Address … in …` wording with file/module focus."""
     gen = WorkPacketGenerator(_cfg())
-    result = gen.generate([_f("tech_debt_scanner/cli.py", title="one")])
+    result = gen.generate([_f("plumbline/cli.py", title="one")])
     assert result.packets[0].title.startswith("Address 1 findings in ")
     assert "cli.py" in result.packets[0].title
 

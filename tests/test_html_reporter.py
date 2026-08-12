@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tech_debt_scanner.config import ScannerConfig
-from tech_debt_scanner.core import TechDebtScanner
-from tech_debt_scanner.models import ScanResult
-from tech_debt_scanner.reporters.html import HTMLReporter
+from plumbline.config import ScannerConfig
+from plumbline.core import PlumblineScanner
+from plumbline.models import ScanResult
+from plumbline.reporters.html import HTMLReporter
 
 
 def _scan_self() -> ScanResult:
     config = ScannerConfig()
     config.project_root = Path(__file__).resolve().parents[1]
-    scanner = TechDebtScanner(config)
+    scanner = PlumblineScanner(config)
     return scanner.run()
 
 

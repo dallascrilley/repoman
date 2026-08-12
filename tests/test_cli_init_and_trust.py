@@ -11,13 +11,15 @@ import pytest
 def test_cli_init_config_prints_target_snippet(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from tech_debt_scanner.cli import main
+    from plumbline.cli import main
 
     (tmp_path / "go.mod").write_text("module example.com/x\n", encoding="utf-8")
     (tmp_path / "cmd").mkdir()
     (tmp_path / "internal").mkdir()
 
-    with patch("sys.argv", ["tds", "--project-root", str(tmp_path), "--init-config"]):
+    with patch(
+        "sys.argv", ["plumbline", "--project-root", str(tmp_path), "--init-config"]
+    ):
         with pytest.raises(SystemExit) as ei:
             main()
         assert ei.value.code == 0
@@ -29,14 +31,14 @@ def test_cli_init_config_prints_target_snippet(
 
 
 def test_cli_init_config_write_file(tmp_path: Path) -> None:
-    from tech_debt_scanner.cli import main
+    from plumbline.cli import main
 
     (tmp_path / "go.mod").write_text("module x\n", encoding="utf-8")
     (tmp_path / "cmd").mkdir()
     out_path = tmp_path / "hint.yml"
 
     argv = [
-        "tds",
+        "plumbline",
         "--project-root",
         str(tmp_path),
         "--init-config",
@@ -57,12 +59,12 @@ def test_cli_init_config_write_file(tmp_path: Path) -> None:
 def test_cli_trust_low_signal_propagates_to_scanner_config(
     tmp_path: Path,
 ) -> None:
-    from tech_debt_scanner.cli import main
-    from tech_debt_scanner.core import TechDebtScanner
+    from plumbline.cli import main
+    from plumbline.core import PlumblineScanner
 
     captured: dict[str, bool] = {}
 
-    orig_init = TechDebtScanner.__init__
+    orig_init = PlumblineScanner.__init__
 
     def _wrap(self, cfg):  # type: ignore[no-untyped-def]
         captured["trust"] = bool(cfg.trust_low_signal_findings)
@@ -74,7 +76,7 @@ def test_cli_trust_low_signal_propagates_to_scanner_config(
     (pkg / "main.py").write_text("print(1)\n", encoding="utf-8")
 
     argv = [
-        "tds",
+        "plumbline",
         "--project-root",
         str(tmp_path),
         "--include-dirs",
@@ -87,7 +89,7 @@ def test_cli_trust_low_signal_propagates_to_scanner_config(
         "--trust-low-signal-findings",
     ]
 
-    with patch("tech_debt_scanner.core.TechDebtScanner.__init__", _wrap):
+    with patch("plumbline.core.PlumblineScanner.__init__", _wrap):
         with patch("sys.argv", argv):
             with pytest.raises(SystemExit) as exc_info:
                 main()
