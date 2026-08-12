@@ -7,8 +7,14 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Point it at a repository and it returns a letter grade, a per-category
-breakdown, and a costed remediation roadmap. Here is RepoMan scanning itself,
-on 2026-08-11 — abridged to the headline panels, every number unedited:
+breakdown, and a costed remediation roadmap.
+
+The demo below is deliberately the least flattering scan available: RepoMan
+grading its own repository, on 2026-08-11, abridged to the headline panels,
+every number unedited. A debt tool that flatters its author cannot be trusted
+on your codebase, so the F is the first receipt that this one does not. Scores
+are for tracking one repository over time; comparing them across repositories
+is not supported.
 
 ```
 ╭──────────────────────────────────────────────────────────────────────────────────────╮
