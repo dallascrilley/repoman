@@ -41,6 +41,65 @@ jobs:
     assert all(f.rule != "ci-no-lint" for f in findings)
 
 
+def test_github_actions_recognizes_pnpm_and_bun_test_steps_with_flags(
+    tmp_path: Path,
+) -> None:
+    """pnpm/bun test steps stay detected when CLI options precede the script."""
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text(
+        """
+name: CI
+on:
+  push:
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm biome check .
+      - run: pnpm --filter web test
+      - run: pnpm -r test
+      - run: bun run test
+""".strip() + "\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path)
+
+    findings = InfrastructureDebtScanner(cfg).scan([])
+
+    assert all(f.rule != "ci-no-tests" for f in findings)
+    assert all(f.rule != "ci-no-lint" for f in findings)
+
+
+def test_build_only_pnpm_workflow_still_requires_tests(tmp_path: Path) -> None:
+    """Install/build scripts stay distinguishable from test scripts."""
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "build.yml").write_text(
+        """
+name: Build
+on:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+""".strip() + "\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path)
+
+    findings = InfrastructureDebtScanner(cfg).scan([])
+
+    assert any(f.rule == "ci-no-tests" for f in findings)
+
+
 def test_scheduled_probe_workflow_is_not_flagged_for_missing_tests(
     tmp_path: Path,
 ) -> None:

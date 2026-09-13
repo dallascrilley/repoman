@@ -23,12 +23,16 @@ class InfrastructureDebtScanner(BaseScanner):
 
     name = "infrastructure_debt"
     category = "infrastructure"
+    # Package-manager test invocations tolerate CLI options (and their values)
+    # between the manager and the script name, e.g. `pnpm -r test`,
+    # `pnpm --filter web test`, `bun run test`.
+    _PACKAGE_MANAGER_TEST_PATTERNS: tuple[str, ...] = tuple(
+        rf"\b{manager}\s+(?:-{{1,2}}[\w-]+(?:\s+[^\s-]\S*)?\s+)*(?:run\s+)?test\b"
+        for manager in ("npm", "pnpm", "yarn", "bun")
+    )
     _TEST_PATTERNS: tuple[str, ...] = (
         r"\bpytest\b",
-        r"\bnpm\s+(?:run\s+)?test\b",
-        r"\byarn\s+(?:run\s+)?test\b",
-        r"\bpnpm\s+(?:run\s+)?test\b",
-        r"\bbun\s+test\b",
+        *_PACKAGE_MANAGER_TEST_PATTERNS,
         r"\bcargo\s+test\b",
         r"\bgo\s+test\b",
         r"\brspec\b",
