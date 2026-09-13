@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Test-debt heuristics no longer classify setup/support modules as test cases. Before: files such as `src/test/setupTests.ts`, `src/test/setup-db.ts`, or anything under `tests/support/`, `tests/factories/`, or `src/test/msw/` counted as test files and could drive `testing/no-assertions` findings (and inflated the test ratio) despite containing no test cases. After: setup/support directories, known support stems (`setup`, `setupTests`, `conftest`, …), and compound support stems (`setup-db`, `test-setup`) are excluded from test-case classification, and weak `Test.`/`Tests.` filename matches no longer override a support stem (e.g. `setupTests.ts`). Migration: expect fewer `testing/no-assertions` findings and a lower reported test count on affected repositories; refresh or drop the corresponding baseline entries.
+
 ## [1.2.0] — 2026-08-12
 
 ### Changed

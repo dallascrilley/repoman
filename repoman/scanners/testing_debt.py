@@ -39,6 +39,18 @@ class TestingDebtScanner(BaseScanner):
         r"Tests\.",
         r"__tests__",
     ]
+    # Patterns that identify a test case on their own. `Test.`/`Tests.` also
+    # match inside support filenames such as `setupTests.ts`, so they are
+    # "weak": they only classify a file as a test when the stem is not a
+    # setup/support module.
+    STRONG_TEST_FILE_PATTERNS = [
+        r"^test_",
+        r"_test\.",
+        r"^test\.",
+        r"\.test\.",
+        r"\.spec\.",
+        r"^spec_",
+    ]
 
     # Test directories
     TEST_DIRS = {"tests", "test", "spec", "__tests__", "testing", "t"}
@@ -54,6 +66,17 @@ class TestingDebtScanner(BaseScanner):
         "utils",
         "mocks",
         "mock",
+    }
+    # Directory names that hold shared fixtures, factories, and mocks rather
+    # than executable test cases. Files under them are test *support*, not
+    # tests, so they must not drive assertions-missing or test-ratio findings.
+    TEST_SUPPORT_DIRS = {
+        "support",
+        "fixtures",
+        "fixture",
+        "factories",
+        "mocks",
+        "msw",
     }
     WORKSPACE_ROOTS = {"apps", "packages", "services", "libs", "modules"}
     WORKSPACE_MARKERS = {"pnpm-workspace.yaml", "turbo.json", "nx.json", "lerna.json"}
@@ -467,11 +490,33 @@ class TestingDebtScanner(BaseScanner):
             return False
 
         stem_lower = path.stem.lower()
-        if any(re.search(pattern, path.name) for pattern in self.TEST_FILE_PATTERNS):
+        lowered_names = {part.lower() for part in path.parts}
+
+        # Test-support directories hold fixtures, factories, and mocks — files
+        # under them are not executable test cases even when a filename pattern
+        # would otherwise match (e.g. tests/factories/user.test-data.ts).
+        if lowered_names & self.TEST_SUPPORT_DIRS:
+            return False
+
+        if any(
+            re.search(pattern, path.name) for pattern in self.STRONG_TEST_FILE_PATTERNS
+        ):
             return True
 
         if stem_lower in {name.lower() for name in self.TEST_SUPPORT_NAMES}:
             return False
+
+        # Compound support stems such as `setup-db`, `setup-db.matchers`, or
+        # `test-setup` carry a setup/support token, which a plain source module
+        # never does; strong filename patterns were already checked above.
+        stem_tokens = re.split(r"[^a-z0-9]+", stem_lower)
+        if {"setup", "support", "helper", "helpers", "fixture", "mock"} & set(
+            stem_tokens
+        ):
+            return False
+
+        if any(re.search(pattern, path.name) for pattern in self.TEST_FILE_PATTERNS):
+            return True
 
         return not any(part.lower() in self.TEST_SUPPORT_NAMES for part in path.parts)
 

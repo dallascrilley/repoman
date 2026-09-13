@@ -13,6 +13,52 @@ from repoman.scanners.testing_debt import (
 TestingDebtScannerImpl.__test__ = False
 
 
+def test_setup_and_support_files_are_not_classified_as_test_cases(
+    tmp_path: Path,
+) -> None:
+    """Setup/support modules are not executable test cases."""
+    src = tmp_path / "src"
+    (src / "test").mkdir(parents=True)
+    (tmp_path / "tests" / "support").mkdir(parents=True)
+    (tmp_path / "tests" / "factories").mkdir(parents=True)
+    support_files = [
+        src / "test" / "setupTests.ts",
+        src / "test" / "setup-db.ts",
+        tmp_path / "tests" / "support" / "db.ts",
+        tmp_path / "tests" / "factories" / "user.ts",
+    ]
+    (src / "test" / "setupTests.ts").write_text(
+        "import '@testing-library/jest-dom';\n"
+        "beforeAll(() => { process.env.TZ = 'UTC'; });\n",
+        encoding="utf-8",
+    )
+    (src / "test" / "setup-db.ts").write_text(
+        "export const resetDb = () => {};\n", encoding="utf-8"
+    )
+    (tmp_path / "tests" / "support" / "db.ts").write_text(
+        "export const makeDb = () => ({});\n", encoding="utf-8"
+    )
+    (tmp_path / "tests" / "factories" / "user.ts").write_text(
+        "export const makeUser = () => ({ id: 1 });\n", encoding="utf-8"
+    )
+    real_test = src / "button.test.tsx"
+    real_test.write_text(
+        "import { test, expect } from 'vitest';\n"
+        "test('works', () => { expect(true).toBe(true); });\n",
+        encoding="utf-8",
+    )
+    cfg = ScannerConfig(project_root=tmp_path, include_dirs=["src", "tests"])
+    scanner = TestingDebtScannerImpl(cfg)
+    files = [*support_files, real_test]
+
+    for support_file in support_files:
+        assert scanner._is_real_test_file(support_file) is False
+    assert scanner._is_real_test_file(real_test) is True
+
+    no_assertions = [f for f in scanner.scan(files) if f.rule == "no-assertions"]
+    assert no_assertions == []
+
+
 def test_setup_support_files_are_not_flagged_as_no_assertion_tests(
     tmp_path: Path,
 ) -> None:
