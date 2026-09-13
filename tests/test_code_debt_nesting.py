@@ -10,7 +10,24 @@ from repoman.utils.file_utils import strip_comments
 from repoman.utils.metrics import calculate_nesting_depth
 
 
-def test_calculate_nesting_depth_ignores_tsx_layout_indentation() -> None:
+def test_calculate_nesting_depth_jsx_prose_does_not_pair_with_inline_objects() -> None:
+    """Prose control words in JSX text must not pair with later object braces."""
+    lines = [
+        "export function RetryNotice({ job }) {\n",
+        "  return (\n",
+        '    <div className="notice">\n',
+        "      <p>If the job fails, retry: for now, while busy, do nothing.</p>\n",
+        '      <div style={{display: {grid: {area: {name: "notice"}}}}}>{job.id}</div>\n',
+        "      <p>try again</p>\n",
+        "    </div>\n",
+        "  );\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 0
+
+
+def test_calculate_nesting_depth_jsx_layout_indentation() -> None:
     lines = [
         "export function Page() {\n",
         "  return (\n",

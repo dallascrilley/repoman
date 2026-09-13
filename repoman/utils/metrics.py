@@ -389,7 +389,34 @@ def _calculate_brace_nesting_depth(lines: list[str]) -> int:
             continue
 
         same_line_controls = len(control_pattern.findall(line))
-        pending_blocks = carry_pending + (same_line_controls if "{" in line else 0)
+
+        if line.startswith("{"):
+            # Allman style: the block opener sits on its own line and consumes
+            # control statements carried from the previous line.
+            pending_blocks = carry_pending
+            carry_pending = 0
+            for char in line:
+                if char == "}":
+                    depth = max(depth - 1, 0)
+                elif char == "{" and pending_blocks > 0:
+                    depth += 1
+                    pending_blocks -= 1
+                    max_depth = max(max_depth, depth)
+            continue
+
+        if same_line_controls == 0:
+            # No control statement in play: braces on this line are object
+            # literals, JSX expression containers, or function bodies — they
+            # never open or consume a control block. This keeps JSX markup and
+            # inline objects from pairing with prose control words on earlier
+            # lines.
+            carry_pending = 0
+            for char in line:
+                if char == "}":
+                    depth = max(depth - 1, 0)
+            continue
+
+        pending_blocks = same_line_controls if "{" in line else 0
         carry_pending = 0
         for char in line:
             if char == "}":

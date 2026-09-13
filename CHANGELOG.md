@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Brace-language nesting depth no longer pairs prose control words in JSX text or comments with object-literal braces on later lines. Before: a TSX component whose JSX text contained words like "if", "for", or "while" followed by a line with inline object braces (e.g. `<div style={{display: {grid: {...}}}}>`) was reported as `deep-nesting` with an inflated depth, even though the file contains no deep control flow. After: braces on lines without a control statement are treated as literals — they neither open nor consume control blocks — while Allman-style block openers (a `{` alone on a line following `if (...)`) still count. Migration: expect one fewer `code/deep-nesting` finding on affected TSX/JSX files; refresh or drop the corresponding baseline entry.
+
 ## [1.2.0] — 2026-08-12
 
 ### Changed
