@@ -379,6 +379,12 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
     control_pattern = re.compile(
         r"\b(if|else\s+if|else|for|while|switch|catch|try|do|when)\b"
     )
+    # Only a line that reads as a control statement can own a `{` on the next
+    # line. Prose such as "for now, while busy" in JSX text must not.
+    allman_pattern = re.compile(
+        r"^(?:\}\s*)?(?:(?:(?:else\s+)?if|for|while|switch|catch|when)\b[^(]*\(.*\)"
+        r"|else|try|do)$"
+    )
     # A Rust `'` also starts a lifetime, so only match it as a char literal.
     single_quoted = (
         r"'(?:\\[^']+|[^'\\])'" if language == "rust" else r"'(?:\\.|[^'\\])*'"
@@ -416,7 +422,7 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
                 if open_braces.pop():
                     depth -= 1
 
-        if same_line_controls > 0 and "{" not in line and ";" not in line:
+        if allman_pattern.match(line):
             carry_pending = same_line_controls
 
     return max_depth

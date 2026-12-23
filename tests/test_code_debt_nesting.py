@@ -274,3 +274,42 @@ def test_calculate_nesting_depth_switch_case_not_double_counted() -> None:
     ]
     # switch=1, if=2 — case labels are NOT extra nesting
     assert calculate_nesting_depth(lines, "typescript") == 2
+
+
+def test_calculate_nesting_depth_jsx_prose_before_an_expression_line() -> None:
+    """A JSX expression on its own line is not the block of the prose above it."""
+    lines = [
+        "function List({ items }) {\n",
+        "  return (\n",
+        "    <div>\n",
+        "      for now, while busy, do nothing, try again when done\n",
+        "      {items.map((item) => <p style={{display: {grid: {area: 1}}}}>{item}</p>)}\n",
+        "    </div>\n",
+        "  );\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 0
+
+
+def test_calculate_nesting_depth_counts_allman_else_and_try() -> None:
+    """Keywords without a condition still own the block on the next line."""
+    lines = [
+        "try\n",
+        "{\n",
+        "  if (a)\n",
+        "  {\n",
+        "  }\n",
+        "  else\n",
+        "  {\n",
+        "    for (const x of xs)\n",
+        "    {\n",
+        "    }\n",
+        "  }\n",
+        "}\n",
+        "catch (error)\n",
+        "{\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 3
