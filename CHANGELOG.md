@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- CI test-step detection no longer misses package-manager invocations that put CLI options before the script name. Before: a workflow running `pnpm --filter web test`, `pnpm -r test`, or `bun run test` was reported as `ci-no-tests` (a false "missing tests" finding) because only `pnpm test` / `pnpm run test` matched. After: `npm`, `pnpm`, `yarn`, and `bun` test invocations tolerate intervening options and their values; install and build scripts (`pnpm install --frozen-lockfile`, `pnpm -r build`) are still not counted as tests. Migration: expect one fewer `infrastructure/ci-no-tests` finding on affected repositories; refresh or drop the corresponding baseline entry.
+- CI test-step detection no longer misses package-manager invocations that put CLI options before the script name. Before: a workflow running `pnpm --filter web test`, `pnpm -r test`, or `bun run test` was reported as `ci-no-tests` (a false "missing tests" finding) because only `pnpm test` / `pnpm run test` matched. After: `npm`, `pnpm`, `yarn`, and `bun` test invocations tolerate intervening options and their values; install and build scripts (`pnpm install --frozen-lockfile`, `pnpm -r build`, `pnpm --filter test build`) are still not counted as tests. Migration: expect one fewer `infrastructure/ci-no-tests` finding on affected repositories; refresh or drop the corresponding baseline entry.
 
 ## [1.2.0] — 2026-08-12
 

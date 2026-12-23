@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from repoman.config import ScannerConfig
 from repoman.scanners.infrastructure_debt import InfrastructureDebtScanner
 
@@ -98,6 +100,50 @@ jobs:
     findings = InfrastructureDebtScanner(cfg).scan([])
 
     assert any(f.rule == "ci-no-tests" for f in findings)
+
+
+@pytest.mark.parametrize(
+    ("command", "runs_tests"),
+    [
+        ("pnpm --filter web test", True),
+        ("pnpm --filter=web test", True),
+        ('pnpm --filter "./packages/*" test', True),
+        ("pnpm --filter test test", True),
+        ("pnpm -w test", True),
+        ("npm -w web test", True),
+        ("yarn --cwd app test", True),
+        ("bun --cwd app run test", True),
+        ("pnpm --filter test build", False),
+        ("pnpm -F test build", False),
+        ("pnpm --filter=test build", False),
+        ("npm --prefix test run build", False),
+        ("yarn --cwd test build", False),
+        ("bun --cwd test run build", False),
+    ],
+)
+def test_option_value_named_test_is_not_a_test_script(
+    tmp_path: Path, command: str, runs_tests: bool
+) -> None:
+    """Only the script name decides, not the value of an option before it."""
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text(
+        f"""
+name: CI
+on:
+  push:
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - run: {command}
+""".strip() + "\n",
+        encoding="utf-8",
+    )
+
+    findings = InfrastructureDebtScanner(ScannerConfig(project_root=tmp_path)).scan([])
+
+    assert any(f.rule == "ci-no-tests" for f in findings) is not runs_tests
 
 
 def test_scheduled_probe_workflow_is_not_flagged_for_missing_tests(
