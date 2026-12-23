@@ -392,11 +392,11 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
         r"'(?:\\[^']+|[^'\\])'" if language == "rust" else r"'(?:\\.|[^'\\])*'"
     )
     string_pattern = re.compile(
-        rf""""(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?<!\w){single_quoted}"""
+        rf""""(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?:\bb|(?<!\w)){single_quoted}"""
     )
     # A brace in a JS regex such as `/{/g` would otherwise never be closed.
     regex_literal = re.compile(
-        r"(?<=[(=,:!&|?\[])\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/"
+        r"(?:(?<=[(=,:!&|?\[])|\breturn\b)\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/"
     )
     open_braces: list[bool] = []  # True where the brace opened a control block
     depth = 0

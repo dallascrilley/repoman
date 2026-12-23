@@ -351,3 +351,13 @@ def test_calculate_nesting_depth_ignores_braces_in_regex_literals() -> None:
     ]
 
     assert calculate_nesting_depth(block * 6, "javascript") == 1
+
+    returned = ["if (part) {\n", "  return /^\\{/.test(part);\n", "}\n"]
+    assert calculate_nesting_depth(returned * 4, "javascript") == 1
+
+
+def test_calculate_nesting_depth_ignores_braces_in_rust_byte_literals() -> None:
+    """A parser compares bytes such as `b'{'`, which open nothing."""
+    block = ["if peek == b'{' {\n", "    depth += 1;\n", "}\n"]
+
+    assert calculate_nesting_depth(block * 3, "rust") == 1
