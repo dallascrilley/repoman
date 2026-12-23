@@ -10,7 +10,6 @@ from repoman.config import ScannerConfig
 from repoman.core import RepoManScanner
 from repoman.models import DebtScore, ScanResult
 
-
 # History drops entries older than the trend window, so a fixed date expires.
 SCAN_TIME = datetime.now().replace(microsecond=0)
 REPORT_NAME = f"debt_report_{SCAN_TIME:%Y-%m-%d_%H-%M-%S}.json"
