@@ -39,6 +39,18 @@ class TestingDebtScanner(BaseScanner):
         r"Tests\.",
         r"__tests__",
     ]
+    # Patterns that identify a test case on their own. `Test.`/`Tests.` also
+    # match inside support filenames such as `setupTests.ts`, so they are
+    # "weak": they only classify a file as a test when the stem is not a
+    # setup/support module.
+    STRONG_TEST_FILE_PATTERNS = [
+        r"^test_",
+        r"_test\.",
+        r"^test\.",
+        r"\.test\.",
+        r"\.spec\.",
+        r"^spec_",
+    ]
 
     # Test directories
     TEST_DIRS = {"tests", "test", "spec", "__tests__", "testing", "t"}
@@ -54,6 +66,17 @@ class TestingDebtScanner(BaseScanner):
         "utils",
         "mocks",
         "mock",
+    }
+    # Directory names that hold shared fixtures, factories, and mocks rather
+    # than executable test cases. A directory name is only a hint: a file whose
+    # own name says it is a test still counts.
+    TEST_SUPPORT_DIRS = {
+        "support",
+        "fixtures",
+        "fixture",
+        "factories",
+        "mocks",
+        "msw",
     }
     WORKSPACE_ROOTS = {"apps", "packages", "services", "libs", "modules"}
     WORKSPACE_MARKERS = {"pnpm-workspace.yaml", "turbo.json", "nx.json", "lerna.json"}
@@ -467,13 +490,34 @@ class TestingDebtScanner(BaseScanner):
             return False
 
         stem_lower = path.stem.lower()
-        if any(re.search(pattern, path.name) for pattern in self.TEST_FILE_PATTERNS):
+        if any(
+            re.search(pattern, path.name) for pattern in self.STRONG_TEST_FILE_PATTERNS
+        ):
             return True
 
         if stem_lower in {name.lower() for name in self.TEST_SUPPORT_NAMES}:
             return False
 
-        return not any(part.lower() in self.TEST_SUPPORT_NAMES for part in path.parts)
+        # Compound support stems such as `setup-db`, `setup-db.matchers`, or
+        # `test-setup` carry a setup/support token, which a plain source module
+        # never does; strong filename patterns were already checked above.
+        stem_tokens = re.split(r"[^a-z0-9]+", stem_lower)
+        if {"setup", "support", "helper", "helpers", "fixture", "mock"} & set(
+            stem_tokens
+        ):
+            return False
+
+        if any(re.search(pattern, path.name) for pattern in self.TEST_FILE_PATTERNS):
+            return True
+
+        # Only directories inside the project count: where the checkout lives
+        # says nothing about the file.
+        root = self.config.project_root
+        parts = (
+            path.relative_to(root).parts if path.is_relative_to(root) else path.parts
+        )
+        support_dirs = self.TEST_SUPPORT_NAMES | self.TEST_SUPPORT_DIRS
+        return not any(part.lower() in support_dirs for part in parts)
 
     @staticmethod
     def _normalize_test_stem(stem: str) -> str:
