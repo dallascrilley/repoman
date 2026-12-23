@@ -27,7 +27,39 @@ def test_calculate_nesting_depth_jsx_prose_does_not_pair_with_inline_objects() -
     assert calculate_nesting_depth(lines, "typescript") == 0
 
 
-def test_calculate_nesting_depth_jsx_layout_indentation() -> None:
+def test_calculate_nesting_depth_counts_allman_blocks() -> None:
+    """A block on its own line still belongs to the control statement above it."""
+    lines = [
+        "if (a)\n",
+        "{\n",
+        "  while (b)\n",
+        "  { if (c) {\n",
+        "    run();\n",
+        "  } }\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 3
+
+
+def test_calculate_nesting_depth_literals_do_not_close_control_blocks() -> None:
+    """Objects and JSX expressions closed on one line leave the depth alone."""
+    lines = [
+        "if (a) {\n",
+        "  log({ a: { b: 1 } });\n",
+        "  const view = <p style={{ color }}>{a}</p>;\n",
+        "  for (const x of a) {\n",
+        "    log({ x });\n",
+        "  }\n",
+        "}\n",
+        "while (b) {\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 2
+
+
+def test_calculate_nesting_depth_ignores_tsx_layout_indentation() -> None:
     lines = [
         "export function Page() {\n",
         "  return (\n",
