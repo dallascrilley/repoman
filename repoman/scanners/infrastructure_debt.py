@@ -18,69 +18,52 @@ if TYPE_CHECKING:
     pass
 
 
-# Options that take no value. Any other option consumes the word after it, so
-# `npm --registry test run build` does not read as `npm test`.
-_COMMON_BOOLEAN_OPTIONS: tuple[str, ...] = (
-    "--silent",
-    "-s",
-    "--quiet",
-    "-q",
-    "--verbose",
-    "--color",
-    "--offline",
-    "--prefer-offline",
-    "--frozen-lockfile",
-    "--if-present",
-    "--force",
-    "--json",
-    r"--no-[\w-]+",
-)
-_PACKAGE_MANAGER_BOOLEAN_OPTIONS: dict[str, tuple[str, ...]] = {
+# Options that take a separate value, per package manager. The value must be
+# consumed with its option, or `pnpm --filter test build` reads as `pnpm test`.
+_PACKAGE_MANAGER_VALUE_OPTIONS: dict[str, tuple[str, ...]] = {
     "npm": (
-        "--workspaces",
-        "-ws",
-        "--include-workspace-root",
-        "--ignore-scripts",
-        "--foreground-scripts",
-        "--legacy-peer-deps",
-        "-f",
+        "--prefix",
+        "-C",
+        "--workspace",
+        "-w",
+        "--loglevel",
+        "--registry",
+        "--cache",
+        "--userconfig",
+        "--script-shell",
+        "--omit",
+        "--include",
     ),
     "pnpm": (
-        "--recursive",
-        "-r",
-        "--workspace-root",
-        "-w",
-        "--parallel",
-        "--stream",
-        "--sequential",
-        "--aggregate-output",
-        "--bail",
+        "--filter",
+        "-F",
+        "--filter-prod",
+        "--dir",
+        "-C",
+        "--reporter",
+        "--loglevel",
+        "--workspace-concurrency",
+        "--registry",
+        "--store-dir",
     ),
-    "yarn": ("--immutable",),
-    "bun": ("--bun", "--watch", "--hot"),
+    "yarn": ("--cwd",),
+    "bun": ("--cwd", "--filter", "-F", "--env-file"),
 }
 
 
-def _package_manager_test_pattern(
-    manager: str, boolean_options: tuple[str, ...]
-) -> str:
+def _package_manager_test_pattern(manager: str, value_options: tuple[str, ...]) -> str:
     """Match a test script run, with any CLI options before the script name."""
-    # Workflow content is untrusted: every alternative below must stay mutually
-    # exclusive, or a failing match backtracks exponentially.
-    word = r"""(?:"[^"]*"|'[^']*'|[^\s"'])+"""
-    boolean = rf"(?:{'|'.join(_COMMON_BOOLEAN_OPTIONS + boolean_options)})(?=\s)"
-    name = r"-[\w.-]+"
-    option = (
-        rf"(?:{boolean}"
-        rf"|{name}=(?:{word})?"
-        rf"|(?!{boolean}){name}(?:\s+(?!-){word}|(?=\s+-)))"
-    )
-    return rf"\b{manager}\s+(?:{option}\s+)*(?:run\s+)?test\b"
+    takes_value = rf"(?:{'|'.join(value_options)})\s+"
+    # Workflow files are untrusted: each alternative starts with a different
+    # character, or a failing match would backtrack exponentially.
+    value = r"""(?:"[^"]*"|'[^']*'|[^\s"'])+"""
+    flag = rf"(?!{takes_value})-[\w-]+(?:={value})?"
+    return rf"\b{manager}\s+(?:(?:{takes_value}{value}|{flag})\s+)*(?:run\s+)?test\b"
 
 
 _PACKAGE_MANAGER_TEST_PATTERNS: tuple[str, ...] = tuple(
-    _package_manager_test_pattern(manager, boolean_options)
-    for manager, boolean_options in _PACKAGE_MANAGER_BOOLEAN_OPTIONS.items()
+    _package_manager_test_pattern(manager, value_options)
+    for manager, value_options in _PACKAGE_MANAGER_VALUE_OPTIONS.items()
 )
 
 

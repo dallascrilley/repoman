@@ -394,6 +394,10 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
     string_pattern = re.compile(
         rf""""(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?<!\w){single_quoted}"""
     )
+    # A brace in a JS regex such as `/{/g` would otherwise never be closed.
+    regex_literal = re.compile(
+        r"(?<=[(=,:!&|?\[])\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/"
+    )
     open_braces: list[bool] = []  # True where the brace opened a control block
     depth = 0
     max_depth = 0
@@ -401,12 +405,14 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
 
     for raw_line in lines:
         line = string_pattern.sub('""', raw_line.strip())
+        if may_hold_jsx:
+            line = regex_literal.sub('""', line)
         if not line:
             continue
 
         same_line_controls = len(control_pattern.findall(line))
         pending_blocks = same_line_controls if "{" in line else 0
-        if re.match(r"\{(?:\s|$)" if may_hold_jsx else r"\{", line):
+        if re.match(r"\{(?:[\s}]|$)" if may_hold_jsx else r"\{", line):
             # Allman style: only a line that opens with `{` can be the block of
             # a control statement on the previous line. Any other brace there
             # is an object literal or JSX expression.

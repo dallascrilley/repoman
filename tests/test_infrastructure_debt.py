@@ -125,6 +125,8 @@ jobs:
         ("npm --registry test run build", False),
         ("npm --force test", True),
         ("npm --legacy-peer-deps -f test", True),
+        ("yarn --non-interactive test", True),
+        ("pnpm --filter a --fail-if-no-match test", True),
         ("pnpm -r --no-bail --stream test", True),
     ],
 )

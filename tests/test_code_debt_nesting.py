@@ -340,3 +340,14 @@ def test_calculate_nesting_depth_counts_allman_else_and_try() -> None:
     ]
 
     assert calculate_nesting_depth(lines, "typescript") == 3
+
+
+def test_calculate_nesting_depth_ignores_braces_in_regex_literals() -> None:
+    """An unmatched brace in a regex must not leave later blocks looking nested."""
+    block = [
+        "if (part) {\n",
+        "  part = part.replace(/{/g, '').split(/[/{]/);\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(block * 6, "javascript") == 1
