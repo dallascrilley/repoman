@@ -31,10 +31,20 @@ _COMMON_BOOLEAN_OPTIONS: tuple[str, ...] = (
     "--prefer-offline",
     "--frozen-lockfile",
     "--if-present",
+    "--force",
+    "--json",
     r"--no-[\w-]+",
 )
 _PACKAGE_MANAGER_BOOLEAN_OPTIONS: dict[str, tuple[str, ...]] = {
-    "npm": ("--workspaces", "-ws", "--include-workspace-root", "--ignore-scripts"),
+    "npm": (
+        "--workspaces",
+        "-ws",
+        "--include-workspace-root",
+        "--ignore-scripts",
+        "--foreground-scripts",
+        "--legacy-peer-deps",
+        "-f",
+    ),
     "pnpm": (
         "--recursive",
         "-r",

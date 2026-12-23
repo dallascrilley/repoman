@@ -379,8 +379,10 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
     control_pattern = re.compile(
         r"\b(if|else\s+if|else|for|while|switch|catch|try|do|when)\b"
     )
-    # Only a line that reads as a control statement can own a `{` on the next
-    # line. Prose such as "for now, while busy" in JSX text must not.
+    # JSX text can hold prose such as "for now, while busy", so in JS and TS only
+    # a line that reads as a control statement can own a `{` on the next line,
+    # and that brace must not hug an expression the way `{items.map(...)}` does.
+    may_hold_jsx = language in {"javascript", "typescript"}
     allman_pattern = re.compile(
         r"^(?:\}\s*)?(?:(?:(?:else\s+)?if|for|while|switch|catch|when)\b[^(]*\(.*\)"
         r"|else|try|do)$"
@@ -404,7 +406,7 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
 
         same_line_controls = len(control_pattern.findall(line))
         pending_blocks = same_line_controls if "{" in line else 0
-        if line.startswith("{"):
+        if re.match(r"\{(?:\s|$)" if may_hold_jsx else r"\{", line):
             # Allman style: only a line that opens with `{` can be the block of
             # a control statement on the previous line. Any other brace there
             # is an object literal or JSX expression.
@@ -422,7 +424,11 @@ def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
                 if open_braces.pop():
                     depth -= 1
 
-        if allman_pattern.match(line):
+        if (
+            allman_pattern.match(line)
+            if may_hold_jsx
+            else "{" not in line and ";" not in line
+        ):
             carry_pending = same_line_controls
 
     return max_depth

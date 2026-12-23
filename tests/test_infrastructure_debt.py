@@ -123,6 +123,8 @@ jobs:
         ("yarn --cwd='my app' test", True),
         ("npm --registry https://registry.npmjs.org test", True),
         ("npm --registry test run build", False),
+        ("npm --force test", True),
+        ("npm --legacy-peer-deps -f test", True),
         ("pnpm -r --no-bail --stream test", True),
     ],
 )

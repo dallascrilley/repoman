@@ -292,6 +292,33 @@ def test_calculate_nesting_depth_jsx_prose_before_an_expression_line() -> None:
     assert calculate_nesting_depth(lines, "typescript") == 0
 
 
+def test_calculate_nesting_depth_jsx_prose_that_looks_like_a_condition() -> None:
+    """JSX text can read exactly like a control statement."""
+    lines = [
+        "<p>\n",
+        "  if (ready)\n",
+        "  {items.map((item) => <span>{item}</span>)}\n",
+        "</p>\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 0
+
+
+def test_calculate_nesting_depth_counts_rust_allman_without_parentheses() -> None:
+    """Rust conditions carry no parentheses, on one line or several."""
+    lines = [
+        "if ready\n",
+        "{\n",
+        "    while a\n",
+        "    {\n",
+        "        run();\n",
+        "    }\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "rust") == 2
+
+
 def test_calculate_nesting_depth_counts_allman_else_and_try() -> None:
     """Keywords without a condition still own the block on the next line."""
     lines = [
