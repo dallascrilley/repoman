@@ -68,8 +68,8 @@ class TestingDebtScanner(BaseScanner):
         "mock",
     }
     # Directory names that hold shared fixtures, factories, and mocks rather
-    # than executable test cases. Files under them are test *support*, not
-    # tests, so they must not drive assertions-missing or test-ratio findings.
+    # than executable test cases. A directory name is only a hint: a file whose
+    # own name says it is a test still counts.
     TEST_SUPPORT_DIRS = {
         "support",
         "fixtures",
@@ -490,14 +490,6 @@ class TestingDebtScanner(BaseScanner):
             return False
 
         stem_lower = path.stem.lower()
-        lowered_names = {part.lower() for part in path.parts}
-
-        # Test-support directories hold fixtures, factories, and mocks — files
-        # under them are not executable test cases even when a filename pattern
-        # would otherwise match (e.g. tests/factories/user.test-data.ts).
-        if lowered_names & self.TEST_SUPPORT_DIRS:
-            return False
-
         if any(
             re.search(pattern, path.name) for pattern in self.STRONG_TEST_FILE_PATTERNS
         ):
@@ -518,7 +510,14 @@ class TestingDebtScanner(BaseScanner):
         if any(re.search(pattern, path.name) for pattern in self.TEST_FILE_PATTERNS):
             return True
 
-        return not any(part.lower() in self.TEST_SUPPORT_NAMES for part in path.parts)
+        # Only directories inside the project count: where the checkout lives
+        # says nothing about the file.
+        root = self.config.project_root
+        parts = (
+            path.relative_to(root).parts if path.is_relative_to(root) else path.parts
+        )
+        support_dirs = self.TEST_SUPPORT_NAMES | self.TEST_SUPPORT_DIRS
+        return not any(part.lower() in support_dirs for part in parts)
 
     @staticmethod
     def _normalize_test_stem(stem: str) -> str:

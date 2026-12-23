@@ -59,6 +59,25 @@ def test_setup_and_support_files_are_not_classified_as_test_cases(
     assert no_assertions == []
 
 
+def test_support_directory_names_do_not_hide_real_tests(tmp_path: Path) -> None:
+    """A real test stays a test whatever its directory or checkout is called."""
+    root = tmp_path / "fixtures" / "support"
+    cfg = ScannerConfig(project_root=root, include_dirs=["src", "tests"])
+    scanner = TestingDebtScannerImpl(cfg)
+
+    for real_test in (
+        "src/support/ticket.test.ts",
+        "src/mocks/server.spec.ts",
+        "src/test/java/acme/support/TicketTest.java",
+        "src/test/setup-db.test.ts",
+        "tests/checkout.ts",
+    ):
+        assert scanner._is_real_test_file(root / real_test) is True, real_test
+
+    for support_file in ("tests/support/db.ts", "src/test/msw/server.ts"):
+        assert scanner._is_real_test_file(root / support_file) is False, support_file
+
+
 def test_setup_support_files_are_not_flagged_as_no_assertion_tests(
     tmp_path: Path,
 ) -> None:
