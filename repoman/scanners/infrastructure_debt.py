@@ -18,6 +18,39 @@ if TYPE_CHECKING:
     pass
 
 
+# Options that take a separate value, per package manager. The value must be
+# consumed with its option, or `pnpm --filter test build` reads as `pnpm test`.
+_PACKAGE_MANAGER_VALUE_OPTIONS: dict[str, tuple[str, ...]] = {
+    "npm": ("--prefix", "-C", "--workspace", "-w", "--loglevel"),
+    "pnpm": (
+        "--filter",
+        "-F",
+        "--filter-prod",
+        "--dir",
+        "-C",
+        "--reporter",
+        "--loglevel",
+        "--workspace-concurrency",
+    ),
+    "yarn": ("--cwd",),
+    "bun": ("--cwd", "--filter", "-F", "--env-file"),
+}
+
+
+def _package_manager_test_pattern(manager: str, value_options: tuple[str, ...]) -> str:
+    """Match a test script run, with any CLI options before the script name."""
+    takes_value = rf"(?:{'|'.join(value_options)})\s+"
+    value = r"""(?:"[^"]*"|'[^']*'|\S+)"""
+    flag = rf"(?!{takes_value})-[\w-]+(?:=\S+)?"
+    return rf"\b{manager}\s+(?:(?:{takes_value}{value}|{flag})\s+)*(?:run\s+)?test\b"
+
+
+_PACKAGE_MANAGER_TEST_PATTERNS: tuple[str, ...] = tuple(
+    _package_manager_test_pattern(manager, value_options)
+    for manager, value_options in _PACKAGE_MANAGER_VALUE_OPTIONS.items()
+)
+
+
 class InfrastructureDebtScanner(BaseScanner):
     """Scans for infrastructure-related debt: CI/CD, deployment, monitoring."""
 
@@ -25,10 +58,7 @@ class InfrastructureDebtScanner(BaseScanner):
     category = "infrastructure"
     _TEST_PATTERNS: tuple[str, ...] = (
         r"\bpytest\b",
-        r"\bnpm\s+(?:run\s+)?test\b",
-        r"\byarn\s+(?:run\s+)?test\b",
-        r"\bpnpm\s+(?:run\s+)?test\b",
-        r"\bbun\s+test\b",
+        *_PACKAGE_MANAGER_TEST_PATTERNS,
         r"\bcargo\s+test\b",
         r"\bgo\s+test\b",
         r"\brspec\b",
