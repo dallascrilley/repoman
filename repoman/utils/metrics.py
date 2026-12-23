@@ -296,7 +296,7 @@ def calculate_nesting_depth(lines: list[str], language: str) -> int:
         "cpp",
         "c",
     }:
-        return _calculate_brace_nesting_depth(no_comments)
+        return _calculate_brace_nesting_depth(no_comments, language)
 
     return 0
 
@@ -373,46 +373,68 @@ def _calculate_ruby_nesting_depth(lines: list[str]) -> int:
     return max_depth
 
 
-def _calculate_brace_nesting_depth(lines: list[str]) -> int:
+def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
     """Track braces opened by control-flow statements only."""
     # 'case' is a label inside switch, not an independent block opener — excluded
     control_pattern = re.compile(
         r"\b(if|else\s+if|else|for|while|switch|catch|try|do|when)\b"
     )
+    # JSX text can hold prose such as "for now, while busy", so in JS and TS only
+    # a line that reads as a control statement can own a `{` on the next line,
+    # and that brace must not hug an expression the way `{items.map(...)}` does.
+    may_hold_jsx = language in {"javascript", "typescript"}
+    allman_pattern = re.compile(
+        r"^(?:\}\s*)?(?:(?:(?:else\s+)?if|for|while|switch|catch|when)\b[^(]*\(.*\)"
+        r"|else|try|do)$"
+    )
+    # A Rust `'` also starts a lifetime, so only match it as a char literal.
+    single_quoted = (
+        r"'(?:\\[^']+|[^'\\])'" if language == "rust" else r"'(?:\\.|[^'\\])*'"
+    )
+    string_pattern = re.compile(
+        rf""""(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?:\bb|(?<!\w)){single_quoted}"""
+    )
+    # A brace in a JS regex such as `/{/g` would otherwise never be closed.
+    regex_literal = re.compile(
+        r"(?:(?<=[(=,:!&|?\[])|\breturn\b)\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/"
+    )
+    open_braces: list[bool] = []  # True where the brace opened a control block
     depth = 0
     max_depth = 0
     carry_pending = 0
 
     for raw_line in lines:
-        line = raw_line.strip()
+        line = string_pattern.sub('""', raw_line.strip())
+        if may_hold_jsx:
+            line = regex_literal.sub('""', line)
         if not line:
             continue
 
         same_line_controls = len(control_pattern.findall(line))
         pending_blocks = same_line_controls if "{" in line else 0
-        if line.startswith("{"):
+        if re.match(r"\{(?:[\s}]|$)" if may_hold_jsx else r"\{", line):
             # Allman style: only a line that opens with `{` can be the block of
             # a control statement on the previous line. Any other brace there
             # is an object literal or JSX expression.
             pending_blocks += carry_pending
         carry_pending = 0
-        open_literals = 0
         for char in line:
             if char == "{":
-                if pending_blocks > 0:
+                is_block = pending_blocks > 0
+                open_braces.append(is_block)
+                if is_block:
                     depth += 1
                     pending_blocks -= 1
                     max_depth = max(max_depth, depth)
-                else:
-                    open_literals += 1
-            elif char == "}":
-                # A literal closed on its own line leaves control depth alone.
-                if open_literals > 0:
-                    open_literals -= 1
-                else:
-                    depth = max(depth - 1, 0)
+            elif char == "}" and open_braces:
+                if open_braces.pop():
+                    depth -= 1
 
-        if same_line_controls > 0 and "{" not in line and ";" not in line:
+        if (
+            allman_pattern.match(line)
+            if may_hold_jsx
+            else "{" not in line and ";" not in line
+        ):
             carry_pending = same_line_controls
 
     return max_depth

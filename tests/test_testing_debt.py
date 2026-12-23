@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from repoman.config import ScannerConfig
 from repoman.models import Severity
 from repoman.scanners.testing_debt import (
@@ -76,6 +78,24 @@ def test_support_directory_names_do_not_hide_real_tests(tmp_path: Path) -> None:
 
     for support_file in ("tests/support/db.ts", "src/test/msw/server.ts"):
         assert scanner._is_real_test_file(root / support_file) is False, support_file
+
+
+@pytest.mark.parametrize("parent", sorted(TestingDebtScannerImpl.TEST_DIRS))
+def test_test_named_checkout_parent_does_not_mark_sources_as_tests(
+    tmp_path: Path, parent: str
+) -> None:
+    root = tmp_path / parent / "project"
+    source = root / "src" / "dashboard.ts"
+    source.parent.mkdir(parents=True)
+    source.write_text("export const dashboard = 1;\n", encoding="utf-8")
+    scanner = TestingDebtScannerImpl(ScannerConfig(project_root=root))
+
+    assert scanner._is_test_related_file(source) is False
+    assert scanner._is_real_test_file(source) is False
+    assert {f.rule for f in scanner.scan([source])} >= {
+        "missing-tests",
+        "low-test-ratio",
+    }
 
 
 def test_setup_support_files_are_not_flagged_as_no_assertion_tests(

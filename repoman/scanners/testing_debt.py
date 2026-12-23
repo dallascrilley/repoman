@@ -482,7 +482,12 @@ class TestingDebtScanner(BaseScanner):
         file_name = path.name
         return any(
             re.search(pattern, file_name) for pattern in self.TEST_FILE_PATTERNS
-        ) or any(part in self.TEST_DIRS for part in path.parts)
+        ) or any(part in self.TEST_DIRS for part in self._project_parts(path))
+
+    def _project_parts(self, path: Path) -> tuple[str, ...]:
+        """Return path parts inside the project; where the checkout lives is noise."""
+        root = self.config.project_root
+        return path.relative_to(root).parts if path.is_relative_to(root) else path.parts
 
     def _is_real_test_file(self, path: Path) -> bool:
         """Return True only for files that likely contain executable test cases."""
@@ -510,14 +515,10 @@ class TestingDebtScanner(BaseScanner):
         if any(re.search(pattern, path.name) for pattern in self.TEST_FILE_PATTERNS):
             return True
 
-        # Only directories inside the project count: where the checkout lives
-        # says nothing about the file.
-        root = self.config.project_root
-        parts = (
-            path.relative_to(root).parts if path.is_relative_to(root) else path.parts
-        )
         support_dirs = self.TEST_SUPPORT_NAMES | self.TEST_SUPPORT_DIRS
-        return not any(part.lower() in support_dirs for part in parts)
+        return not any(
+            part.lower() in support_dirs for part in self._project_parts(path)
+        )
 
     @staticmethod
     def _normalize_test_stem(stem: str) -> str:

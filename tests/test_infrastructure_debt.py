@@ -119,6 +119,15 @@ jobs:
         ("npm --prefix test run build", False),
         ("yarn --cwd test build", False),
         ("bun --cwd test run build", False),
+        ('pnpm --filter="web app" test', True),
+        ("yarn --cwd='my app' test", True),
+        ("npm --registry https://registry.npmjs.org test", True),
+        ("npm --registry test run build", False),
+        ("npm --force test", True),
+        ("npm --legacy-peer-deps -f test", True),
+        ("yarn --non-interactive test", True),
+        ("pnpm --filter a --fail-if-no-match test", True),
+        ("pnpm -r --no-bail --stream test", True),
     ],
 )
 def test_option_value_named_test_is_not_a_test_script(
@@ -144,6 +153,21 @@ jobs:
     findings = InfrastructureDebtScanner(ScannerConfig(project_root=tmp_path)).scan([])
 
     assert any(f.rule == "ci-no-tests" for f in findings) is not runs_tests
+
+
+@pytest.mark.parametrize("option", ['--filter "a"', "--filter a", "--a", "--a=b"])
+def test_many_options_without_a_test_script_do_not_backtrack(
+    tmp_path: Path, option: str
+) -> None:
+    """Workflow content is untrusted, so a failing match must stay fast."""
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    command = " ".join(["pnpm", *[option] * 200, "build"])
+    (workflows / "ci.yml").write_text(f"run: {command}\n", encoding="utf-8")
+
+    findings = InfrastructureDebtScanner(ScannerConfig(project_root=tmp_path)).scan([])
+
+    assert any(f.rule == "ci-no-tests" for f in findings)
 
 
 def test_scheduled_probe_workflow_is_not_flagged_for_missing_tests(

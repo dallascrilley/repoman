@@ -21,7 +21,19 @@ if TYPE_CHECKING:
 # Options that take a separate value, per package manager. The value must be
 # consumed with its option, or `pnpm --filter test build` reads as `pnpm test`.
 _PACKAGE_MANAGER_VALUE_OPTIONS: dict[str, tuple[str, ...]] = {
-    "npm": ("--prefix", "-C", "--workspace", "-w", "--loglevel"),
+    "npm": (
+        "--prefix",
+        "-C",
+        "--workspace",
+        "-w",
+        "--loglevel",
+        "--registry",
+        "--cache",
+        "--userconfig",
+        "--script-shell",
+        "--omit",
+        "--include",
+    ),
     "pnpm": (
         "--filter",
         "-F",
@@ -31,6 +43,8 @@ _PACKAGE_MANAGER_VALUE_OPTIONS: dict[str, tuple[str, ...]] = {
         "--reporter",
         "--loglevel",
         "--workspace-concurrency",
+        "--registry",
+        "--store-dir",
     ),
     "yarn": ("--cwd",),
     "bun": ("--cwd", "--filter", "-F", "--env-file"),
@@ -40,8 +54,10 @@ _PACKAGE_MANAGER_VALUE_OPTIONS: dict[str, tuple[str, ...]] = {
 def _package_manager_test_pattern(manager: str, value_options: tuple[str, ...]) -> str:
     """Match a test script run, with any CLI options before the script name."""
     takes_value = rf"(?:{'|'.join(value_options)})\s+"
-    value = r"""(?:"[^"]*"|'[^']*'|\S+)"""
-    flag = rf"(?!{takes_value})-[\w-]+(?:=\S+)?"
+    # Workflow files are untrusted: each alternative starts with a different
+    # character, or a failing match would backtrack exponentially.
+    value = r"""(?:"[^"]*"|'[^']*'|[^\s"'])+"""
+    flag = rf"(?!{takes_value})-[\w-]+(?:={value})?"
     return rf"\b{manager}\s+(?:(?:{takes_value}{value}|{flag})\s+)*(?:run\s+)?test\b"
 
 
