@@ -10,6 +10,55 @@ from repoman.utils.file_utils import strip_comments
 from repoman.utils.metrics import calculate_nesting_depth
 
 
+def test_calculate_nesting_depth_jsx_prose_does_not_pair_with_inline_objects() -> None:
+    """Prose control words in JSX text must not pair with later object braces."""
+    lines = [
+        "export function RetryNotice({ job }) {\n",
+        "  return (\n",
+        '    <div className="notice">\n',
+        "      <p>If the job fails, retry: for now, while busy, do nothing.</p>\n",
+        '      <div style={{display: {grid: {area: {name: "notice"}}}}}>{job.id}</div>\n',
+        "      <p>try again</p>\n",
+        "    </div>\n",
+        "  );\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 0
+
+
+def test_calculate_nesting_depth_counts_allman_blocks() -> None:
+    """A block on its own line still belongs to the control statement above it."""
+    lines = [
+        "if (a)\n",
+        "{\n",
+        "  while (b)\n",
+        "  { if (c) {\n",
+        "    run();\n",
+        "  } }\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 3
+
+
+def test_calculate_nesting_depth_literals_do_not_close_control_blocks() -> None:
+    """Objects and JSX expressions closed on one line leave the depth alone."""
+    lines = [
+        "if (a) {\n",
+        "  log({ a: { b: 1 } });\n",
+        "  const view = <p style={{ color }}>{a}</p>;\n",
+        "  for (const x of a) {\n",
+        "    log({ x });\n",
+        "  }\n",
+        "}\n",
+        "while (b) {\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 2
+
+
 def test_calculate_nesting_depth_ignores_tsx_layout_indentation() -> None:
     lines = [
         "export function Page() {\n",
