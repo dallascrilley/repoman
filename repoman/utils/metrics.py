@@ -296,7 +296,7 @@ def calculate_nesting_depth(lines: list[str], language: str) -> int:
         "cpp",
         "c",
     }:
-        return _calculate_brace_nesting_depth(no_comments)
+        return _calculate_brace_nesting_depth(no_comments, language)
 
     return 0
 
@@ -373,18 +373,26 @@ def _calculate_ruby_nesting_depth(lines: list[str]) -> int:
     return max_depth
 
 
-def _calculate_brace_nesting_depth(lines: list[str]) -> int:
+def _calculate_brace_nesting_depth(lines: list[str], language: str) -> int:
     """Track braces opened by control-flow statements only."""
     # 'case' is a label inside switch, not an independent block opener — excluded
     control_pattern = re.compile(
         r"\b(if|else\s+if|else|for|while|switch|catch|try|do|when)\b"
     )
+    # A Rust `'` also starts a lifetime, so only match it as a char literal.
+    single_quoted = (
+        r"'(?:\\[^']+|[^'\\])'" if language == "rust" else r"'(?:\\.|[^'\\])*'"
+    )
+    string_pattern = re.compile(
+        rf""""(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?<!\w){single_quoted}"""
+    )
+    open_braces: list[bool] = []  # True where the brace opened a control block
     depth = 0
     max_depth = 0
     carry_pending = 0
 
     for raw_line in lines:
-        line = raw_line.strip()
+        line = string_pattern.sub('""', raw_line.strip())
         if not line:
             continue
 
@@ -396,21 +404,17 @@ def _calculate_brace_nesting_depth(lines: list[str]) -> int:
             # is an object literal or JSX expression.
             pending_blocks += carry_pending
         carry_pending = 0
-        open_literals = 0
         for char in line:
             if char == "{":
-                if pending_blocks > 0:
+                is_block = pending_blocks > 0
+                open_braces.append(is_block)
+                if is_block:
                     depth += 1
                     pending_blocks -= 1
                     max_depth = max(max_depth, depth)
-                else:
-                    open_literals += 1
-            elif char == "}":
-                # A literal closed on its own line leaves control depth alone.
-                if open_literals > 0:
-                    open_literals -= 1
-                else:
-                    depth = max(depth - 1, 0)
+            elif char == "}" and open_braces:
+                if open_braces.pop():
+                    depth -= 1
 
         if same_line_controls > 0 and "{" not in line and ";" not in line:
             carry_pending = same_line_controls

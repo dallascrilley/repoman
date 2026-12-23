@@ -59,6 +59,42 @@ def test_calculate_nesting_depth_literals_do_not_close_control_blocks() -> None:
     assert calculate_nesting_depth(lines, "typescript") == 2
 
 
+def test_calculate_nesting_depth_ignores_braces_inside_strings() -> None:
+    lines = [
+        'if (a) { console.log("{"); }\n',
+        "if (b) { log('{', `{`, \"if {\"); }\n",
+        "if (c) {\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 1
+
+
+def test_calculate_nesting_depth_remembers_multiline_literals() -> None:
+    lines = [
+        "if (a) {\n",
+        "  const options = {\n",
+        "    retry: true,\n",
+        "  };\n",
+        "  if (b) {\n",
+        "  }\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "typescript") == 2
+
+
+def test_calculate_nesting_depth_keeps_braces_between_rust_lifetimes() -> None:
+    lines = [
+        "if a { let v = Wrapper::<'a> { inner: &'a x };\n",
+        "  if b {\n",
+        "  }\n",
+        "}\n",
+    ]
+
+    assert calculate_nesting_depth(lines, "rust") == 2
+
+
 def test_calculate_nesting_depth_ignores_tsx_layout_indentation() -> None:
     lines = [
         "export function Page() {\n",
